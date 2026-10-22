@@ -1,0 +1,73 @@
+# CineSphere for Samsung Tizen
+
+A React + TypeScript TV app based on the CineSphere designs in `output/cinesphere`. No application backend. All personal state lives in IndexedDB on the device.
+
+## Run locally
+
+```sh
+npm ci
+npm run dev
+```
+
+Open http://127.0.0.1:5173. Use arrow keys, Enter and Escape, or click. The interface uses a 1920 × 1080 design canvas that scales to fit the browser or TV. Scrollable shelves and pages follow remote focus.
+
+## What works in this first implementation
+
+- Home, movie and television browsing, title details, seasons and episodes, search with a remote-operated alphabetic keyboard, My List and settings.
+- A small starter catalog that works without credentials. Artwork still needs an internet connection. Starter metadata is illustrative, not a live ranking or current catalog snapshot.
+- Optional direct TMDB requests. Add your **API Read Access Token**, not the v3 API key, in Settings. Live catalog, search, details, recommendations and episodes replace starter data. Responses are cached in IndexedDB for 30 minutes, with stale-cache fallback after network errors.
+- IndexedDB stores settings, saved titles, per-episode media sources and viewing progress. No localStorage or backend is used. The initial app has one local profile; the avatar is not an implemented profile switcher.
+- VidSrc web-player mode (default): Play builds a documented TMDB movie/episode iframe URL automatically, with no stream URL prompt. This is an experimental external, unsandboxed, ad-supported player. Browser playback was observed, but Samsung remote behavior and cross-origin progress synchronization remain unverified. Provider behavior may ignore autoplay preferences.
+- Native HTML video playback from a user-supplied HTTPS source. Choose Native player in Settings, or Use native player from the external-player toolbar. Select Play on a title or episode, enter the source URL and optionally a WebVTT subtitle URL. Supports pause, mute, subtitles, ten-second seek, resume, start over, playback errors and replay.
+- Native-player next-episode prompt and optional countdown when the next episode already has a saved playable source. The app never assumes TMDB can supply a stream.
+- Directional focus, remote media-key registration, modal focus containment, one-level Back handling, focus restoration, root exit confirmation and pause/save when the app is hidden.
+- Larger supporting text, reduced-motion preference and TMDB attribution.
+
+## Tizen build
+
+```sh
+npm run build
+npm run package:tizen
+```
+
+The production build emits a classic deferred IIFE script, relative assets, `config.xml`, an app icon and the approved TMDB logo. The package command writes `artifacts/CineSphere-0.1.0-unsigned.wgt`; it does not sign, install, connect to a TV or change the TV Home behavior.
+
+The initial target is **Tizen 6.5+**, with JavaScript/CSS compiled for Chromium 76 or later. This is a development baseline, not verified device compatibility. See [Tizen setup and device validation](docs/tizen.md) before installation.
+
+## Checks
+
+```sh
+npm test
+npx playwright install chromium
+npm run test:browser
+```
+
+Unit checks cover directional navigation, media URL validation and IndexedDB persistence. Browser checks cover remote navigation, list persistence after reload, search, modal containment, settings, mocked authenticated TMDB access, episodes and playback/progress using a local CC0 MP4 fixture. The browser suite uses isolated storage and no real TMDB credentials. It also verifies the production IIFE under the widget content security policy and cancellation of the next-episode countdown.
+
+## Project map
+
+- `src/App.tsx`: routes, catalog state, saved titles and playback orchestration.
+- `src/components/`: TV views and shared controls.
+- `src/lib/remote.ts`: geometric remote focus and Tizen key registration.
+- `src/lib/storage.ts`: IndexedDB schema and transactions.
+- `src/lib/tmdb.ts`: direct authenticated API client, normalization and cache.
+- `src/lib/providers.ts` and `src/components/EmbeddedPlayer.tsx`: documented provider URLs and the external-player boundary.
+- `src/data/catalog.ts`: explicit starter catalog.
+- `public/config.xml`: Tizen package manifest and network policy.
+- `output/cinesphere/`: original concept images and interaction notes.
+
+## Limits and next steps
+
+The Samsung device/emulator has not been tested. Signed installation requires your own Samsung certificate and device information. Video codecs, HTTPS certificates and CORS depend on the TV and media host. Adaptive streaming, DRM, native Samsung AVPlay, track enumeration, seeking thumbnails, multiple profiles and account/pairing flows are not implemented. The native player uses one optional external subtitle track; catalog language does not imply media audio availability.
+
+The direct client token is readable by someone with access to the app/device. Do not ship a shared secret in a public bundle. Saved data is local to the installed app/origin and is not synced between devices. Clearing the app’s data or uninstalling may remove it. Cached JSON does not make images or streams available offline.
+
+Before wider distribution, confirm the target TV year/model, choose a media-source integration, review TMDB commercial terms, and run the physical-device checklist. No native-player quality badges such as Dolby Vision or 4K are shown without actual source capability information. VidSrc runs its own UI and source selection. CineSphere does not extract its stream URLs, intercept its ads, or claim progress from undocumented messages. See [provider integration notes](docs/providers.md).
+
+## References and credits
+
+[CleanFrame](https://github.com/nthnclrk/CleanFrame) informed the focus/Back principles and packaged-app workflow. CineSphere is an independent React implementation; it does not copy CleanFrame code, fonts, photos, private identifiers or undocumented Samsung Home/startup helpers.
+
+[Samsung remote control](https://developer.samsung.com/smarttv/develop/guides/user-interaction/remote-control.html), [application configuration](https://developer.samsung.com/smarttv/develop/guides/fundamentals/configuring-tv-applications.html), [video element playback](https://developer.samsung.com/smarttv/develop/guides/multimedia/media-playback/using-video-elements.html), [TMDB API](https://developer.themoviedb.org/reference/intro/getting-started).
+
+See [third-party notices](THIRD_PARTY_NOTICES.md).

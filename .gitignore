@@ -1,0 +1,9 @@
+node_modules/
+.local/
+dist/
+artifacts/
+test-results/
+playwright-report/
+.env*
+!.env.example
+.DS_Store

@@ -1,0 +1,106 @@
+export type Direction = "left" | "right" | "up" | "down";
+export interface Box {
+  id: string;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+// Prefer an overlapping row/column, then the nearest control in the requested half-plane.
+export function nextFocus(
+  current: Box,
+  candidates: Box[],
+  direction: Direction,
+): string | undefined {
+  const horizontal = direction === "left" || direction === "right";
+  const sign = direction === "left" || direction === "up" ? -1 : 1;
+  const cx = (current.left + current.right) / 2,
+    cy = (current.top + current.bottom) / 2;
+  let winner: string | undefined,
+    best = Infinity;
+  for (const candidate of candidates) {
+    if (candidate.id === current.id) continue;
+    const x = (candidate.left + candidate.right) / 2,
+      y = (candidate.top + candidate.bottom) / 2;
+    const primary = (horizontal ? x - cx : y - cy) * sign;
+    if (primary <= 1) continue;
+    const cross = horizontal ? Math.abs(y - cy) : Math.abs(x - cx);
+    const overlap = horizontal
+      ? candidate.bottom > current.top && candidate.top < current.bottom
+      : candidate.right > current.left && candidate.left < current.right;
+    const score = primary + cross * 2 + (overlap ? 0 : 10000);
+    if (score < best) {
+      winner = candidate.id;
+      best = score;
+    }
+  }
+  return winner;
+}
+export function focusById(id?: string) {
+  const elements = Array.from(
+    document.querySelectorAll<HTMLElement>("[data-focus]"),
+  );
+  const target =
+    elements.find((el) => el.dataset.focus === id) ||
+    elements.find((el) => !el.matches(":disabled"));
+  target?.focus();
+}
+export function moveFocus(direction: Direction) {
+  const modal = document.querySelector<HTMLElement>("[data-focus-scope]");
+  const scope: HTMLElement | Document = modal || document;
+  const elements = Array.from(
+    scope.querySelectorAll<HTMLElement>("[data-focus]"),
+  ).filter(
+    (el) => !el.matches(":disabled") && el.offsetWidth && el.offsetHeight,
+  );
+  const active = document.activeElement as HTMLElement;
+  const current = elements.find((el) => el === active);
+  if (!current) {
+    elements[0]?.focus();
+    return;
+  }
+  const boxes = elements.map((el) => ({ id: el.dataset.focus!, ...rect(el) }));
+  const next = nextFocus(
+    boxes.find((box) => box.id === current.dataset.focus)!,
+    boxes,
+    direction,
+  );
+  const target = elements.find((el) => el.dataset.focus === next);
+  if (target) {
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior: "auto",
+    });
+  }
+}
+function rect(el: HTMLElement) {
+  const { left, right, top, bottom } = el.getBoundingClientRect();
+  return { left, right, top, bottom };
+}
+interface TizenAPI {
+  tvinputdevice?: { registerKey: (name: string) => void };
+  application?: { getCurrentApplication: () => { exit: () => void } };
+}
+declare global {
+  interface Window {
+    tizen?: TizenAPI;
+  }
+}
+export function registerRemote() {
+  for (const key of [
+    "MediaPlayPause",
+    "MediaPlay",
+    "MediaPause",
+    "MediaStop",
+    "MediaRewind",
+    "MediaFastForward",
+  ]) {
+    try {
+      window.tizen?.tvinputdevice?.registerKey(key);
+    } catch {
+      /* Some remote models do not expose every media key. */
+    }
+  }
+}
