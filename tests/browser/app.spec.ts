@@ -241,6 +241,12 @@ test("a real video plays, pauses, and saves playback progress in IndexedDB", asy
   expect(
     await page.locator("video").evaluate((v: HTMLVideoElement) => v.paused),
   ).toBe(true);
+  // Remote media keys must work while an app control has focus.
+  await page.locator('[data-focus="player-toggle"]').focus();
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 415 })));
+  await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 19 })));
+  await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
   await expect
     .poll(() =>
       page.evaluate(
@@ -341,8 +347,9 @@ for (const scale of [1, 2]) {
     const artwork = page.locator(".shelf .card-art").first();
     await expect(artwork.locator("img")).toBeVisible();
     const artBounds = await artwork.boundingBox();
-    expect(artBounds!.width).toBeCloseTo(260 * scale, 0);
-    expect(artBounds!.height).toBeCloseTo(390 * scale, 0);
+    expect(artBounds!.width).toBeGreaterThan(250 * scale);
+    expect(artBounds!.width).toBeLessThan(270 * scale);
+    expect(artBounds!.height / artBounds!.width).toBeCloseTo(3 / 2, 3);
     await expect(artwork.locator("img")).toHaveCSS("object-fit", "contain");
     const bounds = await page.locator(".home-page").boundingBox();
     expect(bounds).not.toBeNull();

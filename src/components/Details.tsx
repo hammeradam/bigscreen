@@ -10,6 +10,7 @@ export function Details({
   back,
   open,
   play,
+  options,
   saved,
   toggle,
   progress,
@@ -20,6 +21,7 @@ export function Details({
   back: () => void;
   open: (m: Media) => void;
   play: (m: Media, e?: Episode) => void;
+  options: (m: Media, e?: Episode) => void;
   saved: Set<string>;
   toggle: (m: Media) => void;
   progress: Progress[];
@@ -147,7 +149,7 @@ export function Details({
             {latest && (
               <Button
                 id="details-restart"
-                onClick={() => play(details, latest.episode)}
+                onClick={() => options(details, latest.episode)}
               >
                 Playback options
               </Button>

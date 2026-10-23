@@ -17,8 +17,8 @@ Open http://127.0.0.1:5173. Use arrow keys, Enter and Escape, or click. The inte
 - A small starter catalog that works without credentials. Artwork still needs an internet connection. Starter metadata is illustrative, not a live ranking or current catalog snapshot.
 - Optional direct TMDB requests. Add your **API Read Access Token**, not the v3 API key, in Settings. Live catalog, search, details, recommendations and episodes replace starter data. Responses are cached in IndexedDB for 30 minutes, with stale-cache fallback after network errors.
 - IndexedDB stores settings, saved titles, per-episode media sources and viewing progress. No localStorage or backend is used. The initial app has one local profile; the avatar is not an implemented profile switcher.
-- VidSrc web-player mode (default): Play builds a documented TMDB movie/episode iframe URL automatically, with no stream URL prompt. This is an experimental external, unsandboxed, ad-supported player. Browser playback was observed, but Samsung remote behavior and cross-origin progress synchronization remain unverified. Provider behavior may ignore autoplay preferences.
-- Native HTML video playback from a user-supplied HTTPS source. Choose Native player in Settings, or Use native player from the external-player toolbar. Select Play on a title or episode, enter the source URL and optionally a WebVTT subtitle URL. Supports pause, mute, subtitles, ten-second seek, resume, start over, playback errors and replay.
+- External web-player modes: Cinezo (default) and VidSrc open a movie/episode page without a stream URL prompt. Both share loading and slow-load status, Reload, Use native player and an explicit Enter player control. Hiding the app removes the iframe; returning requires a manual reload. These experimental, unsandboxed third-party players manage their own controls and ads. Samsung remote behavior and cross-origin progress synchronization remain unverified; Details does not promise timestamp resume for these providers. Provider behavior may ignore autoplay preferences.
+- Native HTML video playback from a user-supplied HTTPS source. Choose Native player in Settings, or Use native player from the external-player toolbar. The first Play opens the source editor for an HTTPS video URL and optional WebVTT subtitle URL. Subsequent Play and Continue Watching launch a saved valid source directly; Continue Watching uses native playback regardless of the preferred provider. Edit source in the player, or Playback options on Details when native progress exists, opens the editor with Start over. Missing or invalid saved sources open the editor. Supports pause, mute, subtitles, ten-second seek, resume, start over, playback errors and replay.
 - Native-player next-episode prompt and optional countdown when the next episode already has a saved playable source. The app never assumes TMDB can supply a stream.
 - Directional focus, remote media-key registration, modal focus containment, one-level Back handling, focus restoration, root exit confirmation and pause/save when the app is hidden.
 - Larger supporting text, reduced-motion preference and TMDB attribution.
@@ -51,7 +51,7 @@ Unit checks cover directional navigation, media URL validation and IndexedDB per
 - `src/lib/remote.ts`: geometric remote focus and Tizen key registration.
 - `src/lib/storage.ts`: IndexedDB schema and transactions.
 - `src/lib/tmdb.ts`: direct authenticated API client, normalization and cache.
-- `src/lib/providers.ts` and `src/components/EmbeddedPlayer.tsx`: documented provider URLs and the external-player boundary.
+- `src/lib/providers.ts`, `src/lib/cinezo.ts` and `src/components/WebPlayer.tsx`: provider URLs and the shared external-player boundary.
 - `src/data/catalog.ts`: explicit starter catalog.
 - `public/config.xml`: Tizen package manifest and network policy.
 - `output/cinesphere/`: original concept images and interaction notes.
@@ -71,3 +71,7 @@ Before wider distribution, confirm the target TV year/model, choose a media-sour
 [Samsung remote control](https://developer.samsung.com/smarttv/develop/guides/user-interaction/remote-control.html), [application configuration](https://developer.samsung.com/smarttv/develop/guides/fundamentals/configuring-tv-applications.html), [video element playback](https://developer.samsung.com/smarttv/develop/guides/multimedia/media-playback/using-video-elements.html), [TMDB API](https://developer.themoviedb.org/reference/intro/getting-started).
 
 See [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Improvement roadmap
+
+See [the persisted review and roadmap](docs/improvement-roadmap.md) and [phase 1 implementation plan](docs/superpowers/plans/2026-10-23-playback-phase-1.md).

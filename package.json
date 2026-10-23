@@ -12,7 +12,10 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:browser": "playwright test",
-    "package:tizen": "npm run build && python3 scripts/package-tizen.py"
+    "package": "npm run package:tizen && npm run package:sign && npm run package:install",
+    "package:tizen": "npm run build && python3 scripts/package-tizen.py",
+    "package:sign": "/Users/hammeradam/tizen-studio/tools/ide/bin/tizen package -t wgt -s bigscreen -- dist/",
+    "package:install": "/Users/hammeradam/tizen-studio/tools/ide/bin/tizen install -n dist/CineSphere.wgt -t QE65S90FATXXH"
   },
   "keywords": [],
   "author": "",

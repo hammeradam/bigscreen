@@ -18,6 +18,7 @@ import {
   type Source,
 } from "./types";
 import { storage } from "./lib/storage";
+import { validateMediaUrl } from "./lib/media";
 import { CatalogClient, image } from "./lib/tmdb";
 import { focusById, moveFocus, registerRemote } from "./lib/remote";
 import {
@@ -34,6 +35,7 @@ import { Search } from "./components/Search";
 import { Settings } from "./components/Settings";
 import { Player, SourceDialog } from "./components/Player";
 import { EmbeddedPlayer } from "./components/EmbeddedPlayer";
+import { ExternalPlayer } from "./components/ExternalPlayer";
 import { vidsrcUrl } from "./lib/providers";
 type Route =
   | {
@@ -42,6 +44,7 @@ type Route =
     }
   | { page: "details"; media: Media; focus?: string };
 type Playback = {
+  provider: "native" | "cinezo";
   media: Media;
   episode?: Episode;
   source: Source;
@@ -93,7 +96,7 @@ export default function App() {
   useEffect(() => {
     let active = true;
     setNextPlayback(undefined);
-    if (!playback?.episode) return;
+    if (!playback?.episode || playback.provider !== "native") return;
     const current = playback;
     void (async () => {
       const episode = current.episode!;
@@ -114,6 +117,7 @@ export default function App() {
       const source = await storage.source(playbackKey(current.media, next));
       if (source && active)
         setNextPlayback({
+          provider: "native",
           media: current.media,
           episode: next,
           source,
@@ -176,7 +180,8 @@ export default function App() {
     if (!ready || sourceDialog || exit) return;
     const timer = setTimeout(() => {
       if (embedded) focusById("embed-enter");
-      else if (playback) focusById("player-toggle");
+      else if (playback)
+        focusById(playback.provider === "cinezo" ? "external-enter" : "player-toggle");
       else {
         const viewport = document.querySelector<HTMLElement>(".scroll-page");
         if (viewport && !route.focus) viewport.scrollTop = 0;
@@ -285,6 +290,25 @@ export default function App() {
       report("Playback settings could not be read from this device.");
     }
   };
+  const resumeNative = async (media: Media, episode?: Episode) => {
+    try {
+      const source = await storage.source(playbackKey(media, episode));
+      if (source) {
+        try {
+          validateMediaUrl(source.url);
+          if (source.subtitleUrl) validateMediaUrl(source.subtitleUrl);
+        } catch {
+          setSourceDialog({ media, episode, existing: source });
+          return;
+        }
+        setPlayback({ provider: "native", media, episode, source, restart: false });
+      } else {
+        setSourceDialog({ media, episode });
+      }
+    } catch {
+      report("Playback settings could not be read from this device.");
+    }
+  };
   const play = async (media: Media, episode?: Episode) => {
     if (preferences.playbackProvider === "vidsrc") {
       try {
@@ -298,8 +322,19 @@ export default function App() {
         );
       }
       return;
+    } else if (preferences.playbackProvider === "cinezo") {
+      // For Cinezo player, go directly to the external player
+      setPlayback({ 
+        provider: "cinezo",
+        media, 
+        episode, 
+        source: { key: playbackKey(media, episode), url: "" }, // Empty URL as it's handled by Cinezo
+        restart: false 
+      });
+      return;
+    } else {
+      await resumeNative(media, episode);
     }
-    await configureNative(media, episode);
   };
   const savePreferences = async (next: Preferences) => {
     try {
@@ -405,28 +440,43 @@ export default function App() {
           }}
         />
       ) : playback ? (
-        <Player
-          key={`${playback.source.key}-${playback.source.url}`}
-          {...playback}
-          preferences={preferences}
-          initialProgress={progress.find((p) => p.key === playback.source.key)}
-          next={nextPlayback?.episode}
-          onNext={() => {
-            if (nextPlayback) setPlayback(nextPlayback);
-          }}
-          back={back}
-          edit={() => {
-            const current = playback;
-            setPlayback(undefined);
-            setSourceDialog({
-              media: current.media,
-              episode: current.episode,
-              existing: current.source,
-            });
-          }}
-          report={report}
-          onProgress={updateProgress}
-        />
+        // Honor the player chosen for this playback session.
+        playback.provider === "cinezo" ? (
+          <ExternalPlayer
+            key={`${playback.source.key}-${playback.source.url}`}
+            media={playback.media}
+            episode={playback.episode}
+            back={back}
+            native={() => {
+              const current = playback;
+              setPlayback(undefined);
+              void configureNative(current.media, current.episode);
+            }}
+          />
+        ) : (
+          <Player
+            key={`${playback.source.key}-${playback.source.url}`}
+            {...playback}
+            preferences={preferences}
+            initialProgress={progress.find((p) => p.key === playback.source.key)}
+            next={nextPlayback?.episode}
+            onNext={() => {
+              if (nextPlayback) setPlayback(nextPlayback);
+            }}
+            back={back}
+            edit={() => {
+              const current = playback;
+              setPlayback(undefined);
+              setSourceDialog({
+                media: current.media,
+                episode: current.episode,
+                existing: current.source,
+              });
+            }}
+            report={report}
+            onProgress={updateProgress}
+          />
+        )
       ) : route.page === "home" ? (
         <main className="home-page scroll-page">
           {loading ? (
@@ -461,10 +511,6 @@ export default function App() {
                 />
                 <div className="hero-shade" />
                 <div className="hero-content">
-                  <div className="eyebrow">
-                    <span className="tiny-line" />
-                    YOUR FRONT ROW SEAT
-                  </div>
                   <h1>{hero.title}</h1>
                   <div className="metadata">
                     <span>{hero.year}</span>
@@ -506,16 +552,11 @@ export default function App() {
                     </Button>
                   </div>
                 </div>
-                <div className="hero-caption">
-                  <span>THE CINESPHERE COLLECTION</span>
-                  <div>Stories that stay with you.</div>
-                </div>
               </section>
               <div className="home-shelves">
                 {!!inProgress.length && (
                   <Shelf
                     title="Pick up where you left off"
-                    subtitle="Your viewing history"
                   >
                     <>
                       {inProgress.map((p) => (
@@ -525,7 +566,7 @@ export default function App() {
                           id={`continue-${p.key}`}
                           wide
                           progress={p}
-                          open={() => configureNative(p.media, p.episode)}
+                          open={() => resumeNative(p.media, p.episode)}
                         />
                       ))}
                     </>
@@ -534,11 +575,6 @@ export default function App() {
                 <Shelf
                   title={
                     client.live ? "Trending this week" : "The movie collection"
-                  }
-                  subtitle={
-                    client.live
-                      ? "Popular on TMDB"
-                      : "Handpicked for your first visit"
                   }
                 >
                   {home.movies.map((m) => (
@@ -553,11 +589,6 @@ export default function App() {
                 </Shelf>
                 <Shelf
                   title="One more episode"
-                  subtitle={
-                    client.live
-                      ? "Popular series on TMDB"
-                      : "Series worth settling in for"
-                  }
                 >
                   {home.tv.map((m) => (
                     <Card
@@ -588,13 +619,14 @@ export default function App() {
         </main>
       ) : route.page === "details" ? (
         <Details
-          external={preferences.playbackProvider === "vidsrc"}
+          external={preferences.playbackProvider !== "native"}
           key={mediaKey(route.media)}
           media={route.media}
           client={client}
           back={back}
           open={open}
           play={play}
+          options={configureNative}
           saved={savedKeys}
           toggle={toggleSaved}
           progress={progress}
@@ -648,17 +680,7 @@ export default function App() {
           saved={savedKeys}
         />
       )}
-      {!playback && !embedded && (
-        <footer className="remote-footer">
-          <span>
-            <kbd>↑↓←→</kbd> Navigate <kbd>OK</kbd> Select <kbd>↩</kbd> Back
-          </span>
-          <span>
-            YOUR OWN LITTLE CINEMA <span className="footer-dot">•</span>{" "}
-            CINESPHERE
-          </span>
-        </footer>
-      )}
+
       {sourceDialog && (
         <SourceDialog
           {...sourceDialog}
@@ -667,7 +689,7 @@ export default function App() {
           start={(source, restart) => {
             const { media, episode } = sourceDialog;
             setSourceDialog(undefined);
-            setPlayback({ media, episode, source, restart });
+            setPlayback({ provider: "native", media, episode, source, restart });
           }}
         />
       )}
@@ -732,10 +754,11 @@ export default function App() {
 function Brand() {
   return (
     <span className="brand">
-      <span className="brand-mark">
+      {/* <span className="brand-mark">
         <i />
-      </span>
-      CineSphere
+      </span> */}
+      <img src="/logo.png" alt="CineSphere" />
+      {/* CineSphere */}
     </span>
   );
 }

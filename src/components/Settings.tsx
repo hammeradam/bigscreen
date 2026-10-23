@@ -118,12 +118,26 @@ export function Settings({
               >
                 Native player
               </Button>
+              <Button
+                id="settings-provider-cinezo"
+                disabled={busy}
+                className={
+                  preferences.playbackProvider === "cinezo" ? "selected" : ""
+                }
+                aria-pressed={preferences.playbackProvider === "cinezo"}
+                onClick={() =>
+                  commit({ ...preferences, playbackProvider: "cinezo" })
+                }
+              >
+                Cinezo player
+              </Button>
             </div>
             <p className="fine-print">
               VidSrc opens by title ID without a stream URL. It uses an
               unsandboxed, ad-supported external page. Remote control,
               availability and progress sync are unverified. Native playback
-              uses your saved video URL.
+              uses your saved video URL. Cinezo player uses the web-based player
+              with full screen support.
             </p>
           </div>
           {(

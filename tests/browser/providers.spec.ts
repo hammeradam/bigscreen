@@ -7,10 +7,14 @@ test.beforeEach(async ({ page }) => {
     }),
   );
 });
-test("default Play embeds a movie ID without asking for a source URL", async ({
+test("VidSrc Play embeds a movie ID without asking for a source URL", async ({
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator('[data-focus="settings-provider-vidsrc"]').click();
+  await expect(page.locator('[data-focus="settings-provider-vidsrc"]')).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Home", exact: true }).click();
   await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
   await page.keyboard.press("Enter");
   await page.locator('[data-focus="details-play"]').click();
@@ -60,6 +64,10 @@ test("episodes use the correct series, season and episode path; Return restores 
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator('[data-focus="settings-provider-vidsrc"]').click();
+  await expect(page.locator('[data-focus="settings-provider-vidsrc"]')).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "TV Shows", exact: true }).click();
   await page
     .getByRole("button", { name: "Details for The Last of Us" })

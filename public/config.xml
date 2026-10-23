@@ -11,9 +11,11 @@
   <access origin="https://api.themoviedb.org" subdomains="false"/>
   <access origin="https://image.tmdb.org" subdomains="false"/>
   <access origin="https://vidsrc.buzz" subdomains="false"/>
+  <access origin="https://cinezo.st" subdomains="false"/>
+  <access origin="https://www.cinezo.st" subdomains="false"/>
   <tizen:allow-navigation>vidsrc.buzz</tizen:allow-navigation>
   <!-- Direct HTTPS media URLs are configured by the user; restrict to your media host for release. -->
   <access origin="*" subdomains="true"/>
-  <tizen:content-security-policy>default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src https:; media-src https: blob:; frame-src https://vidsrc.buzz;</tizen:content-security-policy>
+  <tizen:content-security-policy>default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src https:; media-src https: blob:; frame-src https://vidsrc.buzz https://cinezo.st https://www.cinezo.st;</tizen:content-security-policy>
   <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" hwkey-event="enable"/>
 </widget>

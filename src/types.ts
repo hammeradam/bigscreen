@@ -29,7 +29,7 @@ export interface Episode {
   airDate?: string;
 }
 export interface Preferences {
-  playbackProvider: "vidsrc" | "native";
+  playbackProvider: "vidsrc" | "native" | "cinezo";
   token: string;
   language: string;
   autoplay: boolean;
@@ -55,7 +55,7 @@ export const mediaKey = (media: Pick<Media, "id" | "type">) =>
 export const playbackKey = (media: Media, episode?: Episode) =>
   `${mediaKey(media)}${episode ? `:${episode.season}:${episode.number}` : ""}`;
 export const defaults: Preferences = {
-  playbackProvider: "vidsrc",
+  playbackProvider: "cinezo",
   token: "",
   language: "en-US",
   autoplay: true,

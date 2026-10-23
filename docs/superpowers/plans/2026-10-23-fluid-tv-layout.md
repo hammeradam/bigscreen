@@ -65,3 +65,13 @@
 - Removed --art-height. Poster art uses 2:3 everywhere; wide and episode art uses 16:9. object-fit:contain prevents cropping when a source has an unusual ratio.
 - Updated loaded-poster regression from the old 260×280 crop to the complete 260×390 poster at 1080p, doubled at 4K. Watched both resolution tests fail on the previous crop before applying the change. Added episode 16:9 and missing-art fallback checks at both resolutions.
 - Review identified the older Chrome target ignoring inset; the artwork cover now uses explicit top/right/bottom/left anchors.
+
+
+## Readable-value follow-up
+- User requested replacing mechanically converted repeating decimals everywhere in the live CSS.
+- Shared spacing and typography now use consistent tokens; standalone dimensions use simple fractional rem values, viewport proportions use compact percentages, and fine strokes/letter spacing use short decimals. No live dimensional value has more than three decimal places.
+- Retained exact 2:3 and 16:9 artwork ratios and the viewport scaling anchor. The hero type token retains exact arithmetic to satisfy the existing 80px production assertion.
+- Poster tests now verify useful card width bounds and the exact 2:3 shape instead of preserving the old 260px width after rounding layout proportions.
+- All 12 app browser cases passed. Review caught a divider rounded to zero and invalid negative variable syntax; corrected both before final verification.
+- Orphaned src/styles/refactored styles remain unused and untouched, as required by the original scope.
+- Final verification after the review fixes: build passes; all five targeted Home, production-heading, and 1080p/4K geometry cases pass. CSS declaration validation reports no invalid declarations, and the live CSS audit finds zero dimensions with more than three decimal places.
