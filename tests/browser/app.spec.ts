@@ -32,34 +32,40 @@ async function serveVideo(route: Route, fixture: Buffer) {
     body: fixture.subarray(start, end + 1),
   });
 }
-test("returning from TV shows to either featured action scrolls Home to the top", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
-  const viewport = page.locator(".home-page");
-  for (const action of ["hero-details", "hero-save"]) {
-    await page.locator(`[data-focus="${action}"]`).focus();
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
-    await expect(page.locator(":focus")).toHaveAttribute(
-      "data-focus",
-      /^home-tv:/,
-    );
-    expect(await viewport.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    for (let step = 0; step < 30; step++) {
-      await page.keyboard.press("Shift+Tab");
-      if (
-        await page
-          .locator(`[data-focus="${action}"]`)
-          .evaluate((el) => el === document.activeElement)
-      )
-        break;
+for (const viewportSize of [
+  { width: 1920, height: 1080 },
+  { width: 3840, height: 2160 },
+]) {
+  test(`returning from TV shows to either featured action scrolls Home to the top at ${viewportSize.width}×${viewportSize.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewportSize);
+    await page.goto("/");
+    await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+    const viewport = page.locator(".home-page");
+    for (const action of ["hero-details", "hero-save"]) {
+      await page.locator(`[data-focus="${action}"]`).focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator(":focus")).toHaveAttribute(
+        "data-focus",
+        /^home-tv:/,
+      );
+      expect(await viewport.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      for (let step = 0; step < 30; step++) {
+        await page.keyboard.press("Shift+Tab");
+        if (
+          await page
+            .locator(`[data-focus="${action}"]`)
+            .evaluate((el) => el === document.activeElement)
+        )
+          break;
+      }
+      await expect(page.locator(`[data-focus="${action}"]`)).toBeFocused();
+      await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBe(0);
     }
-    await expect(page.locator(`[data-focus="${action}"]`)).toBeFocused();
-    await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBe(0);
-  }
-});
+  });
+}
 test("remote can open details, save a film and retain it across reload", async ({
   page,
 }) => {
@@ -315,3 +321,58 @@ test("up next only appears for a configured next source and its countdown can be
   await expect(page.getByRole("button", { name: "Play again" })).toBeFocused();
   await expect(page.getByText(/Starts in \d+ seconds/)).not.toBeVisible();
 });
+
+for (const scale of [1, 2]) {
+  test(`TV layout fills the viewport and scales controls at ${scale}×`, async ({
+    page,
+  }) => {
+    await page.route("https://image.tmdb.org/**", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="750"><rect width="500" height="750" fill="#24374a"/></svg>',
+      }),
+    );
+    await page.setViewportSize({ width: 1920 * scale, height: 1080 * scale });
+    await page.goto("/");
+    await expect(page.locator(".hero h1")).toHaveCSS(
+      "font-size",
+      `${80 * scale}px`,
+    );
+    const artwork = page.locator(".shelf .card-art").first();
+    await expect(artwork.locator("img")).toBeVisible();
+    const artBounds = await artwork.boundingBox();
+    expect(artBounds!.width).toBeCloseTo(260 * scale, 0);
+    expect(artBounds!.height).toBeCloseTo(390 * scale, 0);
+    await expect(artwork.locator("img")).toHaveCSS("object-fit", "contain");
+    const bounds = await page.locator(".home-page").boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(Math.abs(bounds!.y + bounds!.height - 1080 * scale)).toBeLessThan(1);
+    const icon = await page
+      .locator('[data-focus="hero-details"] svg')
+      .boundingBox();
+    expect(icon!.width).toBeCloseTo(24 * scale, 0);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const settings = await page.locator(".settings-page").boundingBox();
+    expect(settings!.y + settings!.height).toBeLessThanOrEqual(
+      1080 * scale + 1,
+    );
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await page.locator('[data-focus="hero-details"]').click();
+    await page.locator('[data-focus="details-play"]').click();
+    const modal = page.getByRole("dialog", { name: "Playback source" });
+    await expect(modal).toBeVisible();
+    const dialog = await modal.boundingBox();
+    expect(dialog!.width).toBeCloseTo(900 * scale, 0);
+    expect(dialog!.y).toBeGreaterThanOrEqual(0);
+    expect(dialog!.y + dialog!.height).toBeLessThanOrEqual(1080 * scale);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Details for The Last of Us", exact: true })
+      .click();
+    const episodeArt = page.locator(".episode-card .card-art").first();
+    const episodeBounds = await episodeArt.boundingBox();
+    expect(episodeBounds!.height / episodeBounds!.width).toBeCloseTo(9 / 16, 3);
+    await expect(episodeArt.locator(".artwork-fallback")).toBeVisible();
+  });
+}

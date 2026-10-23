@@ -1,0 +1,70 @@
+.full-screen-player {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background-color: #000;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+}
+
+.player-header {
+  flex: 0 0 auto;
+  width: 100%;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 1001;
+  backdrop-filter: blur(0.1666666667rem);
+}
+
+.player-header div {
+  text-align: center;
+  flex: 1;
+  min-width: 0;
+  margin: 0 1rem;
+}
+
+.player-header h2 {
+  margin: 0 0 0.25rem 0;
+  font-size: 1.25rem;
+  color: #fff;
+}
+
+.player-header span {
+  font-size: 0.875rem;
+  color: #aaa;
+}
+
+.player-content {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 0;
+  position: relative;
+}
+
+.full-screen-iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background-color: #000;
+}
+
+.error-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: white;
+  text-align: center;
+  padding: 2rem;
+}
+
+.error-message h2 {
+  margin-top: 0;
+}
