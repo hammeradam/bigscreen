@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns="http://tizen.org/ns/packages" api-version="9.0" package="org.cinesphere.cursor" version="0.1.0">
+  <profile name="tv" />
+  <ui-application appid="org.cinesphere.cursor" exec="CineSphere.Cursor.dll" type="dotnet" multiple="false" taskmanage="true" nodisplay="false" api-version="9.0">
+    <label>CineSphere Cursor</label><icon>icon.png</icon><splash-screens />
+    <app-control><operation name="http://tizen.org/appcontrol/operation/view"/><uri name="https"/></app-control>
+  </ui-application>
+  <privileges><privilege>http://tizen.org/privilege/internet</privilege></privileges>
+</manifest>

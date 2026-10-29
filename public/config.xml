@@ -7,6 +7,7 @@
   <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
   <tizen:profile name="tv-samsung"/>
   <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
   <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
   <access origin="https://api.themoviedb.org" subdomains="false"/>
   <access origin="https://image.tmdb.org" subdomains="false"/>

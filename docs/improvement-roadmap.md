@@ -37,7 +37,7 @@ Validation: 9 unit tests and 26 browser tests passed; TypeScript and production 
 
 ## Functionality backlog
 
-- Auto-hide native playback controls during viewing; restore on remote input.
+- Completed: native controls hide after three idle seconds and restore on remote/pointer input; pause, buffering and prompts stay visible.
 - Completed: episode availability guards and season/series continuation.
 - Completed: watched/unwatched title and episode controls, including Continue Watching Undo.
 

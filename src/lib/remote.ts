@@ -51,7 +51,11 @@ export function moveFocus(direction: Direction) {
   const elements = Array.from(
     scope.querySelectorAll<HTMLElement>("[data-focus]"),
   ).filter(
-    (el) => !el.matches(":disabled") && el.offsetWidth && el.offsetHeight,
+    (el) =>
+      !el.matches(":disabled") &&
+      el.offsetWidth &&
+      el.offsetHeight &&
+      getComputedStyle(el).visibility !== "hidden",
   );
   const active = document.activeElement as HTMLElement;
   const current = elements.find((el) => el === active);
@@ -107,9 +111,27 @@ function rect(el: HTMLElement) {
   const { left, right, top, bottom } = el.getBoundingClientRect();
   return { left, right, top, bottom };
 }
+export interface NativeAppControl {}
 interface TizenAPI {
+  ApplicationControl?: new (
+    operation: string,
+    uri: string,
+    mime: null,
+    category: null,
+    data: null,
+    mode: string,
+  ) => NativeAppControl;
   tvinputdevice?: { registerKey: (name: string) => void };
-  application?: { getCurrentApplication: () => { exit: () => void } };
+  application?: {
+    getCurrentApplication: () => { exit: () => void };
+    launchAppControl?: (
+      control: NativeAppControl,
+      id: string,
+      success: () => void,
+      error: (error: { message?: string }) => void,
+      reply?: { onsuccess: () => void; onfailure: () => void },
+    ) => void;
+  };
 }
 declare global {
   interface Window {

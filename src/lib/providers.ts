@@ -7,7 +7,7 @@ export function vidsrcUrl(
   if (!Number.isSafeInteger(media.id) || media.id <= 0)
     throw new Error("A valid TMDB title ID is required.");
   if (media.type === "movie")
-    return `https://vidsrc.buzz/embed/movie/${media.id}?autoplay=false`;
+    return `https://vidsrc.buzz/embed/movie/${media.id}?autoplay=true`;
   if (
     !episode ||
     !Number.isSafeInteger(episode.season) ||
@@ -16,5 +16,5 @@ export function vidsrcUrl(
     episode.number < 1
   )
     throw new Error("Choose an episode before opening the external player.");
-  return `https://vidsrc.buzz/embed/tv/${media.id}/${episode.season}/${episode.number}?autoplay=false`;
+  return `https://vidsrc.buzz/embed/tv/${media.id}/${episode.season}/${episode.number}?autoplay=true`;
 }

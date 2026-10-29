@@ -24,7 +24,7 @@ test("VidSrc Play embeds a movie ID without asking for a source URL", async ({
   const frame = page.locator(".embed-content iframe");
   await expect(frame).toHaveAttribute(
     "src",
-    "https://vidsrc.buzz/embed/movie/693134?autoplay=false",
+    "https://vidsrc.buzz/embed/movie/693134?autoplay=true",
   );
   await expect(
     page.getByRole("dialog", { name: "Playback source" }),
@@ -36,7 +36,7 @@ test("VidSrc Play embeds a movie ID without asking for a source URL", async ({
   ).toBeVisible();
   await expect(page.locator('[data-focus="embed-enter"]')).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(frame).toBeFocused();
+  await expect(page.locator('[data-focus="embed-controls"]')).toBeFocused();
   // Provider events are undocumented. Never invent progress from untrusted messages.
   await page.evaluate(() =>
     window.postMessage(
@@ -58,6 +58,7 @@ test("VidSrc Play embeds a movie ID without asking for a source URL", async ({
       }),
   );
   expect(progress).toEqual([]);
+  await page.keyboard.press("Escape");
   await page.locator('[data-focus="embed-native"]').click();
   await expect(
     page.getByRole("dialog", { name: "Playback source" }),
@@ -80,7 +81,7 @@ test("episodes use the correct series, season and episode path; Return restores 
   await page.getByRole("button", { name: /Infected/ }).click();
   await expect(page.locator(".embed-content iframe")).toHaveAttribute(
     "src",
-    "https://vidsrc.buzz/embed/tv/100088/1/2?autoplay=false",
+    "https://vidsrc.buzz/embed/tv/100088/1/2?autoplay=true",
   );
   await expect(page.locator('[data-focus="embed-enter"]')).toBeFocused();
   await page.keyboard.press("Escape");

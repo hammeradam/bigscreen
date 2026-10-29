@@ -265,12 +265,14 @@ for (const provider of ["cinezo", "vidsrc"] as const) {
     await page.locator('[data-focus="hero-details"]').click();
     await page.locator('[data-focus="details-play"]').click();
     const enter = page.getByRole("button", {
-      name: "Enter player",
+      name: "Watch fullscreen",
       exact: true,
     });
     await expect(enter).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.locator("iframe")).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: "Show player controls" }),
+    ).toBeFocused();
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", {
         configurable: true,
@@ -325,7 +327,7 @@ for (const provider of ["cinezo", "vidsrc"] as const) {
       page.getByText("Opening external player…", { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Enter player", exact: true }),
+      page.getByRole("button", { name: "Watch fullscreen", exact: true }),
     ).toBeFocused();
     await page
       .getByRole("button", { name: "Use native player", exact: true })

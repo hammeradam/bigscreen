@@ -1942,3 +1942,69 @@ input::placeholder {
 .recovery-banner > span {
   flex: 1;
 }
+.embed-page.watching .embed-header,
+.embed-page.watching .embed-footer {
+  display: none;
+}
+.embed-page.watching .embed-content {
+  position: absolute;
+  inset: 0;
+}
+.watch-controls {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding-bottom: 1rem;
+}
+.watch-controls:focus {
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+.watch-controls span {
+  padding: 0.5rem 1rem;
+  background: #081018dd;
+  border-radius: 0.5rem;
+  color: #fff;
+}
+.player-page:focus {
+  outline: none;
+}
+.player-top,
+.player-center,
+.player-bottom {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 180ms ease;
+}
+.player-page.controls-hidden .player-top,
+.player-page.controls-hidden .player-center,
+.player-page.controls-hidden .player-bottom {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.reduce-motion .player-top,
+.reduce-motion .player-center,
+.reduce-motion .player-bottom {
+  transition: none;
+}
+.cursor-error {
+  position: absolute;
+  left: 2rem;
+  right: 2rem;
+  bottom: 4rem;
+  z-index: 3;
+  background: #15212d;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  padding: 1rem;
+}

@@ -60,7 +60,7 @@ export function PlaybackSetup({
           <p>
             {provider === "native"
               ? "Next, add an HTTPS video URL. Play it to check picture and sound. The remote controls pause, seek and subtitles; Back returns to the app."
-              : "Next, open a title to check picture, sound and remote controls. Choose Enter player to interact with the page. Third-party players may show ads; availability and progress saving depend on the provider. Back returns to the app."}
+              : "Next, open a title to check picture, sound and remote controls. Choose Watch fullscreen for a clear view; Back or OK brings app controls back. Provider page controls are unavailable; use native playback for remote playback controls. Third-party players may show ads; availability and progress saving depend on the provider. Back returns to the app."}
           </p>
           <p>You can change players or repeat this guide in Settings.</p>
           <div className="actions">

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ExternalLink, RotateCw, Play } from "lucide-react";
 import type { Episode, Media } from "../types";
+import { launchCursorPlayer } from "../lib/cursorPlayer";
 import { focusById } from "../lib/remote";
 import { Button } from "./UI";
 
@@ -20,6 +21,9 @@ export function WebPlayer({
   native: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const [cursorError, setCursorError] = useState("");
+  const [openingCursor, setOpeningCursor] = useState(false);
+  const [watching, setWatching] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -34,6 +38,7 @@ export function WebPlayer({
   useEffect(() => {
     const hide = () => {
       if (document.hidden) {
+        setWatching(false);
         setSuspended(true);
         setLoaded(false);
       }
@@ -44,14 +49,50 @@ export function WebPlayer({
   useEffect(() => {
     focusById(`${prefix}-${suspended ? "resume" : "enter"}`);
   }, [prefix, suspended, attempt]);
+  useEffect(() => {
+    const reclaim = () => {
+      if (document.activeElement === frame.current)
+        focusById(`${prefix}-${watching ? "controls" : "enter"}`);
+    };
+    const reveal = (event: KeyboardEvent) => {
+      if (
+        !watching ||
+        !(
+          event.key === "Escape" ||
+          event.key === "Enter" ||
+          event.key.startsWith("Arrow") ||
+          [10009, 461, 413, 13, 37, 38, 39, 40].includes(event.keyCode)
+        )
+      )
+        return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) setWatching(false);
+    };
+    const checkFocus = () => window.setTimeout(reclaim, 0);
+    window.addEventListener("blur", checkFocus);
+    document.addEventListener("focusin", reclaim);
+    document.addEventListener("keydown", reveal, true);
+    return () => {
+      window.removeEventListener("blur", checkFocus);
+      document.removeEventListener("focusin", reclaim);
+      document.removeEventListener("keydown", reveal, true);
+    };
+  }, [prefix, watching]);
+  useEffect(() => {
+    focusById(
+      `${prefix}-${watching ? "controls" : suspended ? "resume" : "enter"}`,
+    );
+  }, [prefix, watching, suspended]);
   const reload = () => {
+    setWatching(false);
     setLoaded(false);
     setSlow(false);
     setSuspended(false);
     setAttempt((value) => value + 1);
   };
   return (
-    <main className="embed-page">
+    <main className={`embed-page ${watching && !suspended ? "watching" : ""}`}>
       <header className="embed-header">
         <Button
           id={`${prefix}-back`}
@@ -78,13 +119,34 @@ export function WebPlayer({
           Use native player
         </Button>
         <Button
+          id={`${prefix}-cursor`}
+          disabled={openingCursor}
+          onClick={async () => {
+            setOpeningCursor(true);
+            setCursorError("");
+            try {
+              await launchCursorPlayer(url);
+            } catch (error) {
+              setCursorError(
+                error instanceof Error
+                  ? error.message
+                  : "Cursor controls could not open.",
+              );
+            } finally {
+              setOpeningCursor(false);
+            }
+          }}
+        >
+          {openingCursor ? "Opening cursor…" : "Cursor controls"}
+        </Button>
+        <Button
           id={`${prefix}-enter`}
           className="primary"
           disabled={suspended}
-          onClick={() => frame.current?.focus()}
+          onClick={() => setWatching(true)}
         >
           <Play size={21} />
-          Enter player
+          Watch fullscreen
         </Button>
       </header>
       <div className="embed-content">
@@ -108,10 +170,13 @@ export function WebPlayer({
             className={provider === "cinezo" ? "full-screen-iframe" : undefined}
             key={attempt}
             ref={frame}
-            data-focus={`${prefix}-frame`}
             title={`${media.title} — ${name} player`}
             src={url}
-            tabIndex={0}
+            tabIndex={-1}
+            onFocus={() =>
+              focusById(`${prefix}-${watching ? "controls" : "enter"}`)
+            }
+            style={{ pointerEvents: "none" }}
             allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
@@ -123,6 +188,21 @@ export function WebPlayer({
           />
         )}
       </div>
+      {watching && !suspended && (
+        <Button
+          id={`${prefix}-controls`}
+          className="watch-controls"
+          onClick={() => setWatching(false)}
+          aria-label="Show player controls"
+        >
+          <span>Press Back or OK for controls</span>
+        </Button>
+      )}
+      {cursorError && (
+        <div className="cursor-error" role="alert">
+          {cursorError}
+        </div>
+      )}
       <footer className="embed-footer">
         <ExternalLink size={18} />
         <span>
@@ -135,9 +215,9 @@ export function WebPlayer({
                 : `External player page opened. Its own controls, subtitles and ads are managed by ${name}.`}
         </span>
         <span className="embed-limit">
-          After Enter player, Back may be handled by the provider. Use your TV’s
-          Home button and reopen CineSphere if you cannot return. Native
-          playback keeps app remote controls.
+          Back always returns to CineSphere controls. This preview does not
+          support interacting with the provider page. Use native playback for
+          remote playback controls.
         </span>
       </footer>
     </main>

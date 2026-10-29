@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Pause,
@@ -179,6 +179,43 @@ export function Player({
   const [ended, setEnded] = useState(false);
   const [countdown, setCountdown] = useState(15);
   const [cancelledNext, setCancelledNext] = useState(false);
+  const surface = useRef<HTMLElement>(null);
+  const [chromeShown, setChromeShown] = useState(true);
+  const [activity, setActivity] = useState(0);
+  const controlsVisible =
+    chromeShown || !playing || buffering || !!error || ended;
+  const revealControls = () => {
+    setChromeShown(true);
+    setActivity((value) => value + 1);
+  };
+  useEffect(() => {
+    if (!playing || buffering || error || ended) return;
+    const timer = window.setTimeout(() => setChromeShown(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [playing, buffering, error, ended, activity]);
+  useLayoutEffect(() => {
+    if (!controlsVisible) surface.current?.focus({ preventScroll: true });
+    else if (document.activeElement === surface.current && !error && !ended)
+      focusById("player-toggle");
+  }, [controlsVisible, error, ended]);
+  useEffect(() => {
+    const wake = (event: KeyboardEvent) => {
+      if (event.key === "Escape" || [10009, 461, 413].includes(event.keyCode))
+        return;
+      const navigation =
+        event.key === "Enter" ||
+        event.key.startsWith("Arrow") ||
+        [13, 37, 38, 39, 40].includes(event.keyCode);
+      if (!controlsVisible && navigation) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      revealControls();
+    };
+    document.addEventListener("keydown", wake, true);
+    return () => document.removeEventListener("keydown", wake, true);
+  }, [controlsVisible]);
+
   useEffect(() => {
     if (!ended || !next || !preferences.autoplay || cancelledNext) return;
     const timer = setInterval(
@@ -282,7 +319,15 @@ export function Player({
     });
   };
   return (
-    <main className="player-page">
+    <main
+      ref={surface}
+      tabIndex={-1}
+      data-focus={controlsVisible ? undefined : "player-surface"}
+      aria-label="Video player"
+      className={`player-page ${controlsVisible ? "" : "controls-hidden"}`}
+      onPointerMove={revealControls}
+      onPointerDownCapture={revealControls}
+    >
       <video
         ref={video}
         src={source.url}
@@ -291,11 +336,13 @@ export function Player({
         onCanPlay={() => setBuffering(false)}
         onWaiting={() => setBuffering(true)}
         onPlaying={() => {
+          revealControls();
           setPlaying(true);
           setBuffering(false);
           setEnded(false);
         }}
         onPause={() => {
+          revealControls();
           setPlaying(false);
           persist();
         }}

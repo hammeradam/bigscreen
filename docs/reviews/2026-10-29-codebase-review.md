@@ -8,9 +8,11 @@ Scope: all 27 application source files, tests, build/package scripts, Vite/Tizen
 - P2: Next-episode autoplay could fire after hiding the app. Hiding cancels the countdown; automatic next and initial play check visibility. Regression hides during the ended countdown and advances the clock.
 - P2: Native resume used a fixed ten-second cutoff, so short videos and explicitly unwatched positions silently restarted. Use the same completion rules as watched-state selection; unit coverage includes short videos and overrides.
 
-## Open finding
+## External-frame focus finding — resolved by keeping app focus
 
-- **P1: cross-origin external-player focus can trap remote navigation** (`src/components/WebPlayer.tsx`, Enter player). Keyboard events inside the provider frame do not bubble into the app document. A parent listener cannot reliably intercept Back after entering the frame. The UI now explicitly explains the limitation and recovery via TV Home/reopen; native playback retains app controls. A guaranteed fix needs a verified platform-level key bridge or provider cooperation. Removing iframe interaction would prevent users operating these players. Physical Samsung remote testing remains required before treating external playback as supported.
+The original P1 transferred keyboard focus into a cross-origin frame with no dependable return path. External frames are now display-only (excluded from directional, Tab and pointer entry); accidental frame focus is reclaimed. Watch fullscreen uses an app-owned focus surface; Back/OK reveals controls and the next Back exits playback. Provider-page interaction is unavailable. Native playback retains playback controls. This deliberately avoids an unsupported remote bridge; provider availability and actual Samsung behavior still need device testing.
+
+Reference: Samsung's [TV Web interaction guide](https://developer.samsung.com/smarttv/develop/guides/user-interaction/user-interaction.html) states that tizenhwkey is unsupported for TV Web apps. Regression tests use genuine cross-origin frames for both providers.
 
 ## Remaining engineering limits
 
