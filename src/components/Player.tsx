@@ -335,6 +335,11 @@ export function Player({
         onLoadedMetadata={loaded}
         onCanPlay={() => setBuffering(false)}
         onWaiting={() => setBuffering(true)}
+        onSeeking={revealControls}
+        onVolumeChange={() => {
+          setMuted(video.current?.muted || false);
+          revealControls();
+        }}
         onPlaying={() => {
           revealControls();
           setPlaying(true);

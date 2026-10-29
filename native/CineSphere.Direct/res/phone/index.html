@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>CineSphere Remote</title>
+    <link rel="stylesheet" href="/remote.css" />
+    <script src="/remote.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="eyebrow">CINESPHERE DIRECT</span>
+        <h1>Your cinema remote.</h1>
+        <p id="connection" role="status">Connecting…</p>
+      </header>
+      <p class="notice">
+        Use only on trusted Wi-Fi. This local HTTP connection is unencrypted,
+        including text and tokens you send.
+      </p>
+      <section id="pairing">
+        <label for="phone-name">Phone name</label
+        ><input
+          id="phone-name"
+          maxlength="80"
+          value="My phone"
+          autocomplete="off"
+        /><button id="pair">Request connection</button>
+        <p id="confirmation" aria-live="polite"></p>
+      </section>
+      <section id="controls" hidden>
+        <div class="screen">
+          <span>ON YOUR TV</span>
+          <h2 id="title">CineSphere</h2>
+          <p id="playback-status"></p>
+        </div>
+        <div class="dpad" aria-label="TV navigation">
+          <button data-key="ArrowUp" class="up" aria-label="Up">↑</button
+          ><button data-key="ArrowLeft" class="left" aria-label="Left">←</button
+          ><button data-key="Enter" class="ok">OK</button
+          ><button data-key="ArrowRight" class="right" aria-label="Right">
+            →</button
+          ><button data-key="ArrowDown" class="down" aria-label="Down">
+            ↓
+          </button>
+        </div>
+        <button data-key="Escape" class="wide">Back</button>
+        <section id="text-controls" hidden>
+          <label for="field">Type on the TV</label
+          ><select id="field"></select
+          ><label for="text">Text to send</label
+          ><input
+            id="text"
+            maxlength="8192"
+            type="password"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          /><button id="send-text">Replace field text</button
+          ><small
+            >Replaces the selected field. Use OK on the TV to save or
+            continue.</small
+          >
+        </section>
+        <section id="playback" hidden>
+          <h3>Video controls</h3>
+          <div class="row">
+            <button data-command="play">Play</button
+            ><button data-command="pause">Pause</button>
+          </div>
+          <div class="row">
+            <button data-command="seek" data-delta="-10">−10 sec</button
+            ><button data-command="seek" data-delta="10">+10 sec</button
+            ><button data-command="mute">Mute / unmute</button>
+          </div>
+        </section>
+        <section id="pointer" hidden>
+          <h3>Provider touchpad</h3>
+          <p>Swipe to move the cursor. Tap the button below to select.</p>
+          <div id="touchpad" role="region" aria-label="Swipe to move TV cursor">
+            Swipe here
+          </div>
+          <button id="click" class="wide">Click at cursor</button>
+        </section>
+        <button id="disconnect" class="subtle wide">Disconnect phone</button>
+      </section>
+      <button id="reconnect" hidden>Reconnect</button>
+      <p id="error" role="alert"></p>
+    </main>
+  </body>
+</html>

@@ -11,3 +11,5 @@ playwright-report/
 # Native companion build outputs
 native/**/bin/
 native/**/obj/
+# Bundled web build for the native Direct edition
+native/CineSphere.Direct/res/app/

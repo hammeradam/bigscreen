@@ -37,6 +37,8 @@ import {
   PlayIcon,
   Shelf,
 } from "./components/UI";
+import { directRequest, isDirectHost } from "./lib/directRemote";
+import { PhoneRemote } from "./components/PhoneRemote";
 import { Onboarding } from "./components/Onboarding";
 import { PlaybackSetup } from "./components/PlaybackSetup";
 import { ContinueWatching } from "./components/ContinueWatching";
@@ -249,6 +251,12 @@ export default function App() {
     if (!ready || sourceDialog || exit || setup) return;
     const focusedAtSchedule = document.activeElement;
     const timer = setTimeout(() => {
+      if (
+        document.querySelector(
+          '[role="dialog"][aria-label="Connect your phone"]',
+        )
+      )
+        return;
       if (!client.live)
         focusById(onboardingStarted ? "onboarding-token" : "onboarding-start");
       else if (embedded) focusById("embed-enter");
@@ -533,6 +541,7 @@ export default function App() {
     <div
       className={`app ${preferences.largeText ? "large-text" : ""} ${preferences.reducedMotion ? "reduce-motion" : ""}`}
     >
+      <PhoneRemote showButton={!playback && !embedded} />
       {client.live && !playback && !embedded && (
         <header className="topbar">
           <button
@@ -895,7 +904,7 @@ export default function App() {
         >
           <h2>Stay for another story?</h2>
           <p>
-            {window.tizen
+            {window.tizen || isDirectHost()
               ? "You can leave CineSphere and return to your TV."
               : "You’re in the browser preview. Close this tab whenever you’re ready."}
           </p>
@@ -907,12 +916,19 @@ export default function App() {
             >
               Keep browsing
             </Button>
-            {window.tizen && (
+            {(window.tizen || isDirectHost()) && (
               <Button
                 id="exit-confirm"
                 onClick={() => {
                   try {
-                    window.tizen?.application?.getCurrentApplication().exit();
+                    if (isDirectHost()) {
+                      void directRequest("/tv/exit", {}).catch(() =>
+                        report(
+                          "The TV could not close the app. Use your remote’s Home button.",
+                        ),
+                      );
+                    } else
+                      window.tizen?.application?.getCurrentApplication().exit();
                   } catch {
                     report(
                       "The TV could not close the app. Use your remote’s Home button.",

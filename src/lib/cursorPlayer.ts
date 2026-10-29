@@ -1,12 +1,10 @@
+import {
+  directProviderEvent,
+  directRequest,
+  isDirectHost,
+} from "./directRemote";
 export const cursorPlayerId = "org.cinesphere.cursor";
 export async function launchCursorPlayer(url: string): Promise<void> {
-  const platform = window.tizen;
-  const launch = platform?.application?.launchAppControl;
-  const Control = platform?.ApplicationControl;
-  if (!launch || !Control)
-    throw new Error(
-      "Cursor controls require the CineSphere Cursor companion on a Tizen 9 or newer TV.",
-    );
   const parsed = new URL(url);
   if (
     parsed.protocol !== "https:" ||
@@ -15,6 +13,18 @@ export async function launchCursorPlayer(url: string): Promise<void> {
     !["vidsrc.buzz", "www.cinezo.st"].includes(parsed.host)
   )
     throw new Error("This player address cannot use cursor controls.");
+  if (isDirectHost()) {
+    window.dispatchEvent(new Event(directProviderEvent));
+    await directRequest("/tv/provider", { url });
+    return;
+  }
+  const platform = window.tizen;
+  const launch = platform?.application?.launchAppControl;
+  const Control = platform?.ApplicationControl;
+  if (!launch || !Control)
+    throw new Error(
+      "Cursor controls require the CineSphere Cursor companion on a Tizen 9 or newer TV.",
+    );
   const control = new Control(
     "http://tizen.org/appcontrol/operation/view",
     url,

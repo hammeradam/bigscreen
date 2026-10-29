@@ -1,0 +1,168 @@
+:root {
+  color-scheme: dark;
+  font:
+    16px system-ui,
+    sans-serif;
+  background: #081018;
+  color: #f4f7fa;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 480px;
+  margin: auto;
+  padding: 28px 22px 50px;
+}
+h1 {
+  font-size: 2.1rem;
+  letter-spacing: -0.06em;
+  margin: 0.6rem 0;
+}
+h2 {
+  font-size: 1.4rem;
+  margin: 8px 0;
+}
+.eyebrow,
+.screen > span {
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+  color: #eac38b;
+}
+p {
+  line-height: 1.5;
+  color: #b3c0cc;
+}
+.notice {
+  background: #15212d;
+  border: 1px solid #3c4b58;
+  padding: 13px 15px;
+  border-radius: 12px;
+  font-size: 0.8rem;
+}
+section {
+  margin-top: 24px;
+}
+label {
+  display: block;
+  margin: 16px 0 8px;
+}
+button,
+input,
+select {
+  font: inherit;
+  border: 1px solid #516170;
+  border-radius: 12px;
+  padding: 15px;
+  color: inherit;
+  background: #15212d;
+  min-height: 52px;
+}
+input,
+select {
+  width: 100%;
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:active {
+  background: #3a4854;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid #eac38b;
+  outline-offset: 3px;
+}
+#pair,
+#send-text {
+  width: 100%;
+  background: #eac38b;
+  margin-top: 12px;
+}
+.screen {
+  margin: 20px 0;
+}
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 64px);
+  gap: 9px;
+  max-width: 320px;
+  margin: 24px auto;
+}
+.up {
+  grid-area: 1/2;
+}
+.left {
+  grid-area: 2/1;
+}
+.ok {
+  grid-area: 2/2;
+  background: #eac38b;
+}
+.right {
+  grid-area: 2/3;
+}
+.down {
+  grid-area: 3/2;
+}
+.wide {
+  width: 100%;
+  margin-top: 12px;
+}
+.row {
+  display: flex;
+  gap: 9px;
+  margin-top: 10px;
+}
+.row button {
+  flex: 1;
+  font-size: 0.9rem;
+  padding: 14px 8px;
+}
+small {
+  display: block;
+  color: #b3c0cc;
+  line-height: 1.5;
+  margin-top: 8px;
+}
+.subtle {
+  background: transparent;
+  margin-top: 30px;
+}
+#confirmation {
+  font-size: 1.3rem;
+  color: #f0ce9e;
+}
+#touchpad {
+  height: 180px;
+  display: grid;
+  place-items: center;
+  background: #15212d;
+  border: 1px dashed #8d9ca8;
+  border-radius: 18px;
+  touch-action: none;
+  color: #b3c0cc;
+  user-select: none;
+}
+#error {
+  color: #ffb7b7;
+}
+[hidden] {
+  display: none !important;
+}
+
+#pair,
+#send-text,
+.ok {
+  color: #101923;
+}

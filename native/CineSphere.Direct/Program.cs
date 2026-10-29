@@ -1,0 +1,157 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Path = System.IO.Path;
+using System.Text.Json;
+using CineSphere.Cursor;
+using Tizen.Applications;
+using Tizen.NUI;
+using Tizen.NUI.BaseComponents;
+using Timer = Tizen.NUI.Timer;
+
+namespace CineSphere.Cursor { internal static class DiagLog { public static void Add(string value) => Console.Error.WriteLine(value); } }
+namespace CineSphere.Direct
+{
+    internal sealed class DirectApp : NUIApplication
+    {
+        private Window window = null!;
+        private WebView app = null!, provider = null!;
+        private View pointer = null!;
+        private TextLabel banner = null!;
+        private RemoteServer? server;
+        private Timer? pump;
+        private bool providerMode, providerSuspended;
+        private string? providerUrl;
+        private int x, y;
+        private readonly PressLatch okPress = new();
+        private const int BarHeight = 64;
+        private static readonly Dictionary<string, (string Key, int Code)> Keys = new()
+        {
+            ["Left"] = ("ArrowLeft", 37),
+            ["Right"] = ("ArrowRight", 39),
+            ["Up"] = ("ArrowUp", 38),
+            ["Down"] = ("ArrowDown", 40),
+            ["Return"] = ("Enter", 13),
+            ["KP_Enter"] = ("Enter", 13),
+            ["Enter"] = ("Enter", 13),
+            ["XF86Back"] = ("Escape", 10009),
+            ["Escape"] = ("Escape", 27),
+            ["XF86AudioPlay"] = ("MediaPlay", 415),
+            ["XF86AudioPause"] = ("MediaPause", 19),
+            ["XF86AudioPlayPause"] = ("MediaPlayPause", 10252),
+            ["XF86PlayBack"] = ("MediaPlayPause", 10252),
+            ["XF86AudioRewind"] = ("MediaRewind", 412),
+            ["XF86AudioForward"] = ("MediaFastForward", 417),
+            ["XF86AudioNext"] = ("MediaFastForward", 417)
+        };
+        protected override void OnCreate()
+        {
+            base.OnCreate();
+            window = GetDefaultWindow(); window.BackgroundColor = Color.Black;
+            var size = window.WindowSize;
+            banner = new TextLabel { Size2D = new Size2D(size.Width, BarHeight), TextColor = Color.White, BackgroundColor = Color.Black, PointSize = 18, Sensitive = false };
+            window.Add(banner);
+            window.InterceptKeyEvent += (_, e) =>
+            {
+                if (!Keys.TryGetValue(e.Key.KeyPressedName, out var key)) return false;
+                bool down = e.Key.State == Key.StateType.Down;
+                if (key.Key == "Enter") { if (!okPress.Accept(down)) return true; } else if (!down) return true;
+                if (server == null) { if (key.Key == "Escape") Exit(); return true; }
+                if (providerMode) NativeCommand(new RemoteCommand { Type = "key", Key = key.Key });
+                else DispatchKey(key.Key, key.Code);
+                return true;
+            };
+            try
+            {
+                server = new RemoteServer(Path.Combine(DirectoryInfo.Resource, "app"), Path.Combine(DirectoryInfo.Resource, "phone"));
+                server.Start();
+                app = new WebView { Size2D = new Size2D(size.Width, size.Height) }; window.Add(app);
+                provider = new WebView { Position2D = new Position2D(0, BarHeight), Size2D = new Size2D(size.Width, size.Height - BarHeight) }; window.Add(provider); provider.Hide();
+                pointer = new View { Size2D = new Size2D(20, 20), CornerRadius = 10, BackgroundColor = Color.White, Sensitive = false, Focusable = true }; window.Add(pointer); pointer.Hide();
+                banner.SiblingOrder = 2; pointer.SiblingOrder = 3;
+                app.LoadUrl("http://127.0.0.1:9376/app/index.html"); banner.Hide();
+                pump = new Timer(32); pump.Tick += (_, _) => { Drain(); return true; }; pump.Start();
+            }
+            catch (Exception ex)
+            {
+                server?.Dispose(); server = null;
+                app?.Hide(); provider?.Hide(); banner.SiblingOrder = 100;
+                banner.Show(); banner.Text = "Direct remote could not start: " + ex.GetType().Name + " · Back exits";
+            }
+        }
+        private void DispatchKey(string key, int code)
+        {
+            app.EvaluateJavaScript("(document.activeElement||document).dispatchEvent(new KeyboardEvent('keydown'," + JsonSerializer.Serialize(new { key, keyCode = code, bubbles = true, cancelable = true }) + ")); ");
+        }
+        private void Drain()
+        {
+            if (server == null) return;
+            if (server.TryDequeueExit()) { Exit(); return; }
+            while (server.TryDequeueProviderLaunch(out var url)) OpenProvider(url);
+            while (server.TryDequeueNative(out var command)) NativeCommand(command);
+        }
+        private void OpenProvider(string url)
+        {
+            if (!CursorPolicy.Allowed(url)) return;
+            app.EvaluateJavaScript("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-provider-opening'));");
+            app.Hide(); providerMode = true; providerSuspended = false; providerUrl = url;
+            provider.Show(); banner.Show(); pointer.Show();
+            x = window.WindowSize.Width / 2; y = window.WindowSize.Height / 2; PlacePointer();
+            server!.UpdateProviderState(new Uri(url).Host.Contains("vidsrc") ? "VidSrc player" : "Cinezo player");
+            provider.LoadUrl(url);
+            banner.Text = "Phone touchpad or arrows move · OK taps · Back returns to CineSphere";
+        }
+        private void ReturnToApp()
+        {
+            provider.LoadUrl("about:blank"); provider.Hide(); pointer.Hide(); banner.Hide();
+            providerMode = false; providerUrl = null; okPress.Reset(); server!.SetAppMode(); app.Show(); app.KeyInputFocus = true;
+            app.EvaluateJavaScript("window.dispatchEvent(new Event('direct-provider-closed'));");
+        }
+        private void PlacePointer()
+        {
+            (x, y) = CursorPolicy.Clamp(x, y, window.WindowSize.Width, window.WindowSize.Height, BarHeight);
+            pointer.Position2D = new Position2D(x - 10, y - 10);
+            FocusManager.Instance.SetCurrentFocusView(pointer); pointer.KeyInputFocus = true;
+        }
+        private void NativeCommand(RemoteCommand command)
+        {
+            if (!providerMode) return;
+            if (command.Type == "key")
+            {
+                switch (command.Key)
+                {
+                    case "Escape": ReturnToApp(); return;
+                    case "ArrowLeft": x -= 24; break;
+                    case "ArrowRight": x += 24; break;
+                    case "ArrowUp": y -= 24; break;
+                    case "ArrowDown": y += 24; break;
+                    case "Enter": Tap(); break;
+                    case "MediaPlay": case "MediaPlayPause": if (providerUrl != null) { providerSuspended = false; provider.LoadUrl(providerUrl); } break;
+                }
+            }
+            else if (command.Type == "pointer") { x += (int)Math.Clamp(command.Dx, -200, 200); y += (int)Math.Clamp(command.Dy, -200, 200); }
+            else if (command.Type == "click") Tap();
+            PlacePointer();
+        }
+        private void Tap()
+        {
+            if (providerSuspended) { banner.Text = "Playback stopped while hidden · Play reloads · Back returns"; return; }
+            banner.Text = NuiNativeTouch.Click(window, x, y) ? "Tap sent · Back returns to CineSphere" : "Native input unavailable: " + NuiNativeTouch.LastResult;
+            NuiLater.Once(120, () => { if (providerMode) PlacePointer(); });
+        }
+        protected override void OnAppControlReceived(AppControlReceivedEventArgs e)
+        {
+            base.OnAppControlReceived(e);
+            if (providerMode) ReturnToApp();
+        }
+        protected override void OnPause()
+        {
+            base.OnPause(); okPress.Reset(); server?.SetActive(false);
+            app?.EvaluateJavaScript("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-suspend'));");
+            provider?.LoadUrl("about:blank"); providerSuspended = true;
+        }
+        protected override void OnResume() { base.OnResume(); server?.SetActive(true); if (providerMode) ReturnToApp(); }
+        protected override void OnTerminate() { pump?.Stop(); pump?.Dispose(); server?.Dispose(); base.OnTerminate(); }
+        private static void Main(string[] args) => new DirectApp().Run(args);
+    }
+}

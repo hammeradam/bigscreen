@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ExternalLink, RotateCw, Play } from "lucide-react";
 import type { Episode, Media } from "../types";
+import { directProviderEvent } from "../lib/directRemote";
 import { launchCursorPlayer } from "../lib/cursorPlayer";
 import { focusById } from "../lib/remote";
 import { Button } from "./UI";
@@ -43,8 +44,18 @@ export function WebPlayer({
         setLoaded(false);
       }
     };
+    const suspend = () => {
+      if (frame.current) frame.current.src = "about:blank";
+      setWatching(false);
+      setSuspended(true);
+      setLoaded(false);
+    };
     document.addEventListener("visibilitychange", hide);
-    return () => document.removeEventListener("visibilitychange", hide);
+    window.addEventListener(directProviderEvent, suspend);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener(directProviderEvent, suspend);
+    };
   }, []);
   useEffect(() => {
     focusById(`${prefix}-${suspended ? "resume" : "enter"}`);
