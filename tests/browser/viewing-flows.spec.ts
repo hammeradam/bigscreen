@@ -1,0 +1,196 @@
+import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+import { catalog } from "../fixtures/catalog";
+
+test("watched status persists and Continue Watching can undo marking watched", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await page.evaluate(
+    async (media) => {
+      const { storage } = await import("/src/lib/" + "storage.ts");
+      await storage.setProgress({
+        key: "movie:693134",
+        media,
+        seconds: 60,
+        duration: 120,
+        updatedAt: Date.now(),
+      });
+    },
+    catalog.find((m) => m.id === 693134)!,
+  );
+  await page.reload();
+  await page.locator('[data-focus="continue-manage"]').click();
+  await page.locator('[data-focus="mark-movie:693134"]').click();
+  await expect(
+    page.locator('[data-focus="continue-movie:693134"]'),
+  ).toHaveCount(0);
+  await page.locator('[data-focus="continue-undo"]').click();
+  await expect(
+    page.locator('[data-focus="remove-movie:693134"]'),
+  ).toBeFocused();
+  await page.locator('[data-focus="continue-manage"]').click();
+  await page
+    .getByRole("button", { name: "Details for Dune: Part Two", exact: true })
+    .click();
+  await page.locator('[data-focus="details-watched"]').click();
+  await expect(page.locator('[data-focus="details-watched"]')).toHaveText(
+    "Mark unwatched",
+  );
+  await page.reload();
+  await page.locator('[data-focus="hero-details"]').click();
+  await expect(page.locator('[data-focus="details-watched"]')).toHaveText(
+    "Mark unwatched",
+  );
+});
+
+test("series restores the last season and continues into the next season", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  const show = catalog.find((m) => m.type === "tv")!;
+  await page.evaluate(async (media) => {
+    const { storage } = await import("/src/lib/" + "storage.ts");
+    await storage.setProgress({
+      key: `tv:${media.id}:2:1`,
+      media,
+      episode: {
+        id: 201,
+        number: 1,
+        season: 2,
+        title: "Episode 1",
+        overview: "",
+        still: null,
+      },
+      seconds: 20,
+      duration: 100,
+      updatedAt: Date.now(),
+    });
+  }, show);
+  await page.route(`https://api.themoviedb.org/3/tv/${show.id}?**`, (route) =>
+    route.fulfill({
+      json: {
+        id: show.id,
+        name: show.title,
+        seasons: [
+          { season_number: 1, name: "Season 1", episode_count: 1 },
+          { season_number: 2, name: "Season 2", episode_count: 1 },
+          { season_number: 3, name: "Season 3", episode_count: 1 },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    `https://api.themoviedb.org/3/tv/${show.id}/season/*?**`,
+    (route) => {
+      const season = Number(
+        new URL(route.request().url()).pathname.split("/").pop(),
+      );
+      return route.fulfill({
+        json: {
+          episodes: [
+            {
+              id: season * 100 + 1,
+              episode_number: 1,
+              season_number: season,
+              name: `Season ${season} episode`,
+              air_date: "2020-01-01",
+            },
+          ],
+        },
+      });
+    },
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+  await page
+    .getByRole("button", { name: `Details for ${show.title}`, exact: true })
+    .click();
+  await expect(page.locator('[data-focus="season-2"]')).toHaveClass(/selected/);
+  await expect(page.locator('[data-focus="details-play"]')).toHaveText(
+    "Continue S2 · E1",
+  );
+  await page.locator('[data-focus="watched-2-1"]').click();
+  await expect(page.locator('[data-focus="details-play"]')).toHaveText(
+    "Continue S3 · E1",
+  );
+  await page.locator('[data-focus="season-1"]').click();
+  await page.locator('[data-focus="watched-1-1"]').click();
+  await expect(page.locator('[data-focus="details-play"]')).toHaveText(
+    "Continue S3 · E1",
+  );
+});
+
+test("playback setup cancels safely and tries the selected native player", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await page.evaluate(async () => {
+    const { storage } = await import("/src/lib/" + "storage.ts");
+    await storage.setPreferences({
+      ...(await storage.preferences()),
+      playbackSetupComplete: false,
+    });
+  });
+  await page.reload();
+  await page.locator('[data-focus="hero-details"]').click();
+  await page.locator('[data-focus="details-play"]').click();
+  await expect(
+    page.getByRole("dialog", { name: "Set up playback" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("dialog", { name: "Set up playback" }),
+  ).toHaveCount(0);
+  await page.locator('[data-focus="details-play"]').click();
+  await page.locator('[data-focus="setup-native"]').click();
+  await page.locator('[data-focus="setup-next"]').click();
+  await page.locator('[data-focus="setup-open"]').click();
+  await expect(page.getByLabel("Video URL", { exact: true })).toBeVisible();
+});
+
+test("rejected credentials offer recovery and retry loads the catalog", async ({
+  page,
+}) => {
+  let reject = true;
+  await page.route("https://api.themoviedb.org/3/trending/**", (route) =>
+    reject ? route.fulfill({ status: 401, json: {} }) : route.fallback(),
+  );
+  await page.goto("/");
+  await expect(page.locator(".recovery-banner")).toContainText(
+    "Update it in Settings",
+  );
+  reject = false;
+  await page.locator('[data-focus="connection-retry"]').click();
+  await expect(page.locator('[data-focus="hero-details"]')).toBeVisible();
+  await expect(page.locator(".recovery-banner")).toHaveCount(0);
+  await page.context().setOffline(true);
+  await expect(page.locator(".recovery-banner")).toContainText(
+    "You’re offline",
+  );
+  await page.context().setOffline(false);
+  await expect(page.locator(".recovery-banner")).toHaveCount(0);
+});
+
+test("TV details keep remote focus and do not play an empty season", async ({
+  page,
+}) => {
+  await page.route(
+    "https://api.themoviedb.org/3/tv/*/season/*?**",
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await route.fulfill({ json: { episodes: [] } });
+    },
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+  await page.locator(".catalog-grid .media-card").first().click();
+  await expect(page.locator('[data-focus="details-back"]')).toBeFocused();
+  await expect(page.locator('[data-focus="details-play"]')).toHaveText(
+    "No next episode available",
+  );
+  await expect(page.locator('[data-focus="details-play"]')).toBeDisabled();
+});

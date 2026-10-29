@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
 import { readFile } from "node:fs/promises";
-import { catalog } from "../../src/data/catalog";
+import { catalog } from "../fixtures/catalog";
 
 test("default Cinezo player loads under the packaged content security policy", async ({
   page,
@@ -102,7 +103,7 @@ async function seedHistory(
             "readwrite",
           );
           tx.objectStore("settings").put(
-            { playbackProvider: provider },
+            { playbackProvider: provider, token: "fixture-token" },
             "preferences",
           );
           tx.objectStore("progress").put(

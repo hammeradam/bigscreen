@@ -1,5 +1,5 @@
-import type { Media, Episode } from "../types";
-// Small, explicit starter catalog. Live browsing replaces this when a TMDB token is connected.
+import type { Media, Episode } from "../../src/types";
+// Sample titles used only by tests and mocked TMDB responses.
 export const catalog: Media[] = [
   {
     id: 693134,

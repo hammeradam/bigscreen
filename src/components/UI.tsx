@@ -74,7 +74,11 @@ export function Card({
       className={`media-card ${wide ? "wide" : ""}`}
       data-focus={id}
       onClick={open}
-      aria-label={`Details for ${media.title}`}
+      aria-label={
+        progress
+          ? `Resume ${media.title}${progress.episode ? `, season ${progress.episode.season}, episode ${progress.episode.number}` : ""}`
+          : `Details for ${media.title}`
+      }
     >
       <div className="card-art">
         <Artwork
@@ -90,7 +94,7 @@ export function Card({
           <div className="card-progress">
             <i
               style={{
-                width: `${Math.min(100, (progress.seconds / progress.duration) * 100)}%`,
+                width: `${progress.duration > 0 ? Math.max(0, Math.min(100, (progress.seconds / progress.duration) * 100)) : 0}%`,
               }}
             />
           </div>
@@ -99,7 +103,7 @@ export function Card({
       <span className="card-title">{media.title}</span>
       <span className="card-meta">
         {progress
-          ? `${Math.ceil((progress.duration - progress.seconds) / 60)} min left`
+          ? `${progress.episode ? `S${progress.episode.season} · E${progress.episode.number} · ` : ""}${Math.max(0, Math.ceil((progress.duration - progress.seconds) / 60))} min left`
           : `${media.year} · ${media.type === "tv" ? "Series" : "Movie"}`}
       </span>
     </button>
@@ -120,7 +124,9 @@ export function Shelf({
         <h2>{title}</h2>
         {subtitle && <span>{subtitle}</span>}
       </div>
-      <div className="shelf-track">{children}</div>
+      <div className="shelf-track" data-scroll-id={`shelf-${title}`}>
+        {children}
+      </div>
     </section>
   );
 }

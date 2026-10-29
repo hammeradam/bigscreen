@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, BookmarkPlus, Check, Star, Clock } from "lucide-react";
 import type { Media, Episode, Progress } from "../types";
 import { mediaKey, playbackKey } from "../types";
+import { isWatched, latestProgress } from "../lib/progress";
 import { CatalogClient, image } from "../lib/tmdb";
 import { Artwork, Button, Card, Empty, Loading, PlayIcon, Shelf } from "./UI";
 export function Details({
@@ -15,6 +16,7 @@ export function Details({
   toggle,
   progress,
   external,
+  markWatched,
 }: {
   media: Media;
   client: CatalogClient;
@@ -26,12 +28,16 @@ export function Details({
   toggle: (m: Media) => void;
   progress: Progress[];
   external?: boolean;
+  markWatched: (media: Media, episode?: Episode) => Promise<void>;
 }) {
   const [details, setDetails] = useState(media);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [season, setSeason] = useState(1);
+  const latest = latestProgress(media, progress);
+  const [season, setSeason] = useState(latest?.episode?.season || 1);
+  const [continuation, setContinuation] = useState<Episode>();
+  const [continuationBusy, setContinuationBusy] = useState(media.type === "tv");
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [episodeBusy, setEpisodeBusy] = useState(false);
   const [episodeError, setEpisodeError] = useState("");
@@ -44,7 +50,7 @@ export function Details({
         if (active) {
           setDetails(d);
           setError("");
-          setSeason(d.seasons?.[0]?.number || 1);
+          setSeason(latest?.episode?.season || d.seasons?.[0]?.number || 1);
         }
       })
       .catch((e) => {
@@ -79,9 +85,46 @@ export function Details({
       active = false;
     };
   }, [client, media, season, attempt]);
-  const latest = (external ? [] : progress)
-    .filter((p) => mediaKey(p.media) === mediaKey(media))
-    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  useEffect(() => {
+    if (media.type !== "tv" || busy) return;
+    let active = true;
+    setContinuationBusy(true);
+    void (async () => {
+      if (latest?.episode && !isWatched(latest)) return latest.episode;
+      const seasons = details.seasons || [{ number: 1 }];
+      for (const candidate of seasons) {
+        if (latest?.episode && candidate.number < latest.episode.season)
+          continue;
+        const list = await client.episodes(media, candidate.number);
+        const next = list.find(
+          (episode) =>
+            (!latest?.episode ||
+              candidate.number > latest.episode.season ||
+              episode.number > latest.episode.number) &&
+            !progress.some(
+              (entry) =>
+                entry.key === playbackKey(media, episode) && isWatched(entry),
+            ) &&
+            (!episode.airDate ||
+              episode.airDate <= new Date().toISOString().slice(0, 10)),
+        );
+        if (next) return next;
+      }
+      return undefined;
+    })()
+      .then((next) => {
+        if (active) setContinuation(next);
+      })
+      .catch(() => {
+        if (active) setContinuation(undefined);
+      })
+      .finally(() => {
+        if (active) setContinuationBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, media, busy, details.seasons, latest, progress]);
   const isSaved = saved.has(mediaKey(media));
   return (
     <main className="details-page scroll-page">
@@ -133,19 +176,36 @@ export function Details({
             <Button
               id="details-play"
               className="primary"
-              onClick={() => play(details, latest?.episode || episodes[0])}
+              disabled={
+                details.type === "tv" && (continuationBusy || !continuation)
+              }
+              onClick={() => play(details, continuation)}
             >
               <PlayIcon />
-              {latest
-                ? `Resume${latest.episode ? ` S${latest.episode.season} E${latest.episode.number}` : ""}`
-                : details.type === "tv"
-                  ? "Play first episode"
+              {details.type === "tv"
+                ? continuationBusy
+                  ? "Finding next episode…"
+                  : continuation
+                    ? `${latest ? "Continue" : "Play"} S${continuation.season} · E${continuation.number}`
+                    : "No next episode available"
+                : latest && !isWatched(latest) && !external
+                  ? "Resume"
                   : "Play"}
             </Button>
             <Button id="details-save" onClick={() => toggle(details)}>
               {isSaved ? <Check /> : <BookmarkPlus />}
               {isSaved ? "In My List" : "My List"}
             </Button>
+            {details.type === "movie" && (
+              <Button
+                id="details-watched"
+                onClick={() => void markWatched(details)}
+              >
+                {latest && isWatched(latest)
+                  ? "Mark unwatched"
+                  : "Mark as watched"}
+              </Button>
+            )}
             {latest && (
               <Button
                 id="details-restart"
@@ -226,37 +286,47 @@ export function Details({
                     (p) => p.key === playbackKey(details, episode),
                   );
                   return (
-                    <button
-                      className="episode-card"
-                      data-focus={`episode-${episode.number}`}
-                      key={episode.id}
-                      onClick={() => play(details, episode)}
-                    >
-                      <div className="card-art">
-                        <Artwork
-                          path={episode.still || details.backdrop}
-                          alt={episode.title}
-                        />
-                        <span className="episode-number">
-                          {episode.number.toString().padStart(2, "0")}
+                    <div key={episode.id} className="episode-item">
+                      <button
+                        className="episode-card"
+                        data-focus={`episode-${episode.number}`}
+                        key={episode.id}
+                        onClick={() => play(details, episode)}
+                      >
+                        <div className="card-art">
+                          <Artwork
+                            path={episode.still || details.backdrop}
+                            alt={episode.title}
+                          />
+                          <span className="episode-number">
+                            {episode.number.toString().padStart(2, "0")}
+                          </span>
+                          {p && (
+                            <div className="card-progress">
+                              <i
+                                style={{
+                                  width: `${isWatched(p) ? 100 : Math.min(100, (p.seconds / (p.duration || 1)) * 100)}%`,
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                        <strong>{episode.title}</strong>
+                        <span className="muted">
+                          {episode.runtime
+                            ? `${episode.runtime} min`
+                            : "Runtime unavailable"}
                         </span>
-                        {p && (
-                          <div className="card-progress">
-                            <i
-                              style={{
-                                width: `${Math.min(100, (p.seconds / p.duration) * 100)}%`,
-                              }}
-                            />
-                          </div>
-                        )}
-                      </div>
-                      <strong>{episode.title}</strong>
-                      <span className="muted">
-                        {episode.runtime
-                          ? `${episode.runtime} min`
-                          : "Runtime unavailable"}
-                      </span>
-                    </button>
+                      </button>
+                      <Button
+                        id={`watched-${episode.season}-${episode.number}`}
+                        onClick={() => void markWatched(details, episode)}
+                      >
+                        {p && isWatched(p)
+                          ? "Watched · Mark unwatched"
+                          : "Mark as watched"}
+                      </Button>
+                    </div>
                   );
                 })}
               </div>
@@ -270,10 +340,7 @@ export function Details({
           </section>
         )}
         {!!details.recommendations?.length && (
-          <Shelf
-            title="More like this"
-            subtitle={client.live ? "From TMDB" : "From the starter collection"}
-          >
+          <Shelf title="More like this" subtitle="From TMDB">
             {details.recommendations.map((m) => (
               <Card
                 key={mediaKey(m)}

@@ -135,8 +135,9 @@ export function WebPlayer({
                 : `External player page opened. Its own controls, subtitles and ads are managed by ${name}.`}
         </span>
         <span className="embed-limit">
-          Progress sync and TV remote support are unverified. App controls
-          remain above the player.
+          After Enter player, Back may be handled by the provider. Use your TV’s
+          Home button and reopen CineSphere if you cannot return. Native
+          playback keeps app remote controls.
         </span>
       </footer>
     </main>

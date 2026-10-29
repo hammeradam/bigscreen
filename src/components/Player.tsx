@@ -13,7 +13,7 @@ import {
 import type { Episode, Media, Preferences, Progress, Source } from "../types";
 import { playbackKey } from "../types";
 import { storage } from "../lib/storage";
-import { clock, validateMediaUrl } from "../lib/media";
+import { clock, resumePosition, validateMediaUrl } from "../lib/media";
 import { focusById } from "../lib/remote";
 import { Button, Modal, PlayIcon } from "./UI";
 export function SourceDialog({
@@ -35,7 +35,19 @@ export function SourceDialog({
   const [subtitle, setSubtitle] = useState(existing?.subtitleUrl || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const close = () => {
+    active.current = false;
+    onClose();
+  };
   const submit = async (restart: boolean) => {
+    if (busy) return;
     try {
       setBusy(true);
       setError("");
@@ -45,8 +57,9 @@ export function SourceDialog({
         subtitleUrl: subtitle.trim() ? validateMediaUrl(subtitle) : undefined,
       };
       await storage.setSource(source);
-      start(source, restart);
+      if (active.current) start(source, restart);
     } catch (e) {
+      if (!active.current) return;
       const message =
         e instanceof Error
           ? e.message
@@ -54,11 +67,11 @@ export function SourceDialog({
       setError(message);
       report(message);
     } finally {
-      setBusy(false);
+      if (active.current) setBusy(false);
     }
   };
   return (
-    <Modal label="Playback source" initial="source-url" onClose={onClose}>
+    <Modal label="Playback source" initial="source-url" onClose={close}>
       <div className="eyebrow">YOUR PLAYBACK SOURCE</div>
       <h2>{media.title}</h2>
       {episode && (
@@ -115,7 +128,7 @@ export function SourceDialog({
         >
           Start over
         </Button>
-        <Button id="source-cancel" onClick={onClose}>
+        <Button id="source-cancel" onClick={close}>
           Cancel
         </Button>
       </div>
@@ -175,7 +188,8 @@ export function Player({
     return () => clearInterval(timer);
   }, [ended, next, preferences.autoplay, cancelledNext]);
   useEffect(() => {
-    if (ended && next && countdown === 0 && !cancelledNext) onNext();
+    if (ended && next && countdown === 0 && !cancelledNext && !document.hidden)
+      onNext();
   }, [ended, next, countdown, cancelledNext, onNext]);
   const key = playbackKey(media, episode);
   const persist = () => {
@@ -214,6 +228,7 @@ export function Player({
     const v = video.current!;
     const hide = () => {
       if (document.hidden) {
+        setCancelledNext(true);
         v.pause();
         persist();
       }
@@ -256,12 +271,11 @@ export function Player({
       return;
     }
     setDuration(v.duration);
-    if (
-      !restart &&
-      initialProgress &&
-      initialProgress.seconds < v.duration - 10
-    )
-      v.currentTime = initialProgress.seconds;
+    v.currentTime = resumePosition(initialProgress, v.duration, restart);
+    if (document.hidden) {
+      setBuffering(false);
+      return;
+    }
     void v.play().catch(() => {
       setBuffering(false);
       focusById("player-toggle");

@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { storage } from "../src/lib/storage";
-import { catalog } from "../src/data/catalog";
+import { catalog } from "./fixtures/catalog";
 import { defaults, mediaKey } from "../src/types";
 describe("IndexedDB persistence", () => {
   it("saves, reads and removes a title without mixing media types", async () => {

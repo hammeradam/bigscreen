@@ -12,17 +12,39 @@ Reviewed 2026-10-23. Baseline: TypeScript, 9 unit tests and 16 browser tests pas
 
 Validation: 9 unit tests and 26 browser tests passed; TypeScript and production build passed. Independent review completed. See [implementation record](superpowers/plans/2026-10-23-playback-phase-1.md).
 
+## Catalog browsing — implemented 2026-10-29
+
+- Completed the existing client support for full-catalog genre filters and year/rating sorting in the browsing UI.
+- Added labeled horizontal Genre and Sort by controls, loaded-title counts, independent genre retries and stale-response isolation.
+- Pagination advances only after success; retry retains the page and query, and new results receive focus.
+- Fixed delayed page focus overriding quick remote input.
+- See [the implementation record](superpowers/plans/2026-10-28-catalog-iteration.md).
+
+## First-run connection — implemented 2026-10-29
+
+- Removed the shipped starter movie/episode catalog; sample data now exists only in test fixtures.
+- Added welcome and guided TMDB Read Access Token setup with direct validation, show/hide, retry, cancellation, persistence, and disconnect handling.
+- Existing configured devices skip setup. Connection edits in Settings validate before saving and cancel on exit.
+- Expanded horizontal navigation spacing and prevented background Home loading from moving focus on other pages.
+- See [onboarding plan](superpowers/plans/2026-10-29-onboarding.md).
+
+## Remember your place — completed
+
+- Back restores search, keyboard, filters, sort, loaded pages, scroll and focused title without refetching.
+- Shelf restoration handles a changing Continue Watching row; explicit tab navigation resets the view.
+- Session-only route memory; connection/language changes invalidate prior results.
+- Verified with 21 unit tests, 55 browser tests and production build.
+
 ## Functionality backlog
 
 - Auto-hide native playback controls during viewing; restore on remote input.
-- Query the full catalog for genre filters; add year/rating sorting.
-- Disable series playback until an episode exists; restore last watched season.
-- Mark watched and remove entries from Continue Watching.
+- Completed: episode availability guards and season/series continuation.
+- Completed: watched/unwatched title and episode controls, including Continue Watching Undo.
 
 ## Code backlog
 
 - Unify native/external playback into a discriminated session model with explicit provider capabilities.
-- Extract Home, Browse, navigation/focus and playback orchestration from App.
+- Extract Home, navigation/focus and playback orchestration from App; Browse is now a dedicated component.
 - Typed validation of TMDB responses, cancellation of obsolete requests, bounded/pruned cache.
 - Configurable SDK path, signing profile and TV target; separate packaging and installation.
 - Keep README/provider documentation synchronized with actual behavior.

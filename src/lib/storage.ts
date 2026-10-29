@@ -83,6 +83,7 @@ export const storage = {
   save: (media: Media) => write("saved", mediaKey(media), media),
   unsave: (media: Media) => write("saved", mediaKey(media), null, true),
   progress: () => all<Progress>("progress"),
+  removeProgress: (key: string) => write("progress", key, null, true),
   setProgress: (value: Progress) => write("progress", value.key, value),
   source: (key: string) => read<Source>("sources", key),
   setSource: (value: Source) => write("sources", value.key, value),

@@ -1,3 +1,5 @@
+import type { Progress } from "../types";
+import { isWatched } from "./progress";
 export function validateMediaUrl(value: string): string {
   let url: URL;
   try {
@@ -16,3 +18,20 @@ export const clock = (seconds: number) => {
   const s = total % 60;
   return `${h ? `${h}:` : ""}${h ? String(m).padStart(2, "0") : m}:${String(s).padStart(2, "0")}`;
 };
+
+export function resumePosition(
+  entry: Progress | undefined,
+  duration: number,
+  restart: boolean,
+) {
+  if (
+    restart ||
+    !entry ||
+    !Number.isFinite(duration) ||
+    duration <= 0 ||
+    isWatched({ ...entry, duration }) ||
+    entry.seconds >= duration
+  )
+    return 0;
+  return Math.max(0, entry.seconds);
+}

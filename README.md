@@ -13,12 +13,19 @@ Open http://127.0.0.1:5173. Use arrow keys, Enter and Escape, or click. The inte
 
 ## What works in this first implementation
 
-- Home, movie and television browsing, title details, seasons and episodes, search with a remote-operated alphabetic keyboard, My List and settings.
-- A small starter catalog that works without credentials. Artwork still needs an internet connection. Starter metadata is illustrative, not a live ranking or current catalog snapshot.
-- Optional direct TMDB requests. Add your **API Read Access Token**, not the v3 API key, in Settings. Live catalog, search, details, recommendations and episodes replace starter data. Responses are cached in IndexedDB for 30 minutes, with stale-cache fallback after network errors.
-- IndexedDB stores settings, saved titles, per-episode media sources and viewing progress. No localStorage or backend is used. The initial app has one local profile; the avatar is not an implemented profile switcher.
-- External web-player modes: Cinezo (default) and VidSrc open a movie/episode page without a stream URL prompt. Both share loading and slow-load status, Reload, Use native player and an explicit Enter player control. Hiding the app removes the iframe; returning requires a manual reload. These experimental, unsandboxed third-party players manage their own controls and ads. Samsung remote behavior and cross-origin progress synchronization remain unverified; Details does not promise timestamp resume for these providers. Provider behavior may ignore autoplay preferences.
+- Home, movie and television browsing, title details, seasons and episodes, search with direct text input and a remote-operated alphabetic keyboard, My List and settings.
+- Movies and TV browsing include full-catalog genre filters and Popular, Newest, Oldest and Highest rated sorting. Genre choices scroll horizontally with remote focus. Failed pagination retries the same page and successful pagination focuses the first new title. All browsing requires a configured TMDB connection.
+- Back from a title restores search text and keyboard state, browse filters and sorting, loaded pages, scroll positions and the focused card without repeating catalog requests. This lasts within the current navigation history; selecting a navigation tab or changing the connection/language starts fresh.
+- First-run onboarding guides you through obtaining a TMDB API Read Access Token, checks it directly with TMDB, and saves it on this device. There is no bundled movie catalog. Existing connections skip setup; disconnecting returns to setup.
+- Direct TMDB requests power catalog, search, details, recommendations and episodes. Use your **API Read Access Token**, not the shorter v3 API key. Connection changes are validated before saving. Responses are cached in IndexedDB for 30 minutes, with stale-cache fallback after network errors.
+- IndexedDB stores settings, saved titles, per-episode media sources and viewing progress. No localStorage or backend is used. The app has one local profile.
+- External web-player modes: Cinezo (default) and VidSrc open a movie/episode page without a stream URL prompt. Both share loading and slow-load status, Reload, Use native player and an explicit Enter player control. Hiding the app removes the iframe; returning requires a manual reload. These experimental, unsandboxed third-party players manage their own controls and ads. After Enter player, provider-frame keyboard events do not reach the app, so Back cannot be guaranteed; TV Home/reopen is the recovery path. Samsung remote behavior and cross-origin progress synchronization remain unverified; Details does not promise timestamp resume for these providers. Provider behavior may ignore autoplay preferences.
 - Native HTML video playback from a user-supplied HTTPS source. Choose Native player in Settings, or Use native player from the external-player toolbar. The first Play opens the source editor for an HTTPS video URL and optional WebVTT subtitle URL. Subsequent Play and Continue Watching launch a saved valid source directly; Continue Watching uses native playback regardless of the preferred provider. Edit source in the player, or Playback options on Details when native progress exists, opens the editor with Start over. Missing or invalid saved sources open the editor. Supports pause, mute, subtitles, ten-second seek, resume, start over, playback errors and replay.
+- Continue Watching includes Manage, per-entry Remove and Undo for the latest removal. Removal clears that entry’s resume progress while retaining saved video sources; changes persist on this device.
+- Series details restore the last season, continue unfinished episodes, and find the next unwatched episode across seasons. Empty or unavailable episode lists cannot start playback. External players continue an episode without promising timestamp resume.
+- Mark movies and individual episodes watched or unwatched in Details. Continue Watching management also supports Mark as watched with Undo. Completion uses a threshold of up to 15 seconds or 5% for short videos.
+- Newly connected devices get a two-step playback guide before their first Play. Choose a provider, review its controls and open it for a real test. Repeat the guide in Settings. Existing installations retain their player choice.
+- Offline and TMDB failures offer connection retry and Settings. Reconnection refreshes active catalog views; rejected credentials remain saved for correction.
 - Native-player next-episode prompt and optional countdown when the next episode already has a saved playable source. The app never assumes TMDB can supply a stream.
 - Directional focus, remote media-key registration, modal focus containment, one-level Back handling, focus restoration, root exit confirmation and pause/save when the app is hidden.
 - Larger supporting text, reduced-motion preference and TMDB attribution.
@@ -52,7 +59,8 @@ Unit checks cover directional navigation, media URL validation and IndexedDB per
 - `src/lib/storage.ts`: IndexedDB schema and transactions.
 - `src/lib/tmdb.ts`: direct authenticated API client, normalization and cache.
 - `src/lib/providers.ts`, `src/lib/cinezo.ts` and `src/components/WebPlayer.tsx`: provider URLs and the shared external-player boundary.
-- `src/data/catalog.ts`: explicit starter catalog.
+- `src/components/Onboarding.tsx`, `src/lib/connection.ts`: guided setup and uncached token validation.
+- `tests/fixtures/catalog.ts`: test-only sample titles served through mocked TMDB endpoints; excluded from the app bundle.
 - `public/config.xml`: Tizen package manifest and network policy.
 - `output/cinesphere/`: original concept images and interaction notes.
 
@@ -75,3 +83,5 @@ See [third-party notices](THIRD_PARTY_NOTICES.md).
 ## Improvement roadmap
 
 See [the persisted review and roadmap](docs/improvement-roadmap.md) and [phase 1 implementation plan](docs/superpowers/plans/2026-10-23-playback-phase-1.md).
+
+Whole-codebase review: [findings and remaining limitations](docs/reviews/2026-10-29-codebase-review.md).

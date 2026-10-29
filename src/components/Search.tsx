@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Search as SearchIcon, Delete, ArrowLeft, X } from "lucide-react";
+import type { ViewMemory } from "../lib/viewMemory";
 import type { Media } from "../types";
 import { CatalogClient } from "../lib/tmdb";
 import { focusById } from "../lib/remote";
@@ -8,19 +9,38 @@ export function Search({
   client,
   open,
   saved,
+  memory,
 }: {
   client: CatalogClient;
   open: (media: Media) => void;
   saved: Set<string>;
+  memory: ViewMemory;
 }) {
-  const [query, setQuery] = useState("");
-  const [symbols, setSymbols] = useState(false);
-  const [keyboard, setKeyboard] = useState(true);
-  const [results, setResults] = useState<Media[]>([]);
+  const initial = useRef(memory.search);
+  const restorePending = useRef(!!initial.current?.ready);
+  const [query, setQuery] = useState(initial.current?.query ?? "");
+  const [symbols, setSymbols] = useState(initial.current?.symbols ?? false);
+  const [keyboard, setKeyboard] = useState(initial.current?.keyboard ?? true);
+  const [results, setResults] = useState<Media[]>(
+    initial.current?.results ?? [],
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  useLayoutEffect(() => {
+    memory.search = {
+      query,
+      symbols,
+      keyboard,
+      results,
+      ready: !loading && !error,
+    };
+  }, [memory, query, symbols, keyboard, results, loading, error]);
   useEffect(() => {
+    if (restorePending.current) {
+      restorePending.current = false;
+      return;
+    }
     let active = true;
     if (!query.trim()) {
       setResults([]);
@@ -68,7 +88,7 @@ export function Search({
     setTimeout(
       () =>
         focusById(
-          results.length
+          !loading && results.length
             ? `result-${results[0].type}-${results[0].id}`
             : "search-input",
         ),
@@ -83,21 +103,33 @@ export function Search({
     >
       <div className="eyebrow">A WORLD OF STORIES</div>
       <h1>What are you looking for?</h1>
-      <button
-        data-focus="search-input"
-        className="search-field"
-        onClick={() => {
-          setKeyboard(true);
-          setTimeout(() => focusById("key-A"), 0);
-        }}
-        aria-label="Open search keyboard"
-      >
-        <SearchIcon size={30} />
-        <span className={query ? "" : "muted"}>
-          {query || "Movies, series, something extraordinary…"}
+      <div className="search-field">
+        <SearchIcon size={30} aria-hidden="true" />
+        <input
+          data-focus="search-input"
+          aria-label="Search movies and TV shows"
+          aria-describedby="search-help"
+          placeholder="Search movies and TV shows"
+          value={query}
+          maxLength={100}
+          autoComplete="off"
+          onChange={(event) => change(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            if (keyboard) finish();
+            else {
+              setKeyboard(true);
+              setTimeout(() => focusById(`key-${keys[0]}`), 0);
+            }
+          }}
+        />
+        <span className="search-help" id="search-help">
+          {keyboard
+            ? "Type or use the keyboard below"
+            : "OK / Enter to open keyboard"}
         </span>
-        <span className="caret" />
-      </button>
+      </div>
       <div className={`search-layout ${keyboard ? "" : "keyboard-closed"}`}>
         {keyboard && (
           <section className="keyboard" aria-label="On-screen keyboard">
@@ -144,6 +176,11 @@ export function Search({
           <h2>
             {query ? `Results for “${query}”` : "Find your next favorite"}
           </h2>
+          {!loading && !error && !!results.length && (
+            <p className="result-count">
+              {results.length} {results.length === 1 ? "title" : "titles"} found
+            </p>
+          )}
           {loading ? (
             <Loading />
           ) : error ? (
@@ -179,9 +216,7 @@ export function Search({
             >
               {query
                 ? "Try a different title, or clear your search."
-                : client.live
-                  ? "Search the TMDB movie and television catalog."
-                  : "Try Dune, Interstellar, or The Last of Us in the starter catalog."}
+                : "Search the TMDB movie and television catalog."}
             </Empty>
           )}
         </section>

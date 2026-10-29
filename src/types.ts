@@ -29,6 +29,7 @@ export interface Episode {
   airDate?: string;
 }
 export interface Preferences {
+  playbackSetupComplete?: boolean;
   playbackProvider: "vidsrc" | "native" | "cinezo";
   token: string;
   language: string;
@@ -38,6 +39,7 @@ export interface Preferences {
   reducedMotion: boolean;
 }
 export interface Progress {
+  watched?: boolean;
   key: string;
   media: Media;
   episode?: Episode;

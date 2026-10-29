@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search as SearchIcon,
   Settings2,
@@ -17,6 +17,13 @@ import {
   type Progress,
   type Source,
 } from "./types";
+import {
+  captureScroll,
+  restoreScroll,
+  type ViewMemory,
+} from "./lib/viewMemory";
+import { CatalogError } from "./lib/catalogRecovery";
+import { isWatched } from "./lib/progress";
 import { storage } from "./lib/storage";
 import { validateMediaUrl } from "./lib/media";
 import { CatalogClient, image } from "./lib/tmdb";
@@ -30,6 +37,10 @@ import {
   PlayIcon,
   Shelf,
 } from "./components/UI";
+import { Onboarding } from "./components/Onboarding";
+import { PlaybackSetup } from "./components/PlaybackSetup";
+import { ContinueWatching } from "./components/ContinueWatching";
+import { Browse } from "./components/Browse";
 import { Details } from "./components/Details";
 import { Search } from "./components/Search";
 import { Settings } from "./components/Settings";
@@ -37,12 +48,13 @@ import { Player, SourceDialog } from "./components/Player";
 import { EmbeddedPlayer } from "./components/EmbeddedPlayer";
 import { ExternalPlayer } from "./components/ExternalPlayer";
 import { vidsrcUrl } from "./lib/providers";
-type Route =
+type Route = (
   | {
       page: "home" | "movies" | "tv" | "list" | "search" | "settings";
       focus?: string;
     }
-  | { page: "details"; media: Media; focus?: string };
+  | { page: "details"; media: Media; focus?: string }
+) & { memory?: ViewMemory };
 type Playback = {
   provider: "native" | "cinezo";
   media: Media;
@@ -53,7 +65,9 @@ type Playback = {
 const initialFocus = (route: Route) =>
   route.focus ||
   (route.page === "details"
-    ? "details-play"
+    ? route.media.type === "tv"
+      ? "details-back"
+      : "details-play"
     : route.page === "search"
       ? "key-A"
       : route.page === "settings"
@@ -64,7 +78,13 @@ const initialFocus = (route: Route) =>
 export default function App() {
   const [preferences, setPreferences] = useState(defaults);
   const [saved, setSaved] = useState<Media[]>([]);
+  const [connectionFailure, setConnectionFailure] = useState<CatalogError>();
+  const [offline, setOffline] = useState(!navigator.onLine);
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  const setupSaving = useRef(false);
+  const [setup, setSetup] = useState<{ media: Media; episode?: Episode }>();
   const [progress, setProgress] = useState<Progress[]>([]);
+  const [onboardingStarted, setOnboardingStarted] = useState(false);
   const [ready, setReady] = useState(false);
   const [history, setHistory] = useState<Route[]>([{ page: "home" }]);
   const [error, setError] = useState("");
@@ -88,10 +108,16 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [tabRevision, setTabRevision] = useState(0);
   const route = history[history.length - 1];
+  const homeLoading = route.page === "home" && loading;
   const client = useMemo(
     () => new CatalogClient(preferences),
-    [preferences.token, preferences.language],
+    [preferences.token, preferences.language, catalogRevision],
+  );
+  const viewMemory = useMemo<ViewMemory>(
+    () => (route.memory?.client === client ? route.memory : { client }),
+    [route, client],
   );
   useEffect(() => {
     let active = true;
@@ -130,6 +156,44 @@ export default function App() {
       active = false;
     };
   }, [playback, client]);
+  const recoverCatalog = () => {
+    setConnectionFailure(undefined);
+    setOffline(!navigator.onLine);
+    setCatalogRevision((value) => value + 1);
+  };
+  useEffect(() => {
+    const failed = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ error: CatalogError; client: object }>
+      ).detail;
+      if (detail.client === client) setConnectionFailure(detail.error);
+    };
+    const succeeded = (event: Event) => {
+      const detail = (event as CustomEvent<{ client: object; path: string }>)
+        .detail;
+      if (detail.client === client)
+        setConnectionFailure((previous) =>
+          previous?.path === detail.path ? undefined : previous,
+        );
+    };
+    const disconnected = () => setOffline(true);
+    const connected = () => {
+      setOffline(false);
+      setConnectionFailure(undefined);
+      setCatalogRevision((value) => value + 1);
+    };
+    window.addEventListener("catalog-failure", failed);
+    window.addEventListener("catalog-success", succeeded);
+    window.addEventListener("offline", disconnected);
+    window.addEventListener("online", connected);
+    return () => {
+      window.removeEventListener("catalog-failure", failed);
+      window.removeEventListener("catalog-success", succeeded);
+      window.removeEventListener("offline", disconnected);
+      window.removeEventListener("online", connected);
+    };
+  }, [client]);
+  useEffect(() => setConnectionFailure(undefined), [preferences.token]);
   const savedKeys = useMemo(() => new Set(saved.map(mediaKey)), [saved]);
   const report = useCallback((message: string) => setError(message), []);
   useEffect(() => {
@@ -149,6 +213,11 @@ export default function App() {
   }, [report]);
   useEffect(() => {
     if (!ready) return;
+    if (!client.live) {
+      setHome({ movies: [], tv: [] });
+      setLoading(false);
+      return;
+    }
     let active = true;
     setLoading(true);
     setCatalogError("");
@@ -177,35 +246,80 @@ export default function App() {
     }
   }, [toast]);
   useEffect(() => {
-    if (!ready || sourceDialog || exit) return;
+    if (!ready || sourceDialog || exit || setup) return;
+    const focusedAtSchedule = document.activeElement;
     const timer = setTimeout(() => {
-      if (embedded) focusById("embed-enter");
+      if (!client.live)
+        focusById(onboardingStarted ? "onboarding-token" : "onboarding-start");
+      else if (embedded) focusById("embed-enter");
       else if (playback)
-        focusById(playback.provider === "cinezo" ? "external-enter" : "player-toggle");
+        focusById(
+          playback.provider === "cinezo" ? "external-enter" : "player-toggle",
+        );
       else {
+        // A user may already have moved into the newly mounted page while
+        // initial focus was waiting. Keep that deliberate selection.
+        const active = document.activeElement;
+        if (
+          active !== focusedAtSchedule &&
+          active instanceof HTMLElement &&
+          active.dataset.focus
+        )
+          return;
         const viewport = document.querySelector<HTMLElement>(".scroll-page");
         if (viewport && !route.focus) viewport.scrollTop = 0;
-        focusById(initialFocus(route));
+        if (!homeLoading) {
+          const restore = viewMemory.scroll;
+          const focusRoute =
+            route.memory && route.memory.client !== client
+              ? { ...route, focus: undefined }
+              : route;
+          focusById(initialFocus(focusRoute), { preventScroll: !!restore });
+          if (restore) restoreScroll(restore);
+        }
       }
     }, 50);
     return () => clearTimeout(timer);
-  }, [route, ready, playback, embedded, sourceDialog, exit]);
+  }, [
+    route,
+    ready,
+    playback,
+    embedded,
+    sourceDialog,
+    setup,
+    exit,
+    client.live,
+    onboardingStarted,
+    homeLoading,
+    viewMemory,
+  ]);
   const remember = () => (document.activeElement as HTMLElement)?.dataset.focus;
   const navigate = (next: Route) => {
-    const current = { ...route, focus: remember() };
+    viewMemory.scroll = captureScroll();
+    const current = { ...route, focus: remember(), memory: viewMemory };
     setHistory([...history.slice(0, -1), current, next]);
   };
   const tab = (page: Route["page"]) => {
     if (page === "details") return;
+    setTabRevision((revision) => revision + 1);
     setHistory([{ page }]);
   };
   const back = () => {
+    if (setup) {
+      if (setupSaving.current) return;
+      setSetup(undefined);
+      return;
+    }
     if (sourceDialog) {
       setSourceDialog(undefined);
       return;
     }
     if (exit) {
       setExit(false);
+      return;
+    }
+    if (!client.live && onboardingStarted) {
+      setOnboardingStarted(false);
       return;
     }
     if (embedded) {
@@ -301,7 +415,16 @@ export default function App() {
           setSourceDialog({ media, episode, existing: source });
           return;
         }
-        setPlayback({ provider: "native", media, episode, source, restart: false });
+        setPlayback({
+          provider: "native",
+          media,
+          episode,
+          source,
+          restart: progress.some(
+            (entry) =>
+              entry.key === playbackKey(media, episode) && isWatched(entry),
+          ),
+        });
       } else {
         setSourceDialog({ media, episode });
       }
@@ -309,8 +432,21 @@ export default function App() {
       report("Playback settings could not be read from this device.");
     }
   };
-  const play = async (media: Media, episode?: Episode) => {
-    if (preferences.playbackProvider === "vidsrc") {
+  const play = async (
+    media: Media,
+    episode?: Episode,
+    provider = preferences.playbackProvider,
+    prepared = false,
+  ) => {
+    if (media.type === "tv" && !episode) {
+      report("Choose an episode before playing this series.");
+      return;
+    }
+    if (!prepared && preferences.playbackSetupComplete === false) {
+      setSetup({ media, episode });
+      return;
+    }
+    if (provider === "vidsrc") {
       try {
         vidsrcUrl(media, episode);
         setEmbedded({ media, episode });
@@ -322,14 +458,14 @@ export default function App() {
         );
       }
       return;
-    } else if (preferences.playbackProvider === "cinezo") {
+    } else if (provider === "cinezo") {
       // For Cinezo player, go directly to the external player
-      setPlayback({ 
+      setPlayback({
         provider: "cinezo",
-        media, 
-        episode, 
+        media,
+        episode,
         source: { key: playbackKey(media, episode), url: "" }, // Empty URL as it's handled by Cinezo
-        restart: false 
+        restart: false,
       });
       return;
     } else {
@@ -340,6 +476,10 @@ export default function App() {
     try {
       await storage.setPreferences(next);
       setPreferences(next);
+      if (!next.token.trim()) {
+        setOnboardingStarted(false);
+        setHistory([{ page: "home" }]);
+      }
       return true;
     } catch {
       report(
@@ -356,10 +496,32 @@ export default function App() {
       ]),
     [],
   );
+  const markWatched = async (media: Media, episode?: Episode) => {
+    const key = playbackKey(media, episode);
+    const previous = progress.find((entry) => entry.key === key);
+    const watched = !previous || !isWatched(previous);
+    const entry: Progress = {
+      key,
+      media,
+      episode,
+      seconds: previous?.seconds || 0,
+      duration:
+        previous?.duration || (episode?.runtime || media.runtime || 0) * 60,
+      updatedAt: Date.now(),
+      watched,
+    };
+    try {
+      await storage.setProgress(entry);
+      updateProgress(entry);
+      setToast(watched ? "Marked as watched" : "Marked unwatched");
+    } catch {
+      report("Watched status could not be saved. Please try again.");
+    }
+  };
   const inProgress = progress
-    .filter((p) => p.seconds > 0 && p.duration - p.seconds > 15)
+    .filter((p) => p.seconds > 0 && !isWatched(p))
     .sort((a, b) => b.updatedAt - a.updatedAt);
-  const hero = home.movies.find((m) => m.id === 693134) || home.movies[0];
+  const hero = home.movies[0];
   if (!ready)
     return (
       <div className="boot">
@@ -371,7 +533,7 @@ export default function App() {
     <div
       className={`app ${preferences.largeText ? "large-text" : ""} ${preferences.reducedMotion ? "reduce-motion" : ""}`}
     >
-      {!playback && !embedded && (
+      {client.live && !playback && !embedded && (
         <header className="topbar">
           <button
             className="brand-button"
@@ -404,31 +566,44 @@ export default function App() {
           <div className="header-tools">
             <span className="catalog-status">
               <i />
-              {client.live ? "TMDB" : "PREVIEW"}
+              TMDB
             </span>
             <Button
               id="nav-search"
-              className={`icon-button ${route.page === "search" ? "nav-active" : ""}`}
+              className={`search-nav ${route.page === "search" ? "nav-active" : ""}`}
               onClick={() => tab("search")}
               aria-label="Search"
+              aria-current={route.page === "search" ? "page" : undefined}
             >
-              <SearchIcon />
+              <SearchIcon /> Search
             </Button>
             <Button
               id="nav-settings"
               className={`icon-button ${route.page === "settings" ? "nav-active" : ""}`}
               onClick={() => tab("settings")}
               aria-label="Settings"
+              aria-current={route.page === "settings" ? "page" : undefined}
             >
               <Settings2 />
             </Button>
-            <span className="avatar" aria-label="Local profile">
-              A
-            </span>
           </div>
         </header>
       )}
-      {embedded ? (
+      {!client.live ? (
+        <Onboarding
+          started={onboardingStarted}
+          start={setOnboardingStarted}
+          connect={async (token) => {
+            const saved = await savePreferences({
+              ...preferences,
+              token,
+              playbackSetupComplete: false,
+            });
+            if (saved) setHistory([{ page: "home" }]);
+            return saved;
+          }}
+        />
+      ) : embedded ? (
         <EmbeddedPlayer
           key={playbackKey(embedded.media, embedded.episode)}
           {...embedded}
@@ -458,7 +633,9 @@ export default function App() {
             key={`${playback.source.key}-${playback.source.url}`}
             {...playback}
             preferences={preferences}
-            initialProgress={progress.find((p) => p.key === playback.source.key)}
+            initialProgress={progress.find(
+              (p) => p.key === playback.source.key,
+            )}
             next={nextPlayback?.episode}
             onNext={() => {
               if (nextPlayback) setPlayback(nextPlayback);
@@ -511,6 +688,9 @@ export default function App() {
                 />
                 <div className="hero-shade" />
                 <div className="hero-content">
+                  <div className="eyebrow featured-label">
+                    TONIGHT’S SPOTLIGHT
+                  </div>
                   <h1>{hero.title}</h1>
                   <div className="metadata">
                     <span>{hero.year}</span>
@@ -554,28 +734,19 @@ export default function App() {
                 </div>
               </section>
               <div className="home-shelves">
-                {!!inProgress.length && (
-                  <Shelf
-                    title="Pick up where you left off"
-                  >
-                    <>
-                      {inProgress.map((p) => (
-                        <Card
-                          key={p.key}
-                          media={p.media}
-                          id={`continue-${p.key}`}
-                          wide
-                          progress={p}
-                          open={() => resumeNative(p.media, p.episode)}
-                        />
-                      ))}
-                    </>
-                  </Shelf>
-                )}
-                <Shelf
-                  title={
-                    client.live ? "Trending this week" : "The movie collection"
+                <ContinueWatching
+                  items={inProgress}
+                  resume={(entry) => resumeNative(entry.media, entry.episode)}
+                  removed={(key) =>
+                    setProgress((items) =>
+                      items.filter((item) => item.key !== key),
+                    )
                   }
+                  restored={updateProgress}
+                />
+                <Shelf
+                  title="Trending this week"
+                  subtitle="Find your next great watch"
                 >
                   {home.movies.map((m) => (
                     <Card
@@ -587,9 +758,7 @@ export default function App() {
                     />
                   ))}
                 </Shelf>
-                <Shelf
-                  title="One more episode"
-                >
+                <Shelf title="One more episode">
                   {home.tv.map((m) => (
                     <Card
                       key={mediaKey(m)}
@@ -620,7 +789,7 @@ export default function App() {
       ) : route.page === "details" ? (
         <Details
           external={preferences.playbackProvider !== "native"}
-          key={mediaKey(route.media)}
+          key={`${catalogRevision}-${mediaKey(route.media)}`}
           media={route.media}
           client={client}
           back={back}
@@ -630,11 +799,28 @@ export default function App() {
           saved={savedKeys}
           toggle={toggleSaved}
           progress={progress}
+          markWatched={markWatched}
         />
       ) : route.page === "search" ? (
-        <Search client={client} open={open} saved={savedKeys} />
+        <Search
+          key={`${catalogRevision}-${tabRevision}-${preferences.language}-${preferences.token}`}
+          client={client}
+          open={open}
+          saved={savedKeys}
+          memory={viewMemory}
+        />
       ) : route.page === "settings" ? (
-        <Settings preferences={preferences} save={savePreferences} />
+        <Settings
+          preferences={preferences}
+          save={savePreferences}
+          setup={() => {
+            if (hero) setSetup({ media: hero });
+            else
+              report(
+                "Open a title once the catalog is available to try playback setup.",
+              );
+          }}
+        />
       ) : route.page === "list" ? (
         <main className="page scroll-page">
           <div className="eyebrow">SAVED FOR A GOOD EVENING</div>
@@ -674,6 +860,8 @@ export default function App() {
         </main>
       ) : (
         <Browse
+          memory={viewMemory}
+          key={`${catalogRevision}-${tabRevision}-${route.page}-${preferences.language}-${preferences.token}`}
           type={route.page === "tv" ? "tv" : "movie"}
           client={client}
           open={open}
@@ -689,7 +877,13 @@ export default function App() {
           start={(source, restart) => {
             const { media, episode } = sourceDialog;
             setSourceDialog(undefined);
-            setPlayback({ provider: "native", media, episode, source, restart });
+            setPlayback({
+              provider: "native",
+              media,
+              episode,
+              source,
+              restart,
+            });
           }}
         />
       )}
@@ -733,6 +927,49 @@ export default function App() {
           </div>
         </Modal>
       )}
+      {setup && (
+        <PlaybackSetup
+          current={preferences.playbackProvider}
+          cancel={() => setSetup(undefined)}
+          complete={async (provider) => {
+            setupSaving.current = true;
+            try {
+              if (
+                await savePreferences({
+                  ...preferences,
+                  playbackProvider: provider,
+                  playbackSetupComplete: true,
+                })
+              ) {
+                const target = setup;
+                setSetup(undefined);
+                await play(target.media, target.episode, provider, true);
+              }
+            } finally {
+              setupSaving.current = false;
+            }
+          }}
+        />
+      )}
+      {client.live &&
+        !playback &&
+        !embedded &&
+        !setup &&
+        (offline || connectionFailure) && (
+          <div className="recovery-banner" role="status">
+            <span>
+              {offline
+                ? "You’re offline. Saved catalog information may still be available. We’ll retry when you reconnect."
+                : connectionFailure?.message}
+            </span>
+            <Button id="connection-retry" onClick={recoverCatalog}>
+              Try connection again
+            </Button>
+            <Button id="connection-settings" onClick={() => tab("settings")}>
+              Connection settings
+            </Button>
+          </div>
+        )}
       {toast && (
         <div className="toast" role="status">
           <Check size={22} />
@@ -754,128 +991,10 @@ export default function App() {
 function Brand() {
   return (
     <span className="brand">
-      {/* <span className="brand-mark">
-        <i />
-      </span> */}
-      <img src="/logo.png" alt="CineSphere" />
-      {/* CineSphere */}
+      <img src="./logo.png" alt="" />
+      <span>
+        CineSphere<span className="brand-dot">.</span>
+      </span>
     </span>
-  );
-}
-function Browse({
-  type,
-  client,
-  open,
-  saved,
-}: {
-  type: "movie" | "tv";
-  client: CatalogClient;
-  open: (m: Media) => void;
-  saved: Set<string>;
-}) {
-  const [items, setItems] = useState<Media[]>([]),
-    [page, setPage] = useState(1),
-    [busy, setBusy] = useState(true),
-    [more, setMore] = useState(false),
-    [error, setError] = useState(""),
-    [attempt, setAttempt] = useState(0);
-  const [genre, setGenre] = useState("All");
-  useEffect(() => {
-    setPage(1);
-    setGenre("All");
-    setItems([]);
-  }, [type, client]);
-  useEffect(() => {
-    let active = true;
-    setBusy(true);
-    client
-      .discover(type, page)
-      .then((data) => {
-        if (active) {
-          setItems((old) =>
-            page === 1
-              ? data.items
-              : [
-                  ...old,
-                  ...data.items.filter(
-                    (item) => !old.some((m) => mediaKey(m) === mediaKey(item)),
-                  ),
-                ],
-          );
-          setMore(data.more);
-          setError("");
-        }
-      })
-      .catch((e) => {
-        if (active) setError(e.message);
-      })
-      .finally(() => {
-        if (active) setBusy(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [client, type, page, attempt]);
-  const genres = [
-    "All",
-    ...Array.from(new Set(items.flatMap((m) => m.genres))).slice(0, 6),
-  ];
-  const filtered = items.filter(
-    (m) => genre === "All" || m.genres.includes(genre),
-  );
-  return (
-    <main className="page scroll-page">
-      <div className="eyebrow">FIND YOUR NEXT FAVORITE</div>
-      <div className="browse-heading">
-        <h1>{type === "movie" ? "Movies" : "TV Shows"}</h1>
-        <span>
-          {client.live ? "Popular on TMDB" : "The starter collection"}
-        </span>
-      </div>
-      <div className="filter-row">
-        {genres.map((g) => (
-          <Button
-            key={g}
-            id={`genre-${g}`}
-            className={genre === g ? "selected" : ""}
-            onClick={() => setGenre(g)}
-          >
-            {g}
-          </Button>
-        ))}
-      </div>
-      {error && (
-        <div className="inline-error">
-          {error}
-          <Button id="browse-retry" onClick={() => setAttempt(attempt + 1)}>
-            Try again
-          </Button>
-        </div>
-      )}
-      <div className="catalog-grid">
-        {filtered.map((m) => (
-          <Card
-            key={mediaKey(m)}
-            media={m}
-            id={`browse-${mediaKey(m)}`}
-            open={() => open(m)}
-            saved={saved.has(mediaKey(m))}
-          />
-        ))}
-      </div>
-      {busy && <Loading />}
-      {more && !busy && (
-        <Button
-          id="browse-more"
-          className="load-more"
-          onClick={() => setPage(page + 1)}
-        >
-          More titles <ArrowRight size={22} />
-        </Button>
-      )}
-      {!busy && !error && !filtered.length && (
-        <Empty title="No titles in this selection">Try another category.</Empty>
-      )}
-    </main>
   );
 }

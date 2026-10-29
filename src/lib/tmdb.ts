@@ -1,5 +1,5 @@
+import { CatalogError, announceFailure } from "./catalogRecovery";
 import type { Media, MediaType, Episode, Preferences } from "../types";
-import { catalog, demoEpisodes } from "../data/catalog";
 import { storage } from "./storage";
 const base = "https://api.themoviedb.org/3";
 export const image = (path?: string | null, size = "w500") =>
@@ -51,6 +51,16 @@ export function normalize(raw: Raw, type?: MediaType): Media {
     runtime: raw.runtime || raw.episode_run_time?.[0],
   };
 }
+export interface Genre {
+  id: number;
+  name: string;
+}
+export type DiscoverSort = "popular" | "newest" | "oldest" | "rating";
+export interface DiscoverOptions {
+  genre?: number;
+  sort?: DiscoverSort;
+}
+
 export class CatalogClient {
   constructor(private preferences: Preferences) {}
   get live() {
@@ -60,6 +70,8 @@ export class CatalogClient {
     path: string,
     params: Record<string, string> = {},
   ): Promise<any> {
+    if (!this.live)
+      throw new Error("Connect your TMDB account to browse the catalog.");
     const query = new URLSearchParams({
       language: this.preferences.language,
       ...params,
@@ -82,33 +94,45 @@ export class CatalogClient {
         },
         signal: controller.signal,
       });
-      if (!response.ok)
-        throw new Error(
-          response.status === 401
-            ? "TMDB did not accept this read access token. Check it in Settings."
-            : `TMDB request failed (${response.status}). Please try again.`,
+      if (!response.ok) {
+        const kind =
+          response.status === 401 || response.status === 403
+            ? "credentials"
+            : response.status === 429
+              ? "rate-limit"
+              : "service";
+        throw new CatalogError(
+          kind,
+          kind === "credentials"
+            ? "TMDB did not accept this read access token. Update it in Settings."
+            : kind === "rate-limit"
+              ? "TMDB is receiving too many requests. Wait a moment, then try again."
+              : "TMDB is temporarily unavailable. Please try again shortly.",
         );
+      }
       const result = await response.json();
+      window.dispatchEvent(
+        new CustomEvent("catalog-success", { detail: { client: this, path } }),
+      );
       void storage.setCache(key, result, 30 * 60 * 1000).catch(() => {});
       return result;
     } catch (error) {
-      // Stale metadata is useful offline, but never mask rejected credentials.
-      if (
-        cached &&
-        !(error instanceof Error && error.message.includes("token"))
-      )
-        return cached.value;
-      throw error;
+      const failure =
+        error instanceof CatalogError
+          ? error
+          : new CatalogError(
+              "network",
+              "Couldn’t reach TMDB. Check your internet connection and try again.",
+            );
+      failure.path = path;
+      announceFailure(failure, this);
+      if (cached && failure.kind !== "credentials") return cached.value;
+      throw failure;
     } finally {
       window.clearTimeout(timer);
     }
   }
   async home(): Promise<{ movies: Media[]; tv: Media[] }> {
-    if (!this.live)
-      return {
-        movies: catalog.filter((m) => m.type === "movie"),
-        tv: catalog.filter((m) => m.type === "tv"),
-      };
     const [movies, tv] = await Promise.all([
       this.get("/trending/movie/week"),
       this.get("/tv/popular"),
@@ -119,12 +143,6 @@ export class CatalogClient {
     };
   }
   async search(query: string): Promise<Media[]> {
-    if (!this.live)
-      return catalog.filter((m) =>
-        `${m.title} ${m.genres.join(" ")}`
-          .toLowerCase()
-          .includes(query.toLowerCase()),
-      );
     const data = await this.get("/search/multi", {
       query,
       include_adult: "false",
@@ -133,30 +151,41 @@ export class CatalogClient {
       .filter((r: Raw) => r.media_type === "movie" || r.media_type === "tv")
       .map((r: Raw) => normalize(r));
   }
+  async genres(type: MediaType): Promise<Genre[]> {
+    const data = await this.get(`/genre/${type}/list`);
+    if (!Array.isArray(data.genres))
+      throw new Error("Genre choices could not be loaded.");
+    return data.genres.filter(
+      (g: Genre) => Number.isSafeInteger(g.id) && typeof g.name === "string",
+    );
+  }
   async discover(
     type: MediaType,
     page = 1,
+    options: DiscoverOptions = {},
   ): Promise<{ items: Media[]; more: boolean }> {
-    if (!this.live)
-      return { items: catalog.filter((m) => m.type === type), more: false };
+    const sort = options.sort || "popular";
+    const date = type === "movie" ? "primary_release_date" : "first_air_date";
+    const sorts: Record<DiscoverSort, string> = {
+      popular: "popularity.desc",
+      newest: `${date}.desc`,
+      oldest: `${date}.asc`,
+      rating: "vote_average.desc",
+    };
     const data = await this.get(`/discover/${type}`, {
       page: String(page),
-      sort_by: "popularity.desc",
+      sort_by: sorts[sort],
       include_adult: "false",
+      ...(options.genre === undefined
+        ? {}
+        : { with_genres: String(options.genre) }),
     });
     return {
       items: data.results.map((r: Raw) => normalize(r, type)),
-      more: page < data.total_pages,
+      more: page < Math.min(data.total_pages, 500),
     };
   }
   async details(media: Media): Promise<Media> {
-    if (!this.live)
-      return {
-        ...media,
-        recommendations: catalog
-          .filter((m) => m.type === media.type && m.id !== media.id)
-          .slice(0, 6),
-      };
     const data = await this.get(`/${media.type}/${media.id}`, {
       append_to_response: `credits,images,recommendations,${media.type === "movie" ? "release_dates" : "content_ratings"}`,
       include_image_language: `${this.preferences.language.slice(0, 2)},en,null`,
@@ -193,8 +222,6 @@ export class CatalogClient {
     };
   }
   async episodes(media: Media, season: number): Promise<Episode[]> {
-    if (!this.live)
-      return media.id === 100088 && season === 1 ? demoEpisodes : [];
     const data = await this.get(`/tv/${media.id}/season/${season}`);
     return data.episodes.map((e: Raw) => ({
       id: e.id,

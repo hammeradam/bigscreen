@@ -36,14 +36,14 @@ export function nextFocus(
   }
   return winner;
 }
-export function focusById(id?: string) {
+export function focusById(id?: string, options?: FocusOptions) {
   const elements = Array.from(
     document.querySelectorAll<HTMLElement>("[data-focus]"),
   );
   const target =
     elements.find((el) => el.dataset.focus === id) ||
     elements.find((el) => !el.matches(":disabled"));
-  target?.focus();
+  target?.focus(options);
 }
 export function moveFocus(direction: Direction) {
   const modal = document.querySelector<HTMLElement>("[data-focus-scope]");
@@ -59,7 +59,31 @@ export function moveFocus(direction: Direction) {
     elements[0]?.focus();
     return;
   }
-  const boxes = elements.map((el) => ({ id: el.dataset.focus!, ...rect(el) }));
+  // The fixed header is visually near scrolled content, but belongs after
+  // the top of that content in the remote's upward navigation order.
+  let scrolledViewport: HTMLElement | undefined;
+  if (direction === "up" && !modal && !current.closest(".topbar")) {
+    for (
+      let parent = current.parentElement;
+      parent;
+      parent = parent.parentElement
+    ) {
+      if (
+        parent.scrollTop > 1 &&
+        /^(auto|scroll)$/.test(getComputedStyle(parent).overflowY)
+      ) {
+        scrolledViewport = parent;
+        break;
+      }
+    }
+  }
+  const candidates = scrolledViewport
+    ? elements.filter((el) => !el.closest(".topbar"))
+    : elements;
+  const boxes = candidates.map((el) => ({
+    id: el.dataset.focus!,
+    ...rect(el),
+  }));
   const next = nextFocus(
     boxes.find((box) => box.id === current.dataset.focus)!,
     boxes,
@@ -73,6 +97,10 @@ export function moveFocus(direction: Direction) {
       inline: "nearest",
       behavior: "auto",
     });
+  } else if (scrolledViewport) {
+    // A first control can still be below a non-focusable heading. Reveal it
+    // without transferring focus; the following Up may enter the header.
+    scrolledViewport.scrollTop = 0;
   }
 }
 function rect(el: HTMLElement) {

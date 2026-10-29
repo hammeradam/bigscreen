@@ -1,4 +1,5 @@
-import { expect, test, type Route } from "@playwright/test";
+import { expect, type Route } from "@playwright/test";
+import { test } from "./fixtures";
 import { readFile } from "node:fs/promises";
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -147,6 +148,8 @@ test("settings persist and live TMDB catalog uses a bearer token", async ({
 }) => {
   await page.route("https://api.themoviedb.org/3/**", async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer test-token");
+    if (route.request().url().endsWith("/authentication"))
+      return route.fulfill({ json: { success: true } });
     await route.fulfill({
       json: {
         results: [
@@ -243,10 +246,22 @@ test("a real video plays, pauses, and saves playback progress in IndexedDB", asy
   ).toBe(true);
   // Remote media keys must work while an app control has focus.
   await page.locator('[data-focus="player-toggle"]').focus();
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 415 })));
-  await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 19 })));
-  await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await page.evaluate(() =>
+    document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 415 })),
+  );
+  await expect
+    .poll(() =>
+      page.locator("video").evaluate((v: HTMLVideoElement) => v.paused),
+    )
+    .toBe(false);
+  await page.evaluate(() =>
+    document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 19 })),
+  );
+  await expect
+    .poll(() =>
+      page.locator("video").evaluate((v: HTMLVideoElement) => v.paused),
+    )
+    .toBe(true);
   await expect
     .poll(() =>
       page.evaluate(

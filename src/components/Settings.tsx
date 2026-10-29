@@ -1,22 +1,43 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Database, KeyRound, Monitor, ArrowUpRight } from "lucide-react";
+import { validateToken } from "../lib/connection";
 import type { Preferences } from "../types";
 import { Button } from "./UI";
 export function Settings({
   preferences,
   save,
+  setup,
 }: {
+  setup: () => void;
   preferences: Preferences;
   save: (p: Preferences) => Promise<boolean>;
 }) {
   const [token, setToken] = useState(preferences.token);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const request = useRef<AbortController>();
+  useEffect(() => () => request.current?.abort(), []);
   const commit = async (p: Preferences) => {
+    if (busy) return;
+    const controller = new AbortController();
+    request.current = controller;
     setBusy(true);
     setNotice("");
-    if (await save(p)) setNotice("Saved on this device.");
-    setBusy(false);
+    try {
+      if (p.token && p.token !== preferences.token)
+        await validateToken(p.token, controller.signal);
+      if (controller.signal.aborted) return;
+      if (await save(p)) setNotice("Saved on this device.");
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Connection failed. Please try again.",
+      );
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
   };
   return (
     <main className="settings-page page">
@@ -33,7 +54,7 @@ export function Settings({
           </div>
           <p>
             Explore the full TMDB catalog with your personal API Read Access
-            Token. Without a token, CineSphere uses a small starter collection.
+            Token. Disconnecting returns you to guided setup.
           </p>
           <label htmlFor="token">TMDB Read Access Token</label>
           <input
@@ -58,11 +79,7 @@ export function Settings({
               disabled={busy}
               onClick={() => commit({ ...preferences, token: token.trim() })}
             >
-              {busy
-                ? "Saving…"
-                : token
-                  ? "Save connection"
-                  : "Use starter catalog"}
+              {busy ? "Saving…" : token ? "Save connection" : "Disconnect"}
             </Button>
             {preferences.token && (
               <Button
@@ -81,7 +98,7 @@ export function Settings({
             className={`connection-status ${preferences.token ? "live" : ""}`}
           >
             <i />
-            {preferences.token ? "TMDB configured" : "Starter catalog active"}
+            {preferences.token ? "TMDB configured" : "Connection required"}
           </span>
         </section>
         <section className="settings-panel">
@@ -89,6 +106,9 @@ export function Settings({
             <Monitor />
             <h2>Playback & accessibility</h2>
           </div>
+          <Button id="settings-playback-setup" onClick={setup}>
+            Playback setup guide
+          </Button>
           <div className="provider-setting">
             <label>Playback provider</label>
             <div className="actions">
@@ -229,10 +249,9 @@ export function Settings({
           <ArrowUpRight size={18} />
         </a>
         <p className="fine-print">
-          Artwork and metadata: TMDB. The starter catalog is illustrative and
-          not a live ranking. VidSrc is a separate third-party service; its
-          availability and playback behavior are outside CineSphere’s control.
-          Native playback uses your own compatible HTTPS video URL.
+          Artwork and metadata: TMDB. VidSrc is a separate third-party service;
+          its availability and playback behavior are outside CineSphere’s
+          control. Native playback uses your own compatible HTTPS video URL.
         </p>
       </section>
     </main>
