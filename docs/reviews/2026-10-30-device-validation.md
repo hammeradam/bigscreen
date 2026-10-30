@@ -29,3 +29,11 @@ The app reports load errors and bounded provider-page/video/input diagnostics th
 Native Release build and 317 HTTP checks pass. Provider input browser tests cover hit testing, explicit nested cross-origin refusal, mousemove delivery, coordinate-bearing seek clicks, range input/change events and single checkbox activation. Device observation remains the evidence for rendered video and physical remote behavior; DOM media time alone was insufficient.
 
 Final regression run: 25 unit tests, 76 main-app/provider browser tests and 6 direct-phone browser tests passed; the Release build had zero warnings/errors and `git diff --check` passed. The packaged cursor resource was checked byte-for-byte against the tested source before personal signing and installation.
+
+## Follow-up: missing navigation focus
+
+The user reported missing focus rings and broken navigation in both Movies/TV Shows and film details. On-device key diagnostics reproduced an active DOM control with `document.hasFocus() === false` and `activeElement.matches(':focus') === false`. JavaScript selection alone did not give the native WebView keyboard focus, so CSS focus styles were absent.
+
+Direct now makes the shared WebView focusable and explicitly assigns NUI focus at startup, before forwarding app navigation keys and when returning from the provider cursor. The same device assertion then passed with both values true. The user confirmed visible, moving focus in both affected screens. Bounded control-ID/focus diagnostics remain available through the existing loopback-only TV status endpoint; text-field values are not collected.
+
+The signed fix was installed and launched on the TV. The native Release build and 317 HTTP checks passed; regression runs passed 25 unit tests, 76 main-app/provider browser tests and 6 direct-phone browser tests. Desktop tests do not model NUI focus ownership; the physical-TV before/after assertion and user confirmation validate this repair.
