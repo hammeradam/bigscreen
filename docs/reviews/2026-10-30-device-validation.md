@@ -37,3 +37,7 @@ The user reported missing focus rings and broken navigation in both Movies/TV Sh
 Direct now makes the shared WebView focusable and explicitly assigns NUI focus at startup, before forwarding app navigation keys and when returning from the provider cursor. The same device assertion then passed with both values true. The user confirmed visible, moving focus in both affected screens. Bounded control-ID/focus diagnostics remain available through the existing loopback-only TV status endpoint; text-field values are not collected.
 
 The signed fix was installed and launched on the TV. The native Release build and 317 HTTP checks passed; regression runs passed 25 unit tests, 76 main-app/provider browser tests and 6 direct-phone browser tests. Desktop tests do not model NUI focus ownership; the physical-TV before/after assertion and user confirmation validate this repair.
+
+### Native outer highlight
+
+Assigning native focus also exposed NUI's default blue highlight around the entire WebView. Switching to cursor mode moved that highlight to the cursor, which explained why the outer ring disappeared there. Direct now supplies an invisible, non-interactive `FocusManager.FocusIndicator`, retaining native focus and the DOM control rings. The Release build and 317 HTTP checks passed; the signed update was installed and launched. TV diagnostics still reported document focus and a matching `:focus` control. The user confirmed the outer blue outline was gone and normal control rings still moved correctly.

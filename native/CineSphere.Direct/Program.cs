@@ -49,6 +49,8 @@ namespace CineSphere.Direct
         {
             base.OnCreate();
             window = GetDefaultWindow(); window.BackgroundColor = Color.Black;
+            // The WebView needs native focus, but its DOM controls draw the focus rings.
+            FocusManager.Instance.FocusIndicator = new View { Opacity = 0, Sensitive = false, Focusable = false };
             var size = window.WindowSize;
             banner = new TextLabel { Size2D = new Size2D(size.Width, BarHeight), TextColor = Color.White, BackgroundColor = Color.Black, PointSize = 18, Sensitive = false };
             window.Add(banner);
