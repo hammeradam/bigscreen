@@ -257,12 +257,20 @@ export default function App() {
         )
       )
         return;
+      const externalFocus = (fallback: string) =>
+        isDirectHost()
+          ? document.querySelector('[data-focus="cursor-retry"]')
+            ? "cursor-retry"
+            : "cursor-back"
+          : fallback;
       if (!client.live)
         focusById(onboardingStarted ? "onboarding-token" : "onboarding-start");
-      else if (embedded) focusById("embed-enter");
+      else if (embedded) focusById(externalFocus("embed-enter"));
       else if (playback)
         focusById(
-          playback.provider === "cinezo" ? "external-enter" : "player-toggle",
+          playback.provider === "cinezo"
+            ? externalFocus("external-enter")
+            : "player-toggle",
         );
       else {
         // A user may already have moved into the newly mounted page while

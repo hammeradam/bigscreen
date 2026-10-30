@@ -28,6 +28,22 @@ async Task<HttpResponseMessage> Send(string path, object? body = null, string? t
 async Task<JsonElement> Json(HttpResponseMessage response) { Check(response.IsSuccessStatusCode, "HTTP success: " + await response.Content.ReadAsStringAsync()); return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone(); }
 try
 {
+    long cursorTime = 1000;
+    var cursorIdle = new CursorIdle(() => cursorTime);
+    cursorIdle.Touch();
+    Check(cursorIdle.Visible, "cursor starts visible on entering player");
+    cursorTime = 5999;
+    Check(cursorIdle.Visible, "cursor stays visible before five idle seconds");
+    cursorTime = 6000;
+    Check(!cursorIdle.Visible, "cursor hides at five idle seconds");
+    cursorTime = 9000;
+    Check(!cursorIdle.Visible, "cursor stays hidden without input");
+    cursorIdle.Touch();
+    Check(cursorIdle.Visible, "new cursor input wakes the hidden cursor");
+    cursorTime = 13999;
+    Check(cursorIdle.Visible, "new input resets the full idle window");
+    cursorTime = 14000;
+    Check(!cursorIdle.Visible, "cursor hides again after the reset window");
     Check((await Send("/tv/status")).StatusCode == HttpStatusCode.Forbidden, "TV endpoints need header");
     Check((await Send("/api/state")).StatusCode == HttpStatusCode.Unauthorized, "phone needs session");
     Check((await Send("/tv/status", tv: true, origin: "https://evil.example")).StatusCode == HttpStatusCode.Forbidden, "foreign TV origin");

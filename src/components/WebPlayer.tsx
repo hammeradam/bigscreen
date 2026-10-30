@@ -1,12 +1,71 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ExternalLink, RotateCw, Play } from "lucide-react";
 import type { Episode, Media } from "../types";
-import { directProviderEvent } from "../lib/directRemote";
+import { directProviderEvent, isDirectHost } from "../lib/directRemote";
 import { launchCursorPlayer } from "../lib/cursorPlayer";
 import { focusById } from "../lib/remote";
 import { Button } from "./UI";
 
-export function WebPlayer({
+export function WebPlayer(props: Parameters<typeof LegacyWebPlayer>[0]) {
+  return isDirectHost() ? (
+    <DirectCursorPlayer {...props} />
+  ) : (
+    <LegacyWebPlayer {...props} />
+  );
+}
+
+function DirectCursorPlayer({
+  url,
+  media,
+  back,
+}: Parameters<typeof LegacyWebPlayer>[0]) {
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setError("");
+    void launchCursorPlayer(url).catch((reason: unknown) => {
+      if (active)
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : "The player could not open.",
+        );
+    });
+    return () => {
+      active = false;
+    };
+  }, [url, attempt]);
+  useEffect(() => {
+    focusById(error ? "cursor-retry" : "cursor-back");
+  }, [error, attempt]);
+  return (
+    <main className="page">
+      <h1>{media.title}</h1>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : (
+        <p role="status">Opening player…</p>
+      )}
+      <div className="actions">
+        <Button id="cursor-back" onClick={back}>
+          <ArrowLeft /> Back to details
+        </Button>
+        {error && (
+          <Button
+            id="cursor-retry"
+            className="primary"
+            onClick={() => setAttempt((value) => value + 1)}
+          >
+            Try again
+          </Button>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function LegacyWebPlayer({
   media,
   provider,
   url,

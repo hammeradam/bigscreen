@@ -25,7 +25,8 @@ namespace CineSphere.Direct
         private int x, y;
         private string clickScript = "";
         private readonly PressLatch okPress = new();
-        private const int BarHeight = 64;
+        private readonly CursorIdle cursorIdle = new();
+        private const int BannerHeight = 64;
         private static readonly Dictionary<string, (string Key, int Code)> Keys = new()
         {
             ["Left"] = ("ArrowLeft", 37),
@@ -52,7 +53,7 @@ namespace CineSphere.Direct
             // The WebView needs native focus, but its DOM controls draw the focus rings.
             FocusManager.Instance.FocusIndicator = new View { Opacity = 0, Sensitive = false, Focusable = false };
             var size = window.WindowSize;
-            banner = new TextLabel { Size2D = new Size2D(size.Width, BarHeight), TextColor = Color.White, BackgroundColor = Color.Black, PointSize = 18, Sensitive = false };
+            banner = new TextLabel { Size2D = new Size2D(size.Width, BannerHeight), TextColor = Color.White, BackgroundColor = Color.Black, PointSize = 18, Sensitive = false };
             window.Add(banner);
             window.InterceptKeyEvent += (_, e) =>
             {
@@ -73,7 +74,7 @@ namespace CineSphere.Direct
                 provider = app;
                 ConfigureWebView(app);
                 provider.PageLoadFinished += (_, _) => { InspectProvider(); if (providerMode && !providerSuspended) { videoOutputPending = true; MovePointerInPage(); } };
-                provider.PageLoadError += (_, e) => { if (!providerMode || providerSuspended) return; var message = "Player load failed: " + e.PageLoadError.Code + " " + e.PageLoadError.Description; banner.Text = message + " · Back returns"; server?.ReportProviderPage(message); };
+                provider.PageLoadError += (_, e) => { if (!providerMode || providerSuspended) return; var message = "Player load failed: " + e.PageLoadError.Code + " " + e.PageLoadError.Description; ShowProviderError(message + " · Back returns"); server?.ReportProviderPage(message); };
                 pointer = new View { Size2D = new Size2D(20, 20), CornerRadius = 10, BackgroundColor = Color.White, Sensitive = false, Focusable = true }; window.Add(pointer); pointer.Hide();
                 banner.SiblingOrder = 2; pointer.SiblingOrder = 3;
                 app.LoadUrl("http://127.0.0.1:9376/app/index.html"); banner.Hide(); FocusApp();
@@ -109,6 +110,7 @@ namespace CineSphere.Direct
         private void Drain()
         {
             if (server == null) return;
+            if (providerMode && pointer.Opacity != (cursorIdle.Visible ? 1 : 0)) pointer.Opacity = cursorIdle.Visible ? 1 : 0;
             if (videoOutputPending)
             {
                 videoOutputPending = false;
@@ -121,7 +123,7 @@ namespace CineSphere.Direct
                         server.ReportNativeInput("Hardware video output enabled");
                         if (providerUrl != null) provider.LoadUrl(providerUrl);
                     }
-                    catch (Exception ex) { banner.Text = "Video output unavailable: " + ex.GetType().Name + " · Back returns"; server.ReportNativeInput(banner.Text); }
+                    catch (Exception ex) { ShowProviderError("Video output unavailable: " + ex.GetType().Name + " · Back returns"); server.ReportNativeInput(banner.Text); }
                 }
             }
             if (server.TryDequeueExit()) { Exit(); return; }
@@ -133,12 +135,11 @@ namespace CineSphere.Direct
             if (!CursorPolicy.Allowed(url)) return;
             app.EvaluateJavaScript("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-provider-opening'));");
             providerMode = true; providerSuspended = false; providerUrl = url;
-            provider.Position2D = new Position2D(0, BarHeight); provider.Size2D = new Size2D(window.WindowSize.Width, window.WindowSize.Height - BarHeight);
-            provider.Show(); banner.Show(); pointer.Show();
+            provider.Position2D = new Position2D(0, 0); provider.Size2D = new Size2D(window.WindowSize.Width, window.WindowSize.Height);
+            provider.Show(); banner.Hide(); pointer.Show(); WakePointer();
             x = window.WindowSize.Width / 2; y = window.WindowSize.Height / 2; PlacePointer();
             server!.UpdateProviderState(new Uri(url).Host.Contains("vidsrc") ? "VidSrc player" : "Cinezo player");
             provider.LoadUrl(url);
-            banner.Text = "Phone touchpad or arrows move · OK taps · Back returns to CineSphere";
         }
         private void ReturnToApp()
         {
@@ -147,9 +148,20 @@ namespace CineSphere.Direct
             app.Position2D = new Position2D(0, 0); app.Size2D = new Size2D(window.WindowSize.Width, window.WindowSize.Height);
             app.LoadUrl("http://127.0.0.1:9376/app/index.html");
         }
+        private void WakePointer()
+        {
+            cursorIdle.Touch();
+            pointer.Opacity = 1;
+        }
+        private void ShowProviderError(string message)
+        {
+            banner.Text = message;
+            banner.Show();
+            NuiLater.Once(6000, () => { if (providerMode) banner.Hide(); });
+        }
         private void PlacePointer()
         {
-            (x, y) = CursorPolicy.Clamp(x, y, window.WindowSize.Width, window.WindowSize.Height, BarHeight);
+            (x, y) = CursorPolicy.Clamp(x, y, window.WindowSize.Width, window.WindowSize.Height, 0);
             pointer.Position2D = new Position2D(x - 10, y - 10);
             FocusManager.Instance.SetCurrentFocusView(pointer); pointer.KeyInputFocus = true;
             MovePointerInPage();
@@ -157,12 +169,13 @@ namespace CineSphere.Direct
         private void MovePointerInPage()
         {
             if (!providerMode || providerSuspended) return;
-            var coordinates = JsonSerializer.Serialize(new object[] { x, y - BarHeight, window.WindowSize.Width, window.WindowSize.Height - BarHeight, "move" });
+            var coordinates = JsonSerializer.Serialize(new object[] { x, y, window.WindowSize.Width, window.WindowSize.Height, "move" });
             provider.EvaluateJavaScript(clickScript + ".apply(null," + coordinates + ")");
         }
         private void NativeCommand(RemoteCommand command)
         {
             if (!providerMode) return;
+            WakePointer();
             if (command.Type == "key")
             {
                 switch (command.Key)
@@ -182,13 +195,13 @@ namespace CineSphere.Direct
         }
         private void Tap()
         {
-            if (providerSuspended) { banner.Text = "Playback stopped while hidden · Play reloads · Back returns"; return; }
-            var arguments = JsonSerializer.Serialize(new object[] { x, y - BarHeight, window.WindowSize.Width, window.WindowSize.Height - BarHeight });
+            if (providerSuspended) { ShowProviderError("Playback stopped while hidden · Play reloads · Back returns"); return; }
+            var arguments = JsonSerializer.Serialize(new object[] { x, y, window.WindowSize.Width, window.WindowSize.Height });
             provider.EvaluateJavaScript(clickScript + ".apply(null," + arguments + ")", result =>
             {
                 if (!providerMode) return;
-                banner.Text = result ?? "No control response";
-                server?.ReportNativeInput(banner.Text);
+                server?.ReportNativeInput(result ?? "No control response");
+                if (result?.Contains("Cross-origin frame") == true) ShowProviderError(result);
                 PlacePointer();
             });
             NuiLater.Once(500, InspectProvider);
