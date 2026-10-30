@@ -1,0 +1,31 @@
+# QE65S90F device validation — 2026-10-30
+
+Device: Samsung QE65S90FATXXH, SDB platform Tizen 9.0, armv7/32-bit. CineSphere Direct was signed with the configured bigscreen certificate, installed and launched successfully. Existing WGT profile/data were not replaced. The separate Direct profile persisted across updates.
+
+## Verified on the physical TV
+
+- Local phone page responds over the LAN on port 9376.
+- Unauthenticated commands/state access return 401.
+- Pairing stays pending until approved; approval and a short test session were exercised through the developer loopback tunnel. That session was disconnected afterward.
+- LAN Enter reached the real React UI and opened connection setup; LAN Back returned to welcome.
+- User confirmed CineSphere's movie home screen renders.
+- User confirmed VidSrc player interface and cursor movement, then cursor controls working.
+- User confirmed video picture after the final single-WebView/hardware-output change, followed by working pause/resume and Back returning to CineSphere without closing the app.
+
+This does not establish every provider, codec, DRM path or nested-frame control. Real-phone QR scanning and a full handset session remain to be checked independently of desktop/tunnel tests.
+
+## Fixes established during testing
+
+The original DALi touch-point path reported successful submission but did not operate the controls on this TV. Direct now uses its native WebView evaluation API to hit-test and select controls in the provider's top-level document and accessible same-origin frames. Pointer movement delivers hover events to reveal player controls. This does not simulate trusted input or bypass cross-origin frame restrictions: inaccessible frames produce an explicit message.
+
+Two concurrently managed NUI WebViews were replaced with one view reused for CineSphere and provider content. Returning from a provider reloads CineSphere's home screen; IndexedDB data remain intact, but the prior in-memory details/search context is not restored in this path.
+
+The software/in-page path produced sound and advancing media time without a picture. Hardware video output is enabled outside the page-load callback, after an initial load, and the provider is reloaded once to create its media pipeline with that setting. Applying hardware output with the previous dual-view arrangement did not resolve the picture and the app disappeared; that arrangement was removed. The final single-view build was visually confirmed working by the user.
+
+The app reports load errors and bounded provider-page/video/input diagnostics through the existing loopback-only TV status endpoint. No debugger port was opened, no TLS checks were bypassed, and no root privileges were used. A temporary alternative-engine probe failed to stay running and was uninstalled; its exploratory files remain ignored locally rather than shipped.
+
+## Verification
+
+Native Release build and 317 HTTP checks pass. Provider input browser tests cover hit testing, explicit nested cross-origin refusal, mousemove delivery, coordinate-bearing seek clicks, range input/change events and single checkbox activation. Device observation remains the evidence for rendered video and physical remote behavior; DOM media time alone was insufficient.
+
+Final regression run: 25 unit tests, 76 main-app/provider browser tests and 6 direct-phone browser tests passed; the Release build had zero warnings/errors and `git diff --check` passed. The packaged cursor resource was checked byte-for-byte against the tested source before personal signing and installation.

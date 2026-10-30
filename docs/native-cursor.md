@@ -41,3 +41,7 @@ If the WebView or native tap API is unavailable, the companion reports that fail
 - [Samsung NUI WebView](https://samsung.github.io/TizenFX/API9/api/Tizen.NUI.BaseComponents.WebView.html)
 - [Samsung ApplicationControl lifecycle](https://developer.samsung.com/smarttv/develop/tizen-net-tv/guides/basics.html)
 - [Tizen app-control launch and return](https://github.com/Samsung/tizen-docs/blob/master/docs/application/web/guides/app-management/app-controls.md)
+
+## Device finding — 2026-10-30
+
+The legacy standalone companion’s DALi tap path did not activate controls on the QE65S90F/Tizen 9.0. Use the updated Direct edition for the tested VidSrc input path. Direct reuses one WebView, selects accessible DOM controls through the native API, forwards hover movement and enables hardware video output after load. It does not claim trusted native taps or nested cross-origin control access. See [device validation](reviews/2026-10-30-device-validation.md).

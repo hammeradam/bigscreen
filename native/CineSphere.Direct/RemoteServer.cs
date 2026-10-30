@@ -51,6 +51,9 @@ public sealed class RemoteServer : IDisposable
     private HashSet<string> fieldIds = new();
     private object? playback;
     private long sequence;
+    private string nativeInput = "", providerPage = "";
+    public void ReportNativeInput(string value) { lock (gate) nativeInput = Limit(value, 512); }
+    public void ReportProviderPage(string value) { lock (gate) providerPage = Limit(value, 1024); }
     private sealed class Pending
     {
         public string Id = "", Name = "", Code = "", Token = "", Status = "pending";
@@ -190,6 +193,8 @@ public sealed class RemoteServer : IDisposable
         pairing = challenge == null ? null : new { url = $"http://{advertiseHost}:{port}/#pair={challenge}", expiresAt = expiresAt.ToUnixTimeMilliseconds() },
         pending = pending?.Status == "pending" ? new { id = pending.Id, name = pending.Name, code = pending.Code } : null,
         paired = sessionToken != null,
+        nativeInput,
+        providerPage,
         phoneName,
         mode
     };

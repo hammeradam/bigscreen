@@ -2,7 +2,7 @@
 
 CineSphere Direct is a separate, experimental Tizen 9+ native-hosted edition. It runs the existing CineSphere React UI and a local HTTP server in one foreground process. The phone opens a web remote from the TV; no hosted relay, phone installation, account or computer server is required during use.
 
-**Device validation is still required.** Native builds and desktop HTTP/browser tests do not prove the TV allows the listener, WebView media, cursor input or all remote keys. No TV was connected during implementation.
+**Tested on a QE65S90F running Tizen 9.0.** LAN serving, TV-side command delivery, CineSphere rendering and VidSrc picture/cursor/pause/Back were checked on the device. See the [device validation record](reviews/2026-10-30-device-validation.md) for evidence and remaining checks. Other models, providers and real-handset sessions remain unverified.
 
 ## Build and install
 
@@ -23,7 +23,7 @@ The Direct edition uses a separate local profile at `http://127.0.0.1:9376/app/i
 2. Connect the phone to the same trusted local network and scan the QR code. The TV must be reachable on TCP port **9376**. Guest networks or Wi-Fi client isolation may block this.
 3. On the phone, enter a name and request connection. Compare the six-digit code shown on both devices, then approve using the TV remote. Closing or pressing Back rejects a pending request.
 4. The phone can navigate with arrows/OK/Back, replace the selected text field, and control native playback with Play, Pause, ±10 seconds and Mute. Typing replaces text but does not submit or save it automatically.
-5. In an external player, choose **Cursor controls**. The Direct host opens a native provider WebView in the same process. The paired phone switches to a touchpad and click control. Back returns to CineSphere. No provider cooperation is involved; actual cursor taps still require device verification.
+5. In an external player, choose **Cursor controls**. The Direct host reuses its WebView for the provider page in the same process. The paired phone switches to a touchpad and click control. Back reloads CineSphere’s home screen. Controls in the top-level page and accessible same-origin frames are supported; nested cross-origin controls report that they cannot be reached. VidSrc cursor controls were verified on the selected TV.
 
 Only one phone is paired at a time. Either device can disconnect. Pairing links expire after two minutes. Hiding or leaving the Direct app revokes pairing, discards unsent actions and stops provider playback; pair again when returning. Returning from provider mode without hiding retains an approved phone session.
 
