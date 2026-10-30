@@ -3,6 +3,7 @@ import { ArrowLeft, ExternalLink, RotateCw, Play } from "lucide-react";
 import type { Episode, Media } from "../types";
 import { directProviderEvent, isDirectHost } from "../lib/directRemote";
 import { launchCursorPlayer } from "../lib/cursorPlayer";
+import { rememberPlayerDetails } from "../lib/playerReturn";
 import { focusById } from "../lib/remote";
 import { Button } from "./UI";
 
@@ -17,6 +18,7 @@ export function WebPlayer(props: Parameters<typeof LegacyWebPlayer>[0]) {
 function DirectCursorPlayer({
   url,
   media,
+  episode,
   back,
 }: Parameters<typeof LegacyWebPlayer>[0]) {
   const [error, setError] = useState("");
@@ -24,6 +26,7 @@ function DirectCursorPlayer({
   useEffect(() => {
     let active = true;
     setError("");
+    rememberPlayerDetails(media, episode);
     void launchCursorPlayer(url).catch((reason: unknown) => {
       if (active)
         setError(
@@ -35,7 +38,7 @@ function DirectCursorPlayer({
     return () => {
       active = false;
     };
-  }, [url, attempt]);
+  }, [url, media, episode, attempt]);
   useEffect(() => {
     focusById(error ? "cursor-retry" : "cursor-back");
   }, [error, attempt]);

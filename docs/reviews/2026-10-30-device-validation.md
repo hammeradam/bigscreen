@@ -18,7 +18,7 @@ This does not establish every provider, codec, DRM path or nested-frame control.
 
 The original DALi touch-point path reported successful submission but did not operate the controls on this TV. Direct now uses its native WebView evaluation API to hit-test and select controls in the provider's top-level document and accessible same-origin frames. Pointer movement delivers hover events to reveal player controls. This does not simulate trusted input or bypass cross-origin frame restrictions: inaccessible frames produce an explicit message.
 
-Two concurrently managed NUI WebViews were replaced with one view reused for CineSphere and provider content. Returning from a provider reloads CineSphere's home screen; IndexedDB data remain intact, but the prior in-memory details/search context is not restored in this path.
+Two concurrently managed NUI WebViews were replaced with one view reused for CineSphere and provider content. The initial single-view version returned to CineSphere's home screen. The later title-return fix restores the playing title’s details and selected season through one-shot app-origin session storage. IndexedDB data remain intact; prior search/browse history is not restored across the native page reload.
 
 The software/in-page path produced sound and advancing media time without a picture. Hardware video output is enabled outside the page-load callback, after an initial load, and the provider is reloaded once to create its media pipeline with that setting. Applying hardware output with the previous dual-view arrangement did not resolve the picture and the app disappeared; that arrangement was removed. The final single-view build was visually confirmed working by the user.
 
@@ -45,3 +45,9 @@ Assigning native focus also exposed NUI's default blue highlight around the enti
 ## Cursor precision update
 
 Arrow taps now move six pixels instead of 24. A held physical arrow accelerates by two pixels per repeat every 300 milliseconds, capped at 18. Release, direction change, click, pause and player transitions reset acceleration. Phone arrow commands always use precision steps; touchpad displacement is unchanged. Ten deterministic motion checks failed against the former fixed-step behavior and passed after implementation. The Release build passed with zero warnings/errors and 334 native checks passed (317 HTTP, 7 idle and 10 motion). Review found no issues. The signed update was installed and launched; subjective precision on small provider controls remains for user feedback.
+
+## Player Back destination
+
+Before launching the native provider, Direct records the playing title and episode season in app-origin session storage. Native Back reloads the app with a one-shot return marker; startup consumes the record, removes the marker and opens that title’s details. Shows retain the selected season. Normal startup/reload opens Home. Stored metadata is validated and optional catalog fields are refetched, preventing damaged local records from breaking rendering.
+
+Four browser regressions verify movie and show return across a provider-origin navigation, selected season, no automatic playback relaunch, one-shot consumption, missing-context fallback and malformed optional metadata. The first cases failed against the former Home return; review exposed the malformed-metadata case, which also failed before its repair. Final runs passed 25 unit tests, 83 main/provider browser tests, 6 direct-phone browser tests and 334 native checks. Release packaging had zero warnings/errors; review and whitespace checks passed. The signed update was installed and launched. The user confirmed on the physical TV that Back returns to the correct title’s details page.

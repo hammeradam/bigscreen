@@ -7,6 +7,7 @@ import { CatalogClient, image } from "../lib/tmdb";
 import { Artwork, Button, Card, Empty, Loading, PlayIcon, Shelf } from "./UI";
 export function Details({
   media,
+  initialSeason,
   client,
   back,
   open,
@@ -19,6 +20,7 @@ export function Details({
   markWatched,
 }: {
   media: Media;
+  initialSeason?: number;
   client: CatalogClient;
   back: () => void;
   open: (m: Media) => void;
@@ -35,7 +37,9 @@ export function Details({
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const latest = latestProgress(media, progress);
-  const [season, setSeason] = useState(latest?.episode?.season || 1);
+  const [season, setSeason] = useState(
+    initialSeason || latest?.episode?.season || 1,
+  );
   const [continuation, setContinuation] = useState<Episode>();
   const [continuationBusy, setContinuationBusy] = useState(media.type === "tv");
   const [episodes, setEpisodes] = useState<Episode[]>([]);
@@ -50,7 +54,12 @@ export function Details({
         if (active) {
           setDetails(d);
           setError("");
-          setSeason(latest?.episode?.season || d.seasons?.[0]?.number || 1);
+          setSeason(
+            initialSeason ||
+              latest?.episode?.season ||
+              d.seasons?.[0]?.number ||
+              1,
+          );
         }
       })
       .catch((e) => {
@@ -62,7 +71,7 @@ export function Details({
     return () => {
       active = false;
     };
-  }, [client, media, attempt]);
+  }, [client, media, initialSeason, attempt]);
   useEffect(() => {
     if (media.type !== "tv") return;
     let active = true;

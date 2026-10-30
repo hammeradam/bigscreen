@@ -147,7 +147,7 @@ namespace CineSphere.Direct
             provider.LoadUrl("about:blank"); pointer.Hide(); banner.Hide();
             providerMode = false; providerUrl = null; okPress.Reset(); cursorMotion.Reset(); server!.SetAppMode(); app.Show(); FocusApp();
             app.Position2D = new Position2D(0, 0); app.Size2D = new Size2D(window.WindowSize.Width, window.WindowSize.Height);
-            app.LoadUrl("http://127.0.0.1:9376/app/index.html");
+            app.LoadUrl("http://127.0.0.1:9376/app/index.html?playerReturn=1");
         }
         private void WakePointer()
         {

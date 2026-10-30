@@ -49,13 +49,14 @@ import { Settings } from "./components/Settings";
 import { Player, SourceDialog } from "./components/Player";
 import { EmbeddedPlayer } from "./components/EmbeddedPlayer";
 import { ExternalPlayer } from "./components/ExternalPlayer";
+import { consumePlayerDetails } from "./lib/playerReturn";
 import { vidsrcUrl } from "./lib/providers";
 type Route = (
   | {
       page: "home" | "movies" | "tv" | "list" | "search" | "settings";
       focus?: string;
     }
-  | { page: "details"; media: Media; focus?: string }
+  | { page: "details"; media: Media; focus?: string; initialSeason?: number }
 ) & { memory?: ViewMemory };
 type Playback = {
   provider: "native" | "cinezo";
@@ -88,7 +89,19 @@ export default function App() {
   const [progress, setProgress] = useState<Progress[]>([]);
   const [onboardingStarted, setOnboardingStarted] = useState(false);
   const [ready, setReady] = useState(false);
-  const [history, setHistory] = useState<Route[]>([{ page: "home" }]);
+  const [history, setHistory] = useState<Route[]>(() => {
+    const previous = consumePlayerDetails();
+    return previous
+      ? [
+          { page: "home" },
+          {
+            page: "details",
+            media: previous.media,
+            initialSeason: previous.season,
+          },
+        ]
+      : [{ page: "home" }];
+  });
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [exit, setExit] = useState(false);
@@ -808,6 +821,7 @@ export default function App() {
           external={preferences.playbackProvider !== "native"}
           key={`${catalogRevision}-${mediaKey(route.media)}`}
           media={route.media}
+          initialSeason={route.initialSeason}
           client={client}
           back={back}
           open={open}
