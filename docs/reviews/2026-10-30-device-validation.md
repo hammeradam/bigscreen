@@ -41,3 +41,7 @@ The signed fix was installed and launched on the TV. The native Release build an
 ### Native outer highlight
 
 Assigning native focus also exposed NUI's default blue highlight around the entire WebView. Switching to cursor mode moved that highlight to the cursor, which explained why the outer ring disappeared there. Direct now supplies an invisible, non-interactive `FocusManager.FocusIndicator`, retaining native focus and the DOM control rings. The Release build and 317 HTTP checks passed; the signed update was installed and launched. TV diagnostics still reported document focus and a matching `:focus` control. The user confirmed the outer blue outline was gone and normal control rings still moved correctly.
+
+## Cursor precision update
+
+Arrow taps now move six pixels instead of 24. A held physical arrow accelerates by two pixels per repeat every 300 milliseconds, capped at 18. Release, direction change, click, pause and player transitions reset acceleration. Phone arrow commands always use precision steps; touchpad displacement is unchanged. Ten deterministic motion checks failed against the former fixed-step behavior and passed after implementation. The Release build passed with zero warnings/errors and 334 native checks passed (317 HTTP, 7 idle and 10 motion). Review found no issues. The signed update was installed and launched; subjective precision on small provider controls remains for user feedback.

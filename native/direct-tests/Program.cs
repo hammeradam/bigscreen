@@ -28,6 +28,26 @@ async Task<HttpResponseMessage> Send(string path, object? body = null, string? t
 async Task<JsonElement> Json(HttpResponseMessage response) { Check(response.IsSuccessStatusCode, "HTTP success: " + await response.Content.ReadAsStringAsync()); return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone(); }
 try
 {
+    long motionTime = 1000;
+    var motion = new CursorMotion(() => motionTime);
+    Check(motion.Step("ArrowRight") == (6, 0), "single arrow tap uses a fine six-pixel step");
+    motionTime = 1299;
+    Check(motion.Step("ArrowRight") == (6, 0), "early repeats keep precision speed");
+    motionTime = 1300;
+    Check(motion.Step("ArrowRight") == (8, 0), "holding an arrow gradually accelerates");
+    motionTime = 1900;
+    Check(motion.Step("ArrowRight") == (12, 0), "longer hold increases movement gradually");
+    motionTime = 4000;
+    Check(motion.Step("ArrowRight") == (18, 0), "hold speed is capped below the old 24-pixel jump");
+    Check(motion.Step("ArrowLeft") == (-6, 0), "reversing direction immediately restores precision");
+    motionTime = 7000;
+    motion.Step("ArrowLeft");
+    motion.Reset();
+    Check(motion.Step("ArrowLeft") == (-6, 0), "release resets acceleration even for a quick same-direction tap");
+    Check(motion.Step("ArrowUp") == (0, -6), "up moves only the vertical coordinate");
+    Check(motion.Step("ArrowDown") == (0, 6), "down changes direction at precision speed");
+    motion.Reset();
+    Check(motion.Step("Enter") == (0, 0), "non-arrow input never moves the cursor");
     long cursorTime = 1000;
     var cursorIdle = new CursorIdle(() => cursorTime);
     cursorIdle.Touch();

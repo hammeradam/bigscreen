@@ -26,6 +26,7 @@ namespace CineSphere.Direct
         private string clickScript = "";
         private readonly PressLatch okPress = new();
         private readonly CursorIdle cursorIdle = new();
+        private readonly CursorMotion cursorMotion = new();
         private const int BannerHeight = 64;
         private static readonly Dictionary<string, (string Key, int Code)> Keys = new()
         {
@@ -59,9 +60,9 @@ namespace CineSphere.Direct
             {
                 if (!Keys.TryGetValue(e.Key.KeyPressedName, out var key)) return false;
                 bool down = e.Key.State == Key.StateType.Down;
-                if (key.Key == "Enter") { if (!okPress.Accept(down)) return true; } else if (!down) return true;
+                if (key.Key == "Enter") { if (!okPress.Accept(down)) return true; } else if (!down) { if (key.Key.StartsWith("Arrow")) cursorMotion.Reset(); return true; }
                 if (server == null) { if (key.Key == "Escape") Exit(); return true; }
-                if (providerMode) NativeCommand(new RemoteCommand { Type = "key", Key = key.Key });
+                if (providerMode) NativeCommand(new RemoteCommand { Type = "key", Key = key.Key }, physicalKey: true);
                 else DispatchKey(key.Key, key.Code);
                 return true;
             };
@@ -134,7 +135,7 @@ namespace CineSphere.Direct
         {
             if (!CursorPolicy.Allowed(url)) return;
             app.EvaluateJavaScript("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-provider-opening'));");
-            providerMode = true; providerSuspended = false; providerUrl = url;
+            providerMode = true; providerSuspended = false; providerUrl = url; cursorMotion.Reset();
             provider.Position2D = new Position2D(0, 0); provider.Size2D = new Size2D(window.WindowSize.Width, window.WindowSize.Height);
             provider.Show(); banner.Hide(); pointer.Show(); WakePointer();
             x = window.WindowSize.Width / 2; y = window.WindowSize.Height / 2; PlacePointer();
@@ -144,7 +145,7 @@ namespace CineSphere.Direct
         private void ReturnToApp()
         {
             provider.LoadUrl("about:blank"); pointer.Hide(); banner.Hide();
-            providerMode = false; providerUrl = null; okPress.Reset(); server!.SetAppMode(); app.Show(); FocusApp();
+            providerMode = false; providerUrl = null; okPress.Reset(); cursorMotion.Reset(); server!.SetAppMode(); app.Show(); FocusApp();
             app.Position2D = new Position2D(0, 0); app.Size2D = new Size2D(window.WindowSize.Width, window.WindowSize.Height);
             app.LoadUrl("http://127.0.0.1:9376/app/index.html");
         }
@@ -172,19 +173,19 @@ namespace CineSphere.Direct
             var coordinates = JsonSerializer.Serialize(new object[] { x, y, window.WindowSize.Width, window.WindowSize.Height, "move" });
             provider.EvaluateJavaScript(clickScript + ".apply(null," + coordinates + ")");
         }
-        private void NativeCommand(RemoteCommand command)
+        private void NativeCommand(RemoteCommand command, bool physicalKey = false)
         {
             if (!providerMode) return;
             WakePointer();
+            if (!physicalKey || command.Type != "key" || command.Key?.StartsWith("Arrow") != true) cursorMotion.Reset();
             if (command.Type == "key")
             {
                 switch (command.Key)
                 {
                     case "Escape": ReturnToApp(); return;
-                    case "ArrowLeft": x -= 24; break;
-                    case "ArrowRight": x += 24; break;
-                    case "ArrowUp": y -= 24; break;
-                    case "ArrowDown": y += 24; break;
+                    case "ArrowLeft": case "ArrowRight": case "ArrowUp": case "ArrowDown":
+                        var delta = cursorMotion.Step(command.Key);
+                        x += delta.X; y += delta.Y; break;
                     case "Enter": Tap(); break;
                     case "MediaPlay": case "MediaPlayPause": if (providerUrl != null) { providerSuspended = false; provider.LoadUrl(providerUrl); } break;
                 }
@@ -213,7 +214,7 @@ namespace CineSphere.Direct
         }
         protected override void OnPause()
         {
-            base.OnPause(); okPress.Reset(); server?.SetActive(false);
+            base.OnPause(); okPress.Reset(); cursorMotion.Reset(); server?.SetActive(false);
             app?.EvaluateJavaScript("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-suspend'));");
             if (providerMode) provider?.LoadUrl("about:blank"); providerSuspended = true;
         }
