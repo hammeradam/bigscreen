@@ -1,19 +1,20 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Progress } from "../types";
-import { storage } from "../lib/storage";
 import { focusById } from "../lib/remote";
 import { Button, Card } from "./UI";
 
 export function ContinueWatching({
   items,
   resume,
-  removed,
-  restored,
+  removeProgress,
+  watchProgress,
+  undoRemove,
 }: {
   items: Progress[];
   resume: (entry: Progress) => void;
-  removed: (key: string) => void;
-  restored: (entry: Progress) => void;
+  removeProgress: (key: string) => Promise<void>;
+  watchProgress: (entry: Progress) => Promise<void>;
+  undoRemove: () => Promise<void>;
 }) {
   const [managing, setManaging] = useState(false);
   const [undo, setUndo] = useState<Progress>();
@@ -31,12 +32,11 @@ export function ContinueWatching({
     setBusy(true);
     setError("");
     try {
-      await storage.removeProgress(entry.key);
+      await removeProgress(entry.key);
       const index = items.findIndex((item) => item.key === entry.key);
       const next = items[index + 1] || items[index - 1];
       pendingFocus.current = next ? `remove-${next.key}` : "continue-manage";
       setUndo(entry);
-      removed(entry.key);
     } catch {
       setError("Could not remove this title. Please try again.");
     } finally {
@@ -48,12 +48,10 @@ export function ContinueWatching({
     setBusy(true);
     setError("");
     try {
-      const updated = { ...entry, watched: true, updatedAt: Date.now() };
-      await storage.setProgress(updated);
+      await watchProgress(entry);
       const next = items.find((item) => item.key !== entry.key);
       pendingFocus.current = next ? `remove-${next.key}` : "continue-manage";
       setUndo(entry);
-      restored(updated);
     } catch {
       setError("Could not save watched status. Please try again.");
     } finally {
@@ -65,9 +63,8 @@ export function ContinueWatching({
     setBusy(true);
     setError("");
     try {
-      await storage.setProgress(undo);
+      await undoRemove();
       pendingFocus.current = `remove-${undo.key}`;
-      restored(undo);
       setUndo(undefined);
     } catch {
       setError("Could not undo removal. Please try again.");

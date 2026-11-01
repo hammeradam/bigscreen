@@ -14,7 +14,6 @@ import {
   type Media,
   type Episode,
   type Preferences,
-  type Progress,
   type Source,
 } from "./types";
 import {
@@ -48,6 +47,7 @@ import { Settings } from "./components/Settings";
 import { Player } from "./components/Player";
 import { SourceDialog } from "./features/playback/SourceDialog";
 import { toPlayableTarget } from "./features/playback/session";
+import { useLibrary } from "./app/useLibrary";
 import { usePlaybackController } from "./features/playback/usePlaybackController";
 import { EmbeddedPlayer } from "./components/EmbeddedPlayer";
 import { ExternalPlayer } from "./components/ExternalPlayer";
@@ -84,11 +84,9 @@ const initialFocus = (route: Route) =>
           : `nav-${route.page}`);
 export default function App() {
   const [preferences, setPreferences] = useState(defaults);
-  const [saved, setSaved] = useState<Media[]>([]);
   const [connectionFailure, setConnectionFailure] = useState<CatalogError>();
   const [offline, setOffline] = useState(!navigator.onLine);
   const [catalogRevision, setCatalogRevision] = useState(0);
-  const [progress, setProgress] = useState<Progress[]>([]);
   const [onboardingStarted, setOnboardingStarted] = useState(false);
   const [ready, setReady] = useState(false);
   const [phoneButtonContainer, setPhoneButtonContainer] =
@@ -110,6 +108,8 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [exit, setExit] = useState(false);
   const report = useCallback((message: string) => setError(message), []);
+  const library = useLibrary();
+  const { saved, progress, load, updateProgress } = library;
   const { controller, session } = usePlaybackController(
     preferences,
     progress,
@@ -240,11 +240,9 @@ export default function App() {
   const savedKeys = useMemo(() => new Set(saved.map(mediaKey)), [saved]);
   useEffect(() => {
     registerRemote();
-    Promise.all([storage.preferences(), storage.saved(), storage.progress()])
-      .then(([prefs, titles, watched]) => {
+    Promise.all([storage.preferences(), load()])
+      .then(([prefs]) => {
         setPreferences(prefs);
-        setSaved(titles);
-        setProgress(watched);
       })
       .catch(() =>
         report(
@@ -252,7 +250,7 @@ export default function App() {
         ),
       )
       .finally(() => setReady(true));
-  }, [report]);
+  }, [report, load]);
   useEffect(() => {
     if (!ready) return;
     if (!client.live) {
@@ -425,17 +423,11 @@ export default function App() {
   const open = (media: Media) => navigate({ page: "details", media });
   const toggleSaved = async (media: Media) => {
     try {
-      if (savedKeys.has(mediaKey(media))) {
-        await storage.unsave(media);
-        setSaved((items) =>
-          items.filter((m) => mediaKey(m) !== mediaKey(media)),
-        );
-        setToast("Removed from My List");
-      } else {
-        await storage.save(media);
-        setSaved((items) => [...items, media]);
-        setToast("Added to My List");
-      }
+      setToast(
+        (await library.toggleSaved(media))
+          ? "Added to My List"
+          : "Removed from My List",
+      );
     } catch {
       report("Your list could not be saved. Please try again.");
     }
@@ -497,32 +489,13 @@ export default function App() {
       return false;
     }
   };
-  const updateProgress = useCallback(
-    (value: Progress) =>
-      setProgress((items) => [
-        ...items.filter((p) => p.key !== value.key),
-        value,
-      ]),
-    [],
-  );
   const markWatched = async (media: Media, episode?: Episode) => {
-    const key = playbackKey(media, episode);
-    const previous = progress.find((entry) => entry.key === key);
-    const watched = !previous || !isWatched(previous);
-    const entry: Progress = {
-      key,
-      media,
-      episode,
-      seconds: previous?.seconds || 0,
-      duration:
-        previous?.duration || (episode?.runtime || media.runtime || 0) * 60,
-      updatedAt: Date.now(),
-      watched,
-    };
     try {
-      await storage.setProgress(entry);
-      updateProgress(entry);
-      setToast(watched ? "Marked as watched" : "Marked unwatched");
+      setToast(
+        (await library.markWatched({ media, episode }))
+          ? "Marked as watched"
+          : "Marked unwatched",
+      );
     } catch {
       report("Watched status could not be saved. Please try again.");
     }
@@ -749,12 +722,9 @@ export default function App() {
                 <ContinueWatching
                   items={inProgress}
                   resume={(entry) => resumeNative(entry.media, entry.episode)}
-                  removed={(key) =>
-                    setProgress((items) =>
-                      items.filter((item) => item.key !== key),
-                    )
-                  }
-                  restored={updateProgress}
+                  removeProgress={library.removeProgress}
+                  watchProgress={library.watchProgress}
+                  undoRemove={library.undoRemove}
                 />
                 <Shelf
                   title="Trending this week"

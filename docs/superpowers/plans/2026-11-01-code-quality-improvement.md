@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, TypeScript, Vite; planned additions: `@tanstack/react-query`, `@tanstack/react-query-persist-client`, `@tanstack/react-store` and `zod`; Vitest/fake IndexedDB, Playwright, C#/.NET 6, Tizen NUI, existing shell/Python packaging. Baseline toolchain: Node 26.5.0 and .NET SDK 6.0.428. Library versions are pinned after the compatibility proof in Task 0; none has been installed or tested in this review.
 
-**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution started on branch `codex/code-quality-improvements`. Task 0 passes desktop/probe/package checks but awaits physical-runtime acceptance; Task 2 is implemented and verified. Tasks 1 and 3 are implemented and verified; Tasks 4–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
+**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution started on branch `codex/code-quality-improvements`. Task 0 passes desktop/probe/package checks but awaits physical-runtime acceptance; Task 2 is implemented and verified. Tasks 1 and 3 are implemented and verified; Task 4 is implemented and verified; Tasks 5–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
 
 ## Global Constraints
 
@@ -68,7 +68,7 @@ src/
     settings/Settings.tsx
   data/
     {schemas,decoders,repositories}.ts
-    {queryClient,catalogTransport,catalogPersistence}.ts
+    {queryClient,library,catalogTransport,catalogPersistence}.ts
   platform/
     {runtime,directTransport,directProtocol}.ts
   lib/                          # retain small pure helpers and compatibility facades
@@ -142,10 +142,10 @@ Feature-local styles live next to their owning view. Keep public helper facades 
 
 **Interfaces:** `useLibrary` exposes Query-backed saved/progress snapshots and `toggleSaved(media)`, `markWatched(target)`, `removeProgress(key)`, `undoRemove()`; pending state is keyed by media/playback key. Local reads use `['library', 'saved']` and `['library', 'progress']`; mutations write the existing storage facade until Task 5 hardens it. These queries are not part of disposable catalog persistence.
 
-- [ ] Add a regression delaying actual transaction completion, submit Save twice, and assert one title in both React and IndexedDB. Cover failure/retry and rapid remove/Undo while another key is saving.
-- [ ] Confirm the duplicate-card case fails before changing the command owner.
-- [ ] Implement repository read queries and mutation commands, guard/serialize work per key, and publish a keyed cache update or invalidate the affected query only after transaction commit. Query mutation keys alone do not deduplicate writes. Remove the matching App arrays rather than mirroring them into TanStack Store; keep unrelated titles operable and preserve saved sources during progress removal.
-- [ ] Verify reload consistency and Continue Watching behavior with unit/browser checks. Commit without changing library presentation.
+- [x] Add a regression delaying actual transaction completion, submit Save twice, and assert one title in both React and IndexedDB. Cover failure/retry and rapid remove/Undo while another key is saving.
+- [x] Confirm the duplicate-card case fails before changing the command owner.
+- [x] Implement repository read queries and mutation commands, guard/serialize work per key, and publish a keyed cache update or invalidate the affected query only after transaction commit. Query mutation keys alone do not deduplicate writes. Remove the matching App arrays rather than mirroring them into TanStack Store; keep unrelated titles operable and preserve saved sources during progress removal.
+- [x] Verify reload consistency and Continue Watching behavior with unit/browser checks. Commit without changing library presentation.
 
 ### Task 5: Decode external and persisted data before it enters application state
 
