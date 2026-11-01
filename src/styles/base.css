@@ -1,0 +1,78 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #03070b;
+  position: relative;
+}
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  color: #f4f6f8;
+  font-size: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+#root {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #080e14;
+}
+button,
+input,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+input {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+button:focus,
+a:focus,
+input:focus {
+  outline: var(--focus-width) solid #fff;
+  outline-offset: var(--focus-offset);
+}
+button {
+  color: inherit;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: var(--font-heading);
+  line-height: 1.09;
+  letter-spacing: -0.1rem;
+  font-weight: 650;
+}
+h2 {
+  font-size: var(--font-section);
+  letter-spacing: -0.03rem;
+  font-weight: 600;
+}
+p {
+  line-height: 1.55;
+}
+.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+  background: #080e14;
+  width: 100%;
+}

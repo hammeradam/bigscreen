@@ -1,127 +1,3 @@
-/* TV scale: 1rem = 24 CSS pixels at 1080p, 48 at 4K. */
-html {
-  /* Variable arithmetic prevents minification from rounding the scale anchor. */
-  --tv-rem-divisor: 45;
-  --font-unit: 1rem;
-  --accent: #eac38b;
-  --text-secondary: #b3c0cc;
-  font-size: calc(100vh / var(--tv-rem-divisor));
-  /* Preserve the existing 80px hero heading at the 1080p reference size. */
-  --font-hero: calc(var(--font-unit) * 10 / 3);
-  --font-micro: 0.5rem;
-  --font-caption: 0.625rem;
-  --font-small: 0.75rem;
-  --font-label: 0.875rem;
-  --font-body: 1rem;
-  --font-lead: 1.125rem;
-  --font-subtitle: 1.25rem;
-  --font-section: 1.375rem;
-  --font-dialog: 1.625rem;
-  --font-title: 1.75rem;
-  --font-page-small: 2rem;
-  --font-page: 2.25rem;
-  --font-heading: 2.75rem;
-  --font-detail: 3.125rem;
-  --font-display: 3.5rem;
-
-  --space-2xs: 0.125rem;
-  --space-xs: 0.25rem;
-  --space-sm: 0.5rem;
-  --space-md: 0.75rem;
-  --space-lg: 1rem;
-  --space-xl: 1.25rem;
-  --space-2xl: 1.5rem;
-  --space-3xl: 2rem;
-  --space-4xl: 2.5rem;
-  --space-5xl: 3rem;
-  --space-6xl: 4rem;
-
-  --page-gutter: 3.75vw;
-  --control-height: 2.5rem;
-  --radius-control: 0.375rem;
-  --border-thin: 0.04rem;
-  --border-strong: 0.08rem;
-  --focus-width: 0.125rem;
-  --focus-offset: 0.25rem;
-}
-* {
-  box-sizing: border-box;
-}
-html,
-body {
-  margin: 0;
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
-  background: #03070b;
-  position: relative;
-}
-body {
-  font-family: Arial, Helvetica, sans-serif;
-  color: #f4f6f8;
-  font-size: var(--font-body);
-  -webkit-font-smoothing: antialiased;
-}
-#root {
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
-  background: #080e14;
-}
-button,
-input,
-a {
-  -webkit-tap-highlight-color: transparent;
-}
-button,
-input {
-  font: inherit;
-}
-button {
-  cursor: pointer;
-}
-button:disabled {
-  opacity: 0.38;
-  cursor: default;
-}
-button:focus,
-a:focus,
-input:focus {
-  outline: var(--focus-width) solid #fff;
-  outline-offset: var(--focus-offset);
-}
-button {
-  color: inherit;
-}
-h1,
-h2,
-h3,
-p {
-  margin: 0;
-}
-h1 {
-  font-size: var(--font-heading);
-  line-height: 1.09;
-  letter-spacing: -0.1rem;
-  font-weight: 650;
-}
-h2 {
-  font-size: var(--font-section);
-  letter-spacing: -0.03rem;
-  font-weight: 600;
-}
-p {
-  line-height: 1.55;
-}
-.app {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  position: relative;
-  background: #080e14;
-  width: 100%;
-}
 .topbar {
   flex: 0 0 auto;
   min-height: 4rem;
@@ -313,6 +189,7 @@ p {
 }
 .hero {
   min-height: 57vh;
+  margin-bottom: 1rem;
   display: grid;
   grid-template-columns: minmax(0, 51%) minmax(0, 1fr);
   position: relative;
@@ -340,7 +217,9 @@ p {
 .hero-content {
   position: relative;
   z-index: 1;
+  align-self: flex-end;
   padding: var(--space-5xl) var(--page-gutter);
+  padding-bottom: var(--space-3xl);
   width: 100%;
   min-width: 0;
 }
@@ -354,7 +233,7 @@ p {
   align-items: center;
 }
 .hero h1 {
-  font-size: var(--font-display);
+  font-size: var(--font-hero);
   letter-spacing: -0.13rem;
   line-height: 1.08;
   max-width: 100%;
@@ -382,10 +261,10 @@ p {
 .hero-content > p {
   font-size: var(--font-body);
   line-height: 1.6;
-  max-width: 93%;
+  max-width: 90%;
   color: #c5cdd6;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -451,7 +330,7 @@ p {
 .card-art {
   position: relative;
   overflow: hidden;
-  border-radius: 0.25rem;
+  border-radius: 0.4rem;
   background: #162230;
 }
 .media-card:focus {
@@ -463,7 +342,7 @@ p {
     0 0 0 0.25rem #fff;
 }
 .media-card:focus .card-title {
-  color: #fff;
+  color: var(--accent);
 }
 .artwork {
   width: 100%;
@@ -501,7 +380,7 @@ p {
   font-size: var(--font-label);
   letter-spacing: -0.01rem;
   font-weight: 500;
-  margin-top: var(--space-md);
+  margin-top: var(--space-sm);
   overflow: hidden;
   white-space: normal;
   text-overflow: ellipsis;
@@ -640,15 +519,13 @@ kbd {
 }
 .filter-row .button {
   flex-shrink: 0;
-}
-.filter-row .button + .button {
-  margin-left: var(--space-md);
-}
-.filter-row .button {
   border-radius: 1.125rem;
   font-size: var(--font-label);
   min-height: 2rem;
   padding: var(--space-sm) var(--space-lg);
+}
+.filter-row .button + .button {
+  margin-left: var(--space-md);
 }
 .load-more {
   margin: var(--space-xl) auto;
@@ -890,14 +767,16 @@ kbd {
 .search-field {
   width: 100%;
   height: 3rem;
+  min-height: 3.25rem;
   display: flex;
   align-items: center;
-  background: #172535;
-  border: var(--border-thin) solid #5c7287;
+  background: #101c29;
+  border: var(--border-thin) solid #506579;
   color: #f1f5f9;
   border-radius: 0.5rem;
   text-align: left;
   padding: 0 var(--space-lg);
+  padding-right: var(--space-md);
   margin: var(--space-xl) 0 var(--space-2xl);
 }
 .search-field > span {
@@ -1421,22 +1300,6 @@ input::placeholder {
     transition: none !important;
   }
 }
-.hero {
-  margin-bottom: 1rem;
-}
-.hero-content {
-  align-self: flex-end;
-  padding-bottom: var(--space-3xl);
-}
-.hero h1 {
-  font-size: var(--font-hero);
-}
-.hero-content > p {
-  -webkit-line-clamp: 2;
-}
-.card-title {
-  margin-top: var(--space-sm);
-}
 .hero .metadata {
   margin-top: var(--space-md);
   margin-bottom: var(--space-md);
@@ -1539,55 +1402,6 @@ input::placeholder {
   margin: 0;
 }
 
-/* Lucide dimension attributes are design pixels; scale them with the TV root. */
-.lucide {
-  flex-shrink: 0;
-}
-.lucide[width="16"] {
-  width: 0.625rem;
-  height: 0.625rem;
-}
-.lucide[width="18"] {
-  width: 0.75rem;
-  height: 0.75rem;
-}
-.lucide[width="20"] {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.lucide[width="21"] {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.lucide[width="22"] {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.lucide[width="23"] {
-  width: 1rem;
-  height: 1rem;
-}
-.lucide[width="24"] {
-  width: 1rem;
-  height: 1rem;
-}
-.lucide[width="30"] {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-.lucide[width="44"] {
-  width: 1.875rem;
-  height: 1.875rem;
-}
-.lucide[width="46"] {
-  width: 1.875rem;
-  height: 1.875rem;
-}
-.lucide[width="48"] {
-  width: 2rem;
-  height: 2rem;
-}
-
 /* Poster art is 2:3 everywhere; backdrop and episode art is 16:9.
    Percentage padding supports older TV engines without aspect-ratio. */
 .card-art::before {
@@ -1617,9 +1431,6 @@ input::placeholder {
   letter-spacing: 0.15rem;
   margin-bottom: var(--space-md);
 }
-.hero-content > p {
-  max-width: 90%;
-}
 .hero .primary {
   background: var(--accent);
   border-color: var(--accent);
@@ -1642,18 +1453,6 @@ input::placeholder {
 .header-tools .button:focus {
   background: #fff;
   color: #111922;
-}
-.card-art {
-  border-radius: 0.4rem;
-}
-.media-card:focus .card-title {
-  color: var(--accent);
-}
-.search-field {
-  background: #101c29;
-  padding-right: var(--space-md);
-  min-height: 3.25rem;
-  border-color: #506579;
 }
 .search-field:focus-within {
   border-color: var(--accent);

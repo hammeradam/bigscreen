@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, TypeScript, Vite; installed libraries: `@tanstack/react-query`, `@tanstack/react-query-persist-client`, `@tanstack/react-store` and `zod`; Vitest/fake IndexedDB, Playwright, C#/.NET 6, Tizen NUI, existing shell/Python packaging. Baseline toolchain: Node 26.5.0 and .NET SDK 6.0.428. Pinned Query packages: 5.105.0; Store: 0.11.2; Zod: 4.6.7. Desktop, production-IIFE and package builds are verified; physical/runtime acceptance remains open.
 
-**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution is on `codex/code-quality-improvements`. Tasks 1–9 are implemented and desktop-verified; Task 0 and Tasks 7–8 physical/runtime acceptance plus Tasks 10–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
+**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution is on `codex/code-quality-improvements`. Tasks 1–10 are implemented and desktop-verified; Task 0 and Tasks 7–8 physical/runtime acceptance plus Tasks 11–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
 
 ## Global Constraints
 
@@ -216,10 +216,10 @@ Feature-local styles live next to their owning view. Keep public helper facades 
 
 **Interfaces:** A TanStack navigation store owns history, route memory and a synchronous navigation generation used by the playback controller. `useNavigation` is its selector/action facade for `navigate`, `back`, `selectTab`; every action reads current state and invalidates pending playback synchronously. Focus restoration and directional movement use one shared eligibility/scope rule. `ViewMemory.details` stores selected season and relevant focus/scroll, separately from Direct's full-page player-return record. Route memory contains query keys and UI coordinates, not copied query data.
 
-- [ ] Characterize and retain Back/search/filter/loaded-page semantics, explicit tab reset, modal scope, disabled/hidden controls and header-scroll behavior. Add selecting a season, opening a recommendation, Back and web-player Back with no native progress; assert the selected season survives.
-- [ ] Extract Home and My List presentation, navigation/focus ownership and native video lifecycle/progress concerns. Move shared navigation state into its TanStack Store and remove duplicate App history/state. Prove changing playback state does not rerender an unrelated navigation-only subscriber. Move remaining views into their feature folders; App becomes composition using the owners created above. Keep small pure helpers rather than creating generic utility layers.
-- [ ] Split CSS into tokens/base/controls and feature styles with one deliberate import order. Consolidate duplicate selectors near their owner while preserving computed appearance; keep shared Lucide scaling rules in `controls.css` without changing icon dimensions. Keep Chromium 76-compatible aspect-ratio fallbacks and TV rem scaling.
-- [ ] Run navigation, restoration, modal and 1080p/4K layout suites plus the aggregate check. Commit view moves and CSS consolidation separately, preserving behavior at each checkpoint.
+- [x] Characterize and retain Back/search/filter/loaded-page semantics, explicit tab reset, modal scope, disabled/hidden controls and header-scroll behavior. Add selecting a season, opening a recommendation, Back and web-player Back with no native progress; assert the selected season survives.
+- [x] Extract Home and My List presentation, navigation/focus ownership and native video lifecycle/progress concerns. Move shared navigation state into its TanStack Store and remove duplicate App history/state. Prove changing playback state does not rerender an unrelated navigation-only subscriber. Move remaining views into their feature folders; App becomes composition using the owners created above. Keep small pure helpers rather than creating generic utility layers.
+- [x] Split CSS into tokens/base/controls and feature styles with one deliberate import order. Consolidate duplicate selectors near their owner while preserving computed appearance; keep shared Lucide scaling rules in `controls.css` without changing icon dimensions. Keep Chromium 76-compatible aspect-ratio fallbacks and TV rem scaling.
+- [x] Run navigation, restoration, modal and 1080p/4K layout suites plus the aggregate check. Commit view moves and CSS consolidation separately, preserving behavior at each checkpoint.
 
 ### Task 11: Bound long-session rendering using measured navigation costs
 

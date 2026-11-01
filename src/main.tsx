@@ -4,7 +4,10 @@ import App from "./App";
 import { AppProviders } from "./app/AppProviders";
 import { FatalRecovery } from "./app/FatalRecovery";
 import { PhoneRemoteProvider } from "./features/phone/PhoneRemoteProvider";
-import "./styles.css";
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./styles/features.css";
+import "./styles/controls.css";
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
   { failed: boolean }
