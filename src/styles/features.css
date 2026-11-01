@@ -1795,14 +1795,3 @@ input::placeholder {
 .reduce-motion .player-bottom {
   transition: none;
 }
-.cursor-error {
-  position: absolute;
-  left: 2rem;
-  right: 2rem;
-  bottom: 4rem;
-  z-index: 3;
-  background: #15212d;
-  border: 1px solid var(--accent);
-  border-radius: 0.5rem;
-  padding: 1rem;
-}

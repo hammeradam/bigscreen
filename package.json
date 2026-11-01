@@ -16,7 +16,6 @@
     "package:tizen": "python3 scripts/package-tizen.py",
     "package:sign": "/Users/hammeradam/tizen-studio/tools/ide/bin/tizen package -t wgt -s bigscreen -- dist/",
     "package:install": "/Users/hammeradam/tizen-studio/tools/ide/bin/tizen install -n dist/CineSphere.wgt -t QE65S90FATXXH",
-    "build:cursor": "sh scripts/build-cursor.sh",
     "build:direct": "sh scripts/build-direct.sh",
     "test:direct": "playwright test --config playwright.direct.config.ts",
     "check:types": "tsc --noEmit --noUnusedLocals --noUnusedParameters",

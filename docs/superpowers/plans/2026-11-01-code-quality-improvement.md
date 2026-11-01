@@ -18,7 +18,7 @@
 - Keep the failed continuous-motion experiment rolled back. Any future smoothing needs a separate proposal and physical-TV evidence.
 - Preserve local-first behavior, no bundled catalog, provider restrictions, saved sources, first-play setup, automatic pagination and Back/focus restoration. Settings retains one player selector and its phone control.
 - Do not claim that refactoring fixes the native freeze. Native behavior changes require desktop/controller checks **and** a separate physical-TV acceptance record.
-- Do not mix extraction, broad reformatting and interaction changes in one commit. Keep licensed third-party notices and the legacy companion until a separate removal decision.
+- Do not mix extraction, broad reformatting and interaction changes in one commit. Keep third-party notices for code that remains. The legacy Cursor companion was removed on 2026-11-01 by product decision because Direct is the supported QE65S90F path.
 - Native UI calls remain on the NUI owner thread. Diagnostic background workers may read plain snapshots and write files, but may not touch WebViews, timers or views.
 - Every task ends with relevant checks and a selective commit. Tests must exercise observable contracts, not source-text matches or copies of the implementation.
 
@@ -181,10 +181,10 @@ Feature-local styles live next to their owning view. Keep public helper facades 
 **Interfaces:** `HostState` records mode (`App`, `ProviderLoading`, `ProviderActive`, `ProviderSuspended`), navigation generation and pending operations. `IWebSurface` owns load/evaluate/focus/cursor adapter calls; evaluation completion carries captured generation and operation ID. `IUiScheduler.Schedule(TimeSpan, Action): IDisposable` returns a cancellation handle. The controller publishes immutable host/health snapshots; no background thread receives a NUI view.
 
 - [x] First characterize current adapter-call order: app→provider, deferred hardware-video enable/reload, provider→app, pause/resume, focus assignment, OK latch and cursor reset. Add fake-surface callbacks that can complete in arbitrary order; prove provider A cannot update B and old banner timers cannot hide a newer error.
-- [x] Extract the controller and adapters **without changing** the 32 ms pump, one-WebView design, keypad flags, hardware-video order or key-repeat acceleration. Expand multi-action statements while extracting. Move truly shared policies out of the legacy app and stop compiling unused private-DALi touch code into Direct; retain the legacy app and licenses.
+- [x] Extract the controller and adapters **without changing** the 32 ms pump, one-WebView design, keypad flags, hardware-video order or key-repeat acceleration. Expand multi-action statements while extracting. Move truly shared policies out of the legacy app and stop compiling unused private-DALi touch code into Direct. The legacy companion and its Overscan-derived touch code were later removed by product decision; the shared policies remain.
 - [x] Add generation checks and cancellation to evaluations/deferred actions. Budget a drain to at most **one provider launch and eight native commands per tick**, preserving command order; measure the budget on TV before adopting a different value. Do not add timer-driven cursor movement or retry the failed hover coalescer in this task.
 - [x] Add typed provider-input/focus/evaluation stage records and mode/operation counts, excluding page content, URLs and secrets. Track the active journal write and await it only within the existing **250 ms** termination budget. Test shutdown during an in-progress write and unavailable diagnostics storage.
-- [ ] Verify plain .NET controller/policy tests, Direct/legacy builds and all browser checks. Perform a separate TV acceptance session for open/play/pause/Back, repeated provider transitions and held/tapped arrows before release. Commit extraction and each behavior change separately.
+- [ ] Verify plain .NET controller/policy tests, Direct builds and all browser checks. Perform a separate TV acceptance session for open/play/pause/Back, repeated provider transitions and held/tapped arrows before release. Commit extraction and each behavior change separately.
 
 ### Task 8: Define a reliable Direct session protocol and persistent phone controller
 
@@ -252,7 +252,7 @@ After Task 1, each task ends with `npm run check` (zero failures). Use focused l
 
 - Recovery/state/library: `npx playwright test tests/browser/recovery.spec.ts tests/browser/review-fixes.spec.ts tests/browser/viewing-flows.spec.ts tests/browser/library-commands.spec.ts` as those new files are introduced.
 - Data: `npx vitest run tests/catalog.test.ts tests/storage.test.ts tests/connection.test.ts`, then the browsing/connection regressions named in the task.
-- Native host/protocol: `.local/dotnet6/dotnet run --project native/direct-tests/Direct.Tests.csproj` and `.local/dotnet6/dotnet run --project native/tests/Cursor.Tests.csproj`; SDK compilation uses `npm run build:direct` / `npm run build:cursor` on a configured SDK machine. These local builds do not authorize installation.
+- Native host/protocol: `.local/dotnet6/dotnet run --project native/direct-tests/Direct.Tests.csproj` and `.local/dotnet6/dotnet run --project native/tests/Cursor.Tests.csproj`; SDK compilation uses `npm run build:direct` on a configured SDK machine. These local builds do not authorize installation.
 - Direct and provider behavior: run `npm run build`, then `npm run test:direct`, then `npx playwright test tests/browser/provider-input.spec.ts tests/browser/direct-cursor.spec.ts tests/browser/player-return.spec.ts` sequentially.
 - Native/interaction changes require the separate TV checklist in the task, with build identity and rollback artifact. Desktop success alone cannot close that step.
 

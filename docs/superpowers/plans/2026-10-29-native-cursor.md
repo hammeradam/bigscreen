@@ -1,5 +1,7 @@
 # Native cursor companion
 
+> Superseded 2026-11-01: the legacy companion was removed. CineSphere Direct owns provider cursor controls on the QE65S90F.
+
 User requests usable arrow-driven player controls without provider cooperation. A web overlay cannot click a cross-origin iframe. Build a separate Tizen 9+ NUI companion (matching the configured 2025 QE65S90F target) and explicitly launch it with a provider URL via grouped ApplicationControl. The web app remains a .wgt and keeps credentials/progress; only the public video page URL crosses the app boundary.
 
 Native window owns remote input, draws a pointer over a WebView, clamps movement to visible content, feeds a native tap on OK, and returns via app-control reply/Exit on Back. Stop playback by navigating blank on pause; require Play to reload. Use only validated HTTPS VidSrc/Cinezo title/episode URLs at launch. Private DALi touch APIs are best-effort, report failures, and need hardware validation. No provider cooperation, page-script click simulation, local proxy or security-setting changes.

@@ -88,8 +88,6 @@ function LegacyWebPlayer({
   native: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [cursorError, setCursorError] = useState("");
-  const [openingCursor, setOpeningCursor] = useState(false);
   const [watching, setWatching] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState(false);
@@ -196,27 +194,6 @@ function LegacyWebPlayer({
           Use native player
         </Button>
         <Button
-          id={`${prefix}-cursor`}
-          disabled={openingCursor}
-          onClick={async () => {
-            setOpeningCursor(true);
-            setCursorError("");
-            try {
-              await launchCursorPlayer(url);
-            } catch (error) {
-              setCursorError(
-                error instanceof Error
-                  ? error.message
-                  : "Cursor controls could not open.",
-              );
-            } finally {
-              setOpeningCursor(false);
-            }
-          }}
-        >
-          {openingCursor ? "Opening cursor…" : "Cursor controls"}
-        </Button>
-        <Button
           id={`${prefix}-enter`}
           className="primary"
           disabled={suspended}
@@ -274,11 +251,6 @@ function LegacyWebPlayer({
         >
           <span>Press Back or OK for controls</span>
         </Button>
-      )}
-      {cursorError && (
-        <div className="cursor-error" role="alert">
-          {cursorError}
-        </div>
       )}
       <footer className="embed-footer">
         <ExternalLink size={18} />

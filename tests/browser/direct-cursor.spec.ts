@@ -38,7 +38,7 @@ for (const provider of ["cinezo", "vidsrc"] as const) {
     await expect(page.locator("iframe")).toHaveCount(0);
     await expect(
       page.getByRole("button", {
-        name: /Watch fullscreen|Use native player|Cursor controls/,
+        name: /Watch fullscreen|Use native player/,
       }),
     ).toHaveCount(0);
   });

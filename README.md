@@ -174,6 +174,4 @@ See [the persisted review and roadmap](docs/improvement-roadmap.md) and [phase 1
 
 Whole-codebase review: [findings and remaining limitations](docs/reviews/2026-10-29-codebase-review.md).
 
-Experimental arrow-controlled external-player cursor: [native companion build and TV setup](docs/native-cursor.md). The legacy companion’s DALi tap path did not work on the tested TV; use the Direct edition for its verified VidSrc control path.
-
 Direct phone remote: [build, pairing and local-network limitations](docs/direct-phone.md). The separate Tizen 9+ Direct edition serves the phone UI itself and supports TV-approved pairing, text entry, button or swipe-touchpad navigation, native playback and provider touchpad control. In Direct, Play opens external providers immediately in full-screen cursor mode, with no mode chooser or persistent instruction bar; the pointer hides after five idle seconds. QE65S90F/Tizen 9.0 LAN and VidSrc playback/control checks are recorded in [device validation](docs/reviews/2026-10-30-device-validation.md).

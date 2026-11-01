@@ -6,7 +6,7 @@ CineSphere Direct is a separate, experimental Tizen 9+ native-hosted edition. It
 
 ## Build and install
 
-Use the same .NET 6.0.428 / Samsung Tizen workload 9.0.104 toolchain as the cursor companion. The local toolchain is under ignored `.local/dotnet6`.
+Use the .NET 6.0.428 / Samsung Tizen workload 9.0.104 toolchain. The local toolchain is under ignored `.local/dotnet6`.
 
 ```sh
 npm ci
@@ -65,4 +65,4 @@ Capture the status while the freeze is still present, before restarting. A respo
 
 `GET /tv/diagnostics` uses the same loopback/header restriction and reports a persistent record from the previous run plus the current run. Up to 32 health/memory samples and 32 controlled lifecycle/input-stage events are retained. A background writer samples every two seconds and atomically replaces a file capped at 128 KiB in the app's data directory. Previous records never nest. `writeError` reports a persistence failure; fatal and termination writes wait no longer than 250 ms and are best-effort. An abrupt kill can lose the last two seconds, or more if writing was delayed. Resident memory covers the native app process, not separate renderer processes. A stopped record alone cannot distinguish a native crash, system kill, power loss or memory eviction. Page content, field values, tokens and provider URLs are excluded from this record.
 
-Confirm the target's model/Tizen version, package signature and LAN interface selection. Verify QR scanning and phone reachability, pairing approval with the physical remote, search OK handling, input/IME behavior, native video play/pause/seek/mute, external cursor coordinate alignment and Back, hidden-app revocation/audio stop, restart persistence, port conflicts, network loss and invalid-token handling. The native-touch code retains its upstream MIT license inside the package.
+Confirm the target's model/Tizen version, package signature and LAN interface selection. Verify QR scanning and phone reachability, pairing approval with the physical remote, search OK handling, input/IME behavior, native video play/pause/seek/mute, external cursor coordinate alignment and Back, hidden-app revocation/audio stop, restart persistence, port conflicts, network loss and invalid-token handling.
