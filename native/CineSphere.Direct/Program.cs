@@ -115,7 +115,7 @@ internal sealed class DirectApp : NUIApplication
             pointer.Hide();
             banner.SiblingOrder = 2;
             pointer.SiblingOrder = 3;
-            var adapter = new SurfaceAdapter(window, web, pointer, banner, Exit);
+            var adapter = new SurfaceAdapter(window, web, pointer, banner, Exit, message => host?.ReportFocus(message));
             scheduler = new NuiScheduler(ex => journal.Record("scheduler-error:" + ex.GetType().Name));
             host = new HostController(adapter, adapter, server, scheduler, clickScript, journal.Record);
             web.PageLoadFinished += (_, e) => host?.PageLoaded(e.PageUrl);
@@ -188,14 +188,21 @@ internal sealed class DirectApp : NUIApplication
         private readonly View pointer;
         private readonly TextLabel banner;
         private readonly Action exit;
-        public SurfaceAdapter(Window window, WebView web, View pointer, TextLabel banner, Action exit)
+        private readonly Action<string> onMessage;
+        public SurfaceAdapter(Window window, WebView web, View pointer, TextLabel banner, Action exit, Action<string> onMessage)
         {
             this.window = window;
             this.web = web;
             this.pointer = pointer;
             this.banner = banner;
             this.exit = exit;
+            this.onMessage = onMessage;
+            // Registered once, before the first load. Tizen.NUI roots this
+            // delegate in its handler map, so unlike the per-call evaluation
+            // callback it cannot go stale while the engine invokes it.
+            web.AddJavaScriptMessageHandler("cinesphereDirect", HandleMessage);
         }
+        private void HandleMessage(string message) => onMessage(message);
         public int Width => window.WindowSize.Width;
         public int Height => window.WindowSize.Height;
         public float PointerOpacity => pointer.Opacity;

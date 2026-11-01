@@ -142,6 +142,13 @@ public sealed class HostController : IDisposable
         }
         catch { Trace(HostStage.DeferredFailed); return null; }
     }
+    // Focus diagnostics arrive through the WebView's registered JS message
+    // channel, never through a per-evaluation result callback.
+    public void ReportFocus(string value)
+    {
+        if (!disposed)
+            remote.ReportNativeInput(value);
+    }
     public void Initialize()
     {
         surface.Load(AppUrl);
@@ -174,13 +181,15 @@ public sealed class HostController : IDisposable
         Trace(HostStage.FocusStart, sequence, KeyDetail(key));
         surface.FocusApp();
         Trace(HostStage.FocusReady, sequence, KeyDetail(key));
+        // The dispatch is first and unconditional; the focus report is
+        // best-effort and must never affect navigation.
         Evaluate("(()=>{(document.activeElement||document).dispatchEvent(new KeyboardEvent('keydown'," + JsonSerializer.Serialize(new
         {
             key,
             keyCode = code,
             bubbles = true,
             cancelable = true
-        }) + "))})()");
+        }) + "));try{const e=document.activeElement;const s=getComputedStyle(e);window.cinesphereDirect.postMessage(JSON.stringify({key:" + JsonSerializer.Serialize(key) + ",active:e.dataset.focus,hasFocus:document.hasFocus(),matches:e.matches(':focus'),outline:s.outline,rect:e.getBoundingClientRect().toJSON()}))}catch(_){}})()");
         remote.RecordKeyAcknowledged(sequence);
     }
     private bool ObsoletePage(string url) => url == AppUrl || url == ReturnUrl || url == "about:blank" || (retiredUrls.Contains(url) && url != providerUrl);
