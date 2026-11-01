@@ -48,7 +48,7 @@ test("Back restores filtered, sorted, paginated browse results and focus", async
     );
     return route.fulfill({
       json: {
-        results: Array.from({ length: 12 }, (_, i) => ({
+        results: Array.from({ length: 18 }, (_, i) => ({
           id: number * 100 + i,
           title: `Movie ${number}-${i}`,
           release_date: "2024-01-01",
@@ -60,7 +60,7 @@ test("Back restores filtered, sorted, paginated browse results and focus", async
   });
   await page.route(/https:\/\/api.themoviedb.org\/3\/movie\/\d+\?/, (route) =>
     route.fulfill({
-      json: { id: 211, title: "Selected movie", release_date: "2024-01-01" },
+      json: { id: 205, title: "Selected movie", release_date: "2024-01-01" },
     }),
   );
   await page.goto("/");
@@ -69,11 +69,12 @@ test("Back restores filtered, sorted, paginated browse results and focus", async
     .getByRole("button", { name: "Science Fiction", exact: true })
     .click();
   await page.getByRole("button", { name: "Newest", exact: true }).click();
-  await expect(page.locator(".catalog-grid .media-card")).toHaveCount(12);
+  await expect(page.locator(".catalog-grid .media-card")).toHaveCount(18);
   await page.locator('[data-focus="browse-more"]').click();
   const cards = page.locator(".catalog-grid .media-card");
-  await expect(cards).toHaveCount(24);
-  await cards.last().focus();
+  await expect(cards).toHaveCount(36);
+  // Stay above the automatic-load threshold while testing restoration itself.
+  await cards.nth(23).focus();
   const top = await page
     .locator("main.scroll-page")
     .evaluate((el) => el.scrollTop);
@@ -87,14 +88,14 @@ test("Back restores filtered, sorted, paginated browse results and focus", async
   await expect(
     page.getByRole("button", { name: "Newest", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(cards).toHaveCount(24);
-  await expect(page.locator('[data-focus="browse-movie:211"]')).toBeFocused();
+  await expect(cards).toHaveCount(36);
+  await expect(page.locator('[data-focus="browse-movie:205"]')).toBeFocused();
   expect(
     await page.locator("main.scroll-page").evaluate((el) => el.scrollTop),
   ).toBeCloseTo(top, 0);
   expect(calls).toBe(before);
   await page.locator('[data-focus="browse-more"]').click();
-  await expect(cards).toHaveCount(36);
+  await expect(cards).toHaveCount(54);
 });
 
 test("Back restores horizontal Home shelf position", async ({ page }) => {

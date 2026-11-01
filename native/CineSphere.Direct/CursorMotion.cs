@@ -13,7 +13,8 @@ public sealed class CursorMotion
         if (direction is not ("ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown")) return (0, 0);
         var now = clock();
         if (direction != heldDirection) { heldDirection = direction; started = now; }
-        int step = 6 + (int)Math.Min(12, ((now - started) / 300) * 2);
+        long rampMs = Math.Clamp(now - started - 250, 0, 1000);
+        int step = 6 + (int)(rampMs * 42 / 1000);
         return direction switch
         {
             "ArrowLeft" => (-step, 0), "ArrowRight" => (step, 0),

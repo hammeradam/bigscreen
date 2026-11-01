@@ -19,6 +19,7 @@ namespace CineSphere.Direct
         private View pointer = null!;
         private TextLabel banner = null!;
         private RemoteServer? server;
+        private CrashJournal? journal;
         private Timer? pump;
         private bool providerMode, providerSuspended, videoOutputPending, hardwareVideoOutput;
         private string? providerUrl;
@@ -69,6 +70,16 @@ namespace CineSphere.Direct
             try
             {
                 server = new RemoteServer(Path.Combine(DirectoryInfo.Resource, "app"), Path.Combine(DirectoryInfo.Resource, "phone"));
+                journal = new CrashJournal(DirectoryInfo.Data, server.HealthSnapshot);
+                server.Diagnostics = journal;
+                AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                {
+                    var exception = e.ExceptionObject as Exception;
+                    journal.Record("unhandled: " + (exception?.GetType().Name ?? "unknown") + " " + exception?.StackTrace);
+                    try { journal.FlushAsync().Wait(250); } catch { }
+                };
+                AppDomain.CurrentDomain.ProcessExit += (_, _) => { journal.Record("process-exit"); journal.Dispose(); };
+                _ = journal.FlushAsync();
                 server.Start();
                 clickScript = File.ReadAllText(Path.Combine(DirectoryInfo.Resource, "provider-input.js")).Trim().TrimEnd(';');
                 app = new WebView { Size2D = new Size2D(size.Width, size.Height), Focusable = true }; window.Add(app);
@@ -91,7 +102,16 @@ namespace CineSphere.Direct
         private static void ConfigureWebView(WebView view)
         {
             view.EnableJavaScript = true; view.MouseEventsEnabled = true;
-            if (view.Settings != null) { view.Settings.JavaScriptEnabled = true; view.Settings.AutomaticImageLoadingAllowed = true; view.Settings.AutoFittingEnabled = false; view.Settings.PrivateBrowsingEnabled = false; }
+            if (view.Settings != null)
+            {
+                view.Settings.JavaScriptEnabled = true;
+                // Programmatic DOM focus must not open the platform keyboard.
+                // Keep deliberate keyboard use available; phone input also works.
+                view.Settings.KeypadWithoutUserActionUsed = false;
+                view.Settings.AutomaticImageLoadingAllowed = true;
+                view.Settings.AutoFittingEnabled = false;
+                view.Settings.PrivateBrowsingEnabled = false;
+            }
         }
         private void InspectProvider()
         {
@@ -105,12 +125,21 @@ namespace CineSphere.Direct
         }
         private void DispatchKey(string key, int code)
         {
+            var sequence = server?.RecordKeyReceived() ?? 0;
+            journal?.Record("key " + sequence + " " + key + ": focus-start");
             FocusApp();
-            app.EvaluateJavaScript("(()=>{(document.activeElement||document).dispatchEvent(new KeyboardEvent('keydown'," + JsonSerializer.Serialize(new { key, keyCode = code, bubbles = true, cancelable = true }) + "));const e=document.activeElement;const s=getComputedStyle(e);return JSON.stringify({key:" + JsonSerializer.Serialize(key) + ",active:e.dataset.focus,hasFocus:document.hasFocus(),matches:e.matches(':focus'),outline:s.outline,rect:e.getBoundingClientRect().toJSON()})})()", result => server?.ReportNativeInput(result ?? ""));
+            journal?.Record("key " + sequence + ": evaluate-start");
+            app.EvaluateJavaScript("(()=>{(document.activeElement||document).dispatchEvent(new KeyboardEvent('keydown'," + JsonSerializer.Serialize(new { key, keyCode = code, bubbles = true, cancelable = true }) + "));const e=document.activeElement;const s=getComputedStyle(e);return JSON.stringify({key:" + JsonSerializer.Serialize(key) + ",active:e.dataset.focus,hasFocus:document.hasFocus(),matches:e.matches(':focus'),outline:s.outline,rect:e.getBoundingClientRect().toJSON()})})()", result =>
+            {
+                server?.RecordKeyAcknowledged(sequence);
+                journal?.Record("key " + sequence + ": evaluate-complete");
+                server?.ReportNativeInput(result ?? "");
+            });
         }
         private void Drain()
         {
             if (server == null) return;
+            server.RecordNativeTick();
             if (providerMode && pointer.Opacity != (cursorIdle.Visible ? 1 : 0)) pointer.Opacity = cursorIdle.Visible ? 1 : 0;
             if (videoOutputPending)
             {
@@ -134,6 +163,7 @@ namespace CineSphere.Direct
         private void OpenProvider(string url)
         {
             if (!CursorPolicy.Allowed(url)) return;
+            journal?.Record("provider-open");
             app.EvaluateJavaScript("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-provider-opening'));");
             providerMode = true; providerSuspended = false; providerUrl = url; cursorMotion.Reset();
             provider.Position2D = new Position2D(0, 0); provider.Size2D = new Size2D(window.WindowSize.Width, window.WindowSize.Height);
@@ -144,6 +174,7 @@ namespace CineSphere.Direct
         }
         private void ReturnToApp()
         {
+            journal?.Record("return-to-app");
             provider.LoadUrl("about:blank"); pointer.Hide(); banner.Hide();
             providerMode = false; providerUrl = null; okPress.Reset(); cursorMotion.Reset(); server!.SetAppMode(); app.Show(); FocusApp();
             app.Position2D = new Position2D(0, 0); app.Size2D = new Size2D(window.WindowSize.Width, window.WindowSize.Height);
@@ -214,12 +245,13 @@ namespace CineSphere.Direct
         }
         protected override void OnPause()
         {
+            journal?.Record("pause");
             base.OnPause(); okPress.Reset(); cursorMotion.Reset(); server?.SetActive(false);
             app?.EvaluateJavaScript("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-suspend'));");
             if (providerMode) provider?.LoadUrl("about:blank"); providerSuspended = true;
         }
-        protected override void OnResume() { base.OnResume(); server?.SetActive(true); if (providerMode) ReturnToApp(); }
-        protected override void OnTerminate() { pump?.Stop(); pump?.Dispose(); server?.Dispose(); base.OnTerminate(); }
+        protected override void OnResume() { journal?.Record("resume"); base.OnResume(); server?.SetActive(true); if (providerMode) ReturnToApp(); }
+        protected override void OnTerminate() { journal?.Record("terminate"); journal?.Dispose(); pump?.Stop(); pump?.Dispose(); server?.Dispose(); base.OnTerminate(); }
         private static void Main(string[] args) => new DirectApp().Run(args);
     }
 }

@@ -14,7 +14,7 @@ Open http://127.0.0.1:5173. Use arrow keys, Enter and Escape, or click. The inte
 ## What works in this first implementation
 
 - Home, movie and television browsing, title details, seasons and episodes, search with direct text input and a remote-operated alphabetic keyboard, My List and settings.
-- Movies and TV browsing include full-catalog genre filters and Popular, Newest, Oldest and Highest rated sorting. Genre choices scroll horizontally with remote focus. Failed pagination retries the same page and successful pagination focuses the first new title. All browsing requires a configured TMDB connection.
+- Movies and TV browsing include full-catalog genre filters and Popular, Newest, Oldest and Highest rated sorting. Genre choices scroll horizontally with remote focus. Focusing a card in the second-to-last row automatically loads the next page without moving selection. The More titles button remains available; manual loading focuses the first new title. Failed pagination retries the same page. All browsing requires a configured TMDB connection.
 - Back from a title restores search text and keyboard state, browse filters and sorting, loaded pages, scroll positions and the focused card without repeating catalog requests. This lasts within the current navigation history; selecting a navigation tab or changing the connection/language starts fresh.
 - First-run onboarding guides you through obtaining a TMDB API Read Access Token, checks it directly with TMDB, and saves it on this device. There is no bundled movie catalog. Existing connections skip setup; disconnecting returns to setup.
 - Direct TMDB requests power catalog, search, details, recommendations and episodes. Use your **API Read Access Token**, not the shorter v3 API key. Connection changes are validated before saving. Responses are cached in IndexedDB for 30 minutes, with stale-cache fallback after network errors.
@@ -24,8 +24,8 @@ Open http://127.0.0.1:5173. Use arrow keys, Enter and Escape, or click. The inte
 - Native HTML video playback from a user-supplied HTTPS source. Choose Native player in Settings, or Use native player from the external-player toolbar. The first Play opens the source editor for an HTTPS video URL and optional WebVTT subtitle URL. Subsequent Play and Continue Watching launch a saved valid source directly; Continue Watching uses native playback regardless of the preferred provider. Edit source in the player, or Playback options on Details when native progress exists, opens the editor with Start over. Missing or invalid saved sources open the editor. Supports pause, mute, subtitles, ten-second seek, resume, start over, playback errors and replay.
 - Continue Watching includes Manage, per-entry Remove and Undo for the latest removal. Removal clears that entry’s resume progress while retaining saved video sources; changes persist on this device.
 - Series details restore the last season, continue unfinished episodes, and find the next unwatched episode across seasons. Empty or unavailable episode lists cannot start playback. External players continue an episode without promising timestamp resume.
-- Mark movies and individual episodes watched or unwatched in Details. Continue Watching management also supports Mark as watched with Undo. Completion uses a threshold of up to 15 seconds or 5% for short videos.
-- Newly connected devices get a two-step playback guide before their first Play. Choose a provider, review its controls and open it for a real test. Repeat the guide in Settings. Existing installations retain their player choice.
+- Mark movies watched or unwatched in Details. Episode cards show playback progress without a separate watched button. Continue Watching management also supports Mark as watched with Undo. Completion uses a threshold of up to 15 seconds or 5% for short videos.
+- Newly connected devices get a two-step playback guide before their first Play. Choose a provider, review its controls and open it for a real test. Settings has one direct player selector. Existing installations retain their player choice.
 - Offline and TMDB failures offer connection retry and Settings. Reconnection refreshes active catalog views; rejected credentials remain saved for correction.
 - Native playback hides title, controls and timeline after three idle seconds. Arrows/OK reveal controls first; media keys act immediately. Pause, buffering and playback prompts keep controls visible. Back returns to Details.
 - Native-player next-episode prompt and optional countdown when the next episode already has a saved playable source. The app never assumes TMDB can supply a stream.
@@ -42,6 +42,91 @@ npm run package:tizen
 The production build emits a classic deferred IIFE script, relative assets, `config.xml`, an app icon and the approved TMDB logo. The package command writes `artifacts/CineSphere-0.1.0-unsigned.wgt`; it does not sign, install, connect to a TV or change the TV Home behavior.
 
 The initial target is **Tizen 6.5+**, with JavaScript/CSS compiled for Chromium 76 or later. This is a development baseline, not verified device compatibility. See [Tizen setup and device validation](docs/tizen.md) before installation.
+
+## Update CineSphere Direct on the TV
+
+These steps update **CineSphere Direct** (`org.cinesphere.direct`), the native Tizen 9+ edition currently used on the Samsung **QE65S90FATXXH**. The regular `.wgt` app above is a separate installation; `npm run package` updates that edition instead. Direct has no automatic in-app updater.
+
+Run the commands from this repository on the configured Mac. The TV must be on, reachable on the local network and in Developer Mode with this Mac allowed. The existing `bigscreen` Samsung signing profile must include this TV. The local .NET 6/Tizen workload and npm dependencies must already be installed; see [Direct setup](docs/direct-phone.md).
+
+1. Check that the intended TV is connected:
+
+   ```sh
+   /Users/hammeradam/tizen-studio/tools/sdb devices
+   ```
+
+   Expect `QE65S90FATXXH` with state `device`. If it is absent, reconnect using its current IP address (the configured address is currently `192.168.1.87`):
+
+   ```sh
+   /Users/hammeradam/tizen-studio/tools/sdb connect 192.168.1.87:26101
+   ```
+
+2. Run checks and build the latest source. Stop if any command fails:
+
+   ```sh
+   npm test
+   npm run build:direct
+   npm run test:browser
+   npm run test:direct
+   ```
+
+   `build:direct` builds the web UI, copies it into the native app, runs native integration checks and creates `artifacts/CineSphere-Direct-0.1.0-dev.tpk`. That package has the SDK's development signature. Run the main browser and Direct suites sequentially because they share test-output directories.
+
+3. Sign the package with the configured Samsung certificate:
+
+   ```sh
+   TV_UPDATE_CLI="/Users/hammeradam/tizen-studio/tools/ide/bin/tizen"
+   TV_UPDATE_DIR="$PWD/artifacts/tv-update"
+   mkdir -p "$TV_UPDATE_DIR"
+
+   "$TV_UPDATE_CLI" package -t tpk -s bigscreen \
+     -o "$TV_UPDATE_DIR" \
+     -- "$PWD/artifacts/CineSphere-Direct-0.1.0-dev.tpk"
+   ```
+
+   Use an absolute output directory: this CLI may resolve relative paths against its own installation directory. The profile supplies the existing certificate credentials; do not put passwords into these commands.
+
+4. Install over the existing app and launch it:
+
+   ```sh
+   "$TV_UPDATE_CLI" install \
+     -n "$TV_UPDATE_DIR/CineSphere-Direct-0.1.0-dev.tpk" \
+     -t QE65S90FATXXH
+
+   "$TV_UPDATE_CLI" run \
+     -p org.cinesphere.direct \
+     -t QE65S90FATXXH
+   ```
+
+   This briefly interrupts CineSphere. Do not uninstall first: keeping the app ID, signing identity and local origin preserves its existing settings, saved titles and progress during an ordinary update.
+
+5. Verify startup using the loopback-only diagnostic endpoint:
+
+   ```sh
+   /Users/hammeradam/tizen-studio/tools/sdb -s 192.168.1.87:26101 \
+     forward tcp:19376 tcp:9376
+
+   python3 - <<'PY'
+   import json
+   import urllib.request
+
+   request = urllib.request.Request(
+       "http://127.0.0.1:19376/tv/status",
+       headers={"X-CineSphere-TV": "1"},
+   )
+   with urllib.request.urlopen(request, timeout=5) as response:
+       health = json.load(response)["health"]
+   print(json.dumps(health, indent=2))
+   assert health["active"]
+   assert health["nativeTickAgeMs"] is not None
+   assert health["appHeartbeatAgeMs"] is not None
+   PY
+
+   /Users/hammeradam/tizen-studio/tools/sdb -s 192.168.1.87:26101 \
+     forward --remove tcp:19376
+   ```
+
+   Both heartbeat ages should be recent. These readings establish startup responsiveness, not that the intermittent freeze is resolved. If the app freezes, capture diagnostics before restarting when possible; if it exits, reopen it once and retrieve the persistent previous-run record. See [freeze diagnostics](docs/direct-phone.md#inspecting-an-unresponsive-app).
 
 ## Checks
 
@@ -68,7 +153,7 @@ Unit checks cover directional navigation, media URL validation and IndexedDB per
 
 ## Limits and next steps
 
-The Samsung device/emulator has not been tested. Signed installation requires your own Samsung certificate and device information. Video codecs, HTTPS certificates and CORS depend on the TV and media host. Adaptive streaming, DRM, native Samsung AVPlay, track enumeration, seeking thumbnails, multiple profiles and account/pairing flows are not implemented. The native player uses one optional external subtitle track; catalog language does not imply media audio availability.
+The Direct edition has been tested on a QE65S90F running Tizen 9.0; see [device validation and remaining limitations](docs/reviews/2026-10-30-device-validation.md). Other Samsung models and emulator compatibility remain unverified. Signed installation requires your own Samsung certificate and device information. Video codecs, HTTPS certificates and CORS depend on the TV and media host. Adaptive streaming, DRM, native Samsung AVPlay, track enumeration, seeking thumbnails and multiple profiles are not implemented. Phone pairing is available in Direct through Settings (and during first-run setup). The native player uses one optional external subtitle track; catalog language does not imply media audio availability.
 
 The direct client token is readable by someone with access to the app/device. Do not ship a shared secret in a public bundle. Saved data is local to the installed app/origin and is not synced between devices. Clearing the app’s data or uninstalling may remove it. Cached JSON does not make images or streams available offline.
 

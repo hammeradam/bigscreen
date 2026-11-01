@@ -112,12 +112,25 @@ test("series restores the last season and continues into the next season", async
   await expect(page.locator('[data-focus="details-play"]')).toHaveText(
     "Continue S2 · E1",
   );
-  await page.locator('[data-focus="watched-2-1"]').click();
+  await expect(page.locator(".episode-item button")).toHaveCount(1);
+  await expect(page.locator('[data-focus^="watched-"]')).toHaveCount(0);
+  await page.evaluate(async () => {
+    const { storage } = await import("/src/lib/" + "storage.ts");
+    const entries = await storage.progress();
+    const current = entries.find(
+      (entry: import("../../src/types").Progress) => entry.key === "tv:100088:2:1",
+    )!;
+    await storage.setProgress({ ...current, watched: true });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+  await page
+    .getByRole("button", { name: `Details for ${show.title}`, exact: true })
+    .click();
   await expect(page.locator('[data-focus="details-play"]')).toHaveText(
     "Continue S3 · E1",
   );
   await page.locator('[data-focus="season-1"]').click();
-  await page.locator('[data-focus="watched-1-1"]').click();
   await expect(page.locator('[data-focus="details-play"]')).toHaveText(
     "Continue S3 · E1",
   );

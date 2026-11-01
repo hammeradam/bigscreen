@@ -74,7 +74,9 @@ const initialFocus = (route: Route) =>
     : route.page === "search"
       ? "key-A"
       : route.page === "settings"
-        ? "settings-token"
+        ? isDirectHost()
+          ? "phone-connect"
+          : "settings-token"
         : route.page === "home"
           ? "hero-details"
           : `nav-${route.page}`);
@@ -89,6 +91,8 @@ export default function App() {
   const [progress, setProgress] = useState<Progress[]>([]);
   const [onboardingStarted, setOnboardingStarted] = useState(false);
   const [ready, setReady] = useState(false);
+  const [phoneButtonContainer, setPhoneButtonContainer] =
+    useState<HTMLDivElement | null>(null);
   const [history, setHistory] = useState<Route[]>(() => {
     const previous = consumePlayerDetails();
     return previous
@@ -562,7 +566,11 @@ export default function App() {
     <div
       className={`app ${preferences.largeText ? "large-text" : ""} ${preferences.reducedMotion ? "reduce-motion" : ""}`}
     >
-      <PhoneRemote showButton={!playback && !embedded} />
+      <PhoneRemote
+        enabled={!playback && !embedded}
+        showButton={!client.live || !!phoneButtonContainer}
+        buttonContainer={phoneButtonContainer}
+      />
       {client.live && !playback && !embedded && (
         <header className="topbar">
           <button
@@ -842,15 +850,9 @@ export default function App() {
         />
       ) : route.page === "settings" ? (
         <Settings
+          phoneButtonRef={setPhoneButtonContainer}
           preferences={preferences}
           save={savePreferences}
-          setup={() => {
-            if (hero) setSetup({ media: hero });
-            else
-              report(
-                "Open a title once the catalog is available to try playback setup.",
-              );
-          }}
         />
       ) : route.page === "list" ? (
         <main className="page scroll-page">

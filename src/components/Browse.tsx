@@ -225,7 +225,24 @@ function BrowseResults({
             ? "Finding titles…"
             : ""}
       </div>
-      <div className="catalog-grid">
+      <div
+        className="catalog-grid"
+        onFocus={(event) => {
+          if (busy || error || !data.more || requestedPage > data.page) return;
+          const grid = event.currentTarget;
+          const index = Array.from(grid.children).indexOf(event.target);
+          if (index < 0) return;
+          const columns = getComputedStyle(grid)
+            .gridTemplateColumns.trim()
+            .split(/\s+/).length;
+          const penultimateRow = Math.max(
+            0,
+            Math.ceil(data.items.length / columns) - 2,
+          );
+          if (Math.floor(index / columns) >= penultimateRow)
+            setRequestedPage(data.page + 1);
+        }}
+      >
         {data.items.map((media) => (
           <Card
             key={mediaKey(media)}

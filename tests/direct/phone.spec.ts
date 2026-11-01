@@ -6,8 +6,15 @@ test.beforeEach(async ({ request }) => {
 });
 async function connect(tv: Page, browser: Browser, onboarding = false) {
   await tv.goto("/app/index.html");
-  if (!onboarding)
+  if (!onboarding) {
     await expect(tv.locator('[data-focus="hero-details"]')).toBeFocused();
+    await expect(tv.locator('[data-focus="phone-connect"]')).toHaveCount(0);
+    await tv.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(
+      tv.locator('.settings-page [data-focus="phone-connect"]'),
+    ).toBeVisible();
+    await expect(tv.locator('[data-focus="phone-connect"]')).toBeFocused();
+  }
   await tv.getByRole("button", { name: "Connect phone", exact: true }).click();
   await expect(
     tv.getByRole("img", { name: "Scan with your phone to request pairing" }),
@@ -40,6 +47,8 @@ async function connect(tv: Page, browser: Browser, onboarding = false) {
   await tv.getByRole("button", { name: "Approve phone", exact: true }).click();
   await expect(phone.locator("#connection")).toHaveText("Connected to your TV");
   await tv.getByRole("button", { name: "Close", exact: true }).click();
+  if (!onboarding)
+    await tv.getByRole("button", { name: "Home", exact: true }).click();
   return { phone, context };
 }
 
@@ -50,6 +59,7 @@ test("real LAN server pairs by TV approval, sends search text and navigates Back
   const { phone, context } = await connect(page, browser);
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(phone.locator("#text-controls")).toBeVisible();
+  await expect(phone.locator("#field")).toHaveValue("search-input");
   await phone.getByLabel("Text to send").fill("dune");
   await phone.getByRole("button", { name: "Replace field text" }).click();
   await expect(page.getByLabel("Search movies and TV shows")).toHaveValue(
@@ -102,6 +112,7 @@ test("Back rejects a pending phone request instead of navigating behind the moda
   browser,
 }) => {
   await page.goto("/app/index.html");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page
     .getByRole("button", { name: "Connect phone", exact: true })
     .click();
@@ -122,7 +133,7 @@ test("Back rejects a pending phone request instead of navigating behind the moda
     page.getByRole("dialog", { name: "Connect your phone" }),
   ).toHaveCount(0);
   await expect(phone.locator("#error")).toContainText("rejected or expired");
-  await expect(page.locator('[data-focus="hero-details"]')).toBeVisible();
+  await expect(page.locator(".settings-page h1")).toHaveText("Settings");
   await context.close();
 });
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import { Smartphone } from "lucide-react";
 import { Button, Modal } from "./UI";
@@ -17,7 +18,15 @@ type Status = {
   phoneName?: string;
   mode: string;
 };
-export function PhoneRemote({ showButton = true }: { showButton?: boolean }) {
+export function PhoneRemote({
+  showButton = true,
+  enabled = true,
+  buttonContainer,
+}: {
+  showButton?: boolean;
+  enabled?: boolean;
+  buttonContainer?: HTMLElement | null;
+}) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<Status>();
   const [qr, setQr] = useState("");
@@ -28,7 +37,7 @@ export function PhoneRemote({ showButton = true }: { showButton?: boolean }) {
   const revision = useRef(0);
   const visible =
     direct &&
-    showButton &&
+    enabled &&
     (open ||
       Boolean(status?.pending && status.pending.id !== dismissedPending));
   const close = () => {
@@ -140,21 +149,23 @@ export function PhoneRemote({ showButton = true }: { showButton?: boolean }) {
     }
   };
   if (!direct) return null;
+  const button = (
+    <Button
+      id="phone-connect"
+      onClick={() => {
+        setOpen(true);
+        if (!status?.paired && !status?.pairing) void action("/tv/pairing");
+      }}
+    >
+      <Smartphone size={20} />
+      {status?.paired ? "Phone connected" : "Connect phone"}
+    </Button>
+  );
   return (
     <>
-      {showButton && (
-        <Button
-          id="phone-connect"
-          className="phone-connect"
-          onClick={() => {
-            setOpen(true);
-            if (!status?.paired && !status?.pairing) void action("/tv/pairing");
-          }}
-        >
-          <Smartphone size={20} />
-          {status?.paired ? "Phone connected" : "Connect phone"}
-        </Button>
-      )}
+      {enabled &&
+        showButton &&
+        (buttonContainer ? createPortal(button, buttonContainer) : button)}
       {visible && (
         <Modal
           label="Connect your phone"

@@ -17,6 +17,62 @@ const movie = (id: number, title: string) => ({
   genre_ids: [18],
 });
 
+for (const type of ["movie", "tv"] as const) {
+  for (const scale of [1, 2]) {
+    test(`${type} loads more at the penultimate row without moving focus at ${scale}×`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1920 * scale, height: 1080 * scale });
+      const requested: number[] = [];
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(
+        `https://api.themoviedb.org/3/discover/${type}**`,
+        async (route) => {
+          const number = Number(
+            new URL(route.request().url()).searchParams.get("page"),
+          );
+          requested.push(number);
+          if (number === 2) await pending;
+          await route.fulfill({
+            json: {
+              results: Array.from({ length: 20 }, (_, i) =>
+                movie(number * 100 + i, `Title ${number}-${i}`),
+              ),
+              total_pages: 2,
+            },
+          });
+        },
+      );
+      await page.goto("/");
+      await page
+        .getByRole("button", {
+          name: type === "movie" ? "Movies" : "TV Shows",
+          exact: true,
+        })
+        .click();
+      const cards = page.locator(".catalog-grid .media-card");
+      await expect(cards).toHaveCount(20);
+      // Six columns and a partial final row: indices 12–17 form the penultimate row.
+      await cards.nth(6).focus();
+      expect(requested).toEqual([1]);
+      await cards.nth(12).focus();
+      await expect.poll(() => requested).toEqual([1, 2]);
+      await cards.nth(13).focus();
+      await cards.nth(14).focus();
+      expect(requested).toEqual([1, 2]);
+      release();
+      await expect(cards).toHaveCount(40);
+      await expect(cards.nth(14)).toBeFocused();
+      await cards.last().focus();
+      await expect(page.locator('[data-focus="browse-more"]')).toHaveCount(0);
+      expect(requested).toEqual([1, 2]);
+    });
+  }
+}
+
 test("connected collection supports genre filtering and sorting", async ({
   page,
 }) => {
@@ -37,6 +93,46 @@ test("connected collection supports genre filtering and sorting", async ({
   await expect(
     page.getByRole("button", { name: "Science Fiction", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("automatic loading keeps selection on failure and retries the same page", async ({
+  page,
+}) => {
+  const requested: number[] = [];
+  let fail = true;
+  await page.route("https://api.themoviedb.org/3/discover/movie**", (route) => {
+    const number = Number(
+      new URL(route.request().url()).searchParams.get("page"),
+    );
+    requested.push(number);
+    if (number === 2 && fail) {
+      fail = false;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    return route.fulfill({
+      json: {
+        results: Array.from({ length: 20 }, (_, i) =>
+          movie(number * 100 + i, `Title ${number}-${i}`),
+        ),
+        total_pages: 2,
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Movies", exact: true }).click();
+  const cards = page.locator(".catalog-grid .media-card");
+  await expect(cards).toHaveCount(20);
+  await cards.nth(12).focus();
+  const retry = page.locator('[data-focus="browse-retry"]');
+  await expect(retry).toBeVisible();
+  await expect(cards.nth(12)).toBeFocused();
+  await cards.nth(13).focus();
+  expect(requested).toEqual([1, 2]);
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(cards).toHaveCount(40);
+  await expect(cards.nth(20)).toBeFocused();
+  expect(requested).toEqual([1, 2, 2]);
 });
 
 test("full-catalog genres and retry retain query and page, then focus appended results", async ({

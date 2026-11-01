@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { Check, Database, KeyRound, Monitor, ArrowUpRight } from "lucide-react";
 import { isDirectHost, launchDirectEdition } from "../lib/directRemote";
 import { validateToken } from "../lib/connection";
@@ -7,9 +7,9 @@ import { Button } from "./UI";
 export function Settings({
   preferences,
   save,
-  setup,
+  phoneButtonRef,
 }: {
-  setup: () => void;
+  phoneButtonRef?: Ref<HTMLDivElement>;
   preferences: Preferences;
   save: (p: Preferences) => Promise<boolean>;
 }) {
@@ -107,9 +107,13 @@ export function Settings({
             <Monitor />
             <h2>Playback & accessibility</h2>
           </div>
-          <Button id="settings-playback-setup" onClick={setup}>
-            Playback setup guide
-          </Button>
+          {isDirectHost() && (
+            <div className="provider-setting">
+              <h3>Phone remote</h3>
+              <p>Connect a phone on your trusted Wi-Fi to control this TV.</p>
+              <div ref={phoneButtonRef} />
+            </div>
+          )}
           {!isDirectHost() && (
             <div className="provider-setting">
               <h3>Phone remote</h3>

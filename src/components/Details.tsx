@@ -102,9 +102,12 @@ export function Details({
       if (latest?.episode && !isWatched(latest)) return latest.episode;
       const seasons = details.seasons || [{ number: 1 }];
       for (const candidate of seasons) {
+        if (!active) return;
         if (latest?.episode && candidate.number < latest.episode.season)
           continue;
         const list = await client.episodes(media, candidate.number);
+        // Cleanup must stop the scan itself, not just its final state update.
+        if (!active) return;
         const next = list.find(
           (episode) =>
             (!latest?.episode ||
@@ -327,14 +330,6 @@ export function Details({
                             : "Runtime unavailable"}
                         </span>
                       </button>
-                      <Button
-                        id={`watched-${episode.season}-${episode.number}`}
-                        onClick={() => void markWatched(details, episode)}
-                      >
-                        {p && isWatched(p)
-                          ? "Watched · Mark unwatched"
-                          : "Mark as watched"}
-                      </Button>
                     </div>
                   );
                 })}

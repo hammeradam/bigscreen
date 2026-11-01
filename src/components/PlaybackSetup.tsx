@@ -65,7 +65,7 @@ export function PlaybackSetup({
                 ? "Play opens the provider in full-screen cursor mode. Use arrows or the phone touchpad to move, and OK to select controls. The cursor hides after five idle seconds. Back returns to CineSphere. Third-party players manage their own ads and viewing progress."
                 : "Next, open a title to check picture, sound and remote controls. Choose Watch fullscreen for a clear view; Back or OK brings app controls back. Provider page controls are unavailable; use native playback for remote playback controls. Third-party players may show ads; availability and progress saving depend on the provider. Back returns to the app."}
           </p>
-          <p>You can change players or repeat this guide in Settings.</p>
+          <p>You can change your player later in Settings.</p>
           <div className="actions">
             <Button
               id="setup-previous"

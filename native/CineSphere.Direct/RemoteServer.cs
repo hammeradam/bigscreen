@@ -52,6 +52,33 @@ public sealed class RemoteServer : IDisposable
     private object? playback;
     private long sequence;
     private string nativeInput = "", providerPage = "";
+    private DateTimeOffset? nativeTickAt, appHeartbeatAt, keyAt, keyAckAt;
+    private long keysReceived, lastAcknowledgedKey;
+    public CrashJournal? Diagnostics { get; set; }
+    public object HealthSnapshot()
+    {
+        lock (gate) return new
+        {
+            active,
+            nativeTickAgeMs = AgeMs(nativeTickAt),
+            appHeartbeatAgeMs = AgeMs(appHeartbeatAt),
+            lastKeyAgeMs = AgeMs(keyAt),
+            lastKeyAckAgeMs = AgeMs(keyAckAt),
+            keysReceived,
+            lastAcknowledgedKey
+        };
+    }
+    public void RecordNativeTick() { lock (gate) nativeTickAt = clock(); }
+    public long RecordKeyReceived() { lock (gate) { keyAt = clock(); return ++keysReceived; } }
+    public void RecordKeyAcknowledged(long sequence)
+    {
+        lock (gate)
+        {
+            keyAckAt = clock();
+            lastAcknowledgedKey = Math.Max(lastAcknowledgedKey, sequence);
+        }
+    }
+    private long? AgeMs(DateTimeOffset? at) => at.HasValue ? Math.Max(0, (long)(clock() - at.Value).TotalMilliseconds) : null;
     public void ReportNativeInput(string value) { lock (gate) nativeInput = Limit(value, 512); }
     public void ReportProviderPage(string value) { lock (gate) providerPage = Limit(value, 1024); }
     private sealed class Pending
@@ -195,6 +222,7 @@ public sealed class RemoteServer : IDisposable
         paired = sessionToken != null,
         nativeInput,
         providerPage,
+        health = HealthSnapshot(),
         phoneName,
         mode
     };
@@ -204,6 +232,7 @@ public sealed class RemoteServer : IDisposable
         if (path.StartsWith("/tv/", StringComparison.Ordinal))
         {
             if (verb == "GET" && path == "/tv/status") return Status();
+            if (verb == "GET" && path == "/tv/diagnostics") return Diagnostics?.Snapshot() ?? new { available = false };
             if (verb == "GET" && path == "/tv/commands") { var commands = appCommands.ToArray(); appCommands.Clear(); return new { commands, paired = sessionToken != null && active }; }
             if (verb != "POST") throw new RequestError(404);
             if (path == "/tv/pairing")
@@ -277,7 +306,7 @@ public sealed class RemoteServer : IDisposable
             nextPlayback = new { playing = Bool(p, "playing"), time = Number(p, "time"), duration = Number(p, "duration"), muted = Bool(p, "muted") };
         }
         // A delayed app heartbeat must not switch the native provider back into app mode.
-        if (mode == "app") { title = nextTitle; fields = nextFields.ToArray(); fieldIds = ids; playback = nextPlayback; }
+        if (mode == "app") { appHeartbeatAt = clock(); title = nextTitle; fields = nextFields.ToArray(); fieldIds = ids; playback = nextPlayback; }
     }
     private void ValidateCommand(RemoteCommand c)
     {

@@ -28,17 +28,52 @@ async Task<HttpResponseMessage> Send(string path, object? body = null, string? t
 async Task<JsonElement> Json(HttpResponseMessage response) { Check(response.IsSuccessStatusCode, "HTTP success: " + await response.Content.ReadAsStringAsync()); return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone(); }
 try
 {
+    var journalDirectory = Path.Combine(directory, "diagnostics");
+    using (var journal = new CrashJournal(journalDirectory, server.HealthSnapshot))
+    {
+        server.Diagnostics = journal;
+        for (int i = 0; i < 50; i++) journal.Record("key-stage-" + i);
+        await journal.FlushAsync();
+        Check((await Send("/tv/diagnostics")).StatusCode == HttpStatusCode.Forbidden, "persistent diagnostics require TV header");
+        var diagnostic = await Json(await Send("/tv/diagnostics", tv: true));
+        var current = diagnostic.GetProperty("current");
+        Check(current.GetProperty("events").GetArrayLength() == 32, "journal event history is bounded");
+        Check(current.GetProperty("events")[31].GetProperty("stage").GetString() == "key-stage-49", "journal retains most recent event");
+        Check(current.GetProperty("samples").GetArrayLength() >= 1, "journal samples runtime health and memory");
+        Check(diagnostic.GetProperty("writeError").ValueKind == JsonValueKind.Null, "journal persisted successfully");
+        server.Diagnostics = null;
+    }
+    using (var nextRun = new CrashJournal(journalDirectory, server.HealthSnapshot))
+    {
+        var recovered = JsonSerializer.SerializeToElement(nextRun.Snapshot());
+        Check(recovered.GetProperty("previous").GetProperty("events")[31].GetProperty("stage").GetString() == "key-stage-49", "journal survives an application restart");
+        await nextRun.FlushAsync();
+    }
+    using (var thirdRun = new CrashJournal(journalDirectory, server.HealthSnapshot))
+    {
+        var recovered = JsonSerializer.SerializeToElement(thirdRun.Snapshot());
+        Check(!recovered.GetProperty("previous").TryGetProperty("previous", out _), "previous runs never nest on disk");
+    }
+    File.WriteAllText(Path.Combine(journalDirectory, "freeze-journal.json"), "broken json");
+    using (var damaged = new CrashJournal(journalDirectory, server.HealthSnapshot))
+    {
+        await damaged.FlushAsync();
+        var recovered = JsonSerializer.SerializeToElement(damaged.Snapshot());
+        Check(recovered.GetProperty("previous").ValueKind == JsonValueKind.Null && recovered.GetProperty("writeError").ValueKind == JsonValueKind.Null, "damaged journal cannot prevent startup or future recording");
+    }
     long motionTime = 1000;
     var motion = new CursorMotion(() => motionTime);
     Check(motion.Step("ArrowRight") == (6, 0), "single arrow tap uses a fine six-pixel step");
-    motionTime = 1299;
+    motionTime = 1250;
     Check(motion.Step("ArrowRight") == (6, 0), "early repeats keep precision speed");
     motionTime = 1300;
     Check(motion.Step("ArrowRight") == (8, 0), "holding an arrow gradually accelerates");
-    motionTime = 1900;
-    Check(motion.Step("ArrowRight") == (12, 0), "longer hold increases movement gradually");
+    motionTime = 1750;
+    Check(motion.Step("ArrowRight") == (27, 0), "halfway through the ramp uses an intermediate speed");
+    motionTime = 2250;
+    Check(motion.Step("ArrowRight") == (48, 0), "a sustained hold reaches fast traversal speed");
     motionTime = 4000;
-    Check(motion.Step("ArrowRight") == (18, 0), "hold speed is capped below the old 24-pixel jump");
+    Check(motion.Step("ArrowRight") == (48, 0), "long holds stay at the bounded traversal speed");
     Check(motion.Step("ArrowLeft") == (-6, 0), "reversing direction immediately restores precision");
     motionTime = 7000;
     motion.Step("ArrowLeft");
@@ -65,6 +100,23 @@ try
     cursorTime = 14000;
     Check(!cursorIdle.Visible, "cursor hides again after the reset window");
     Check((await Send("/tv/status")).StatusCode == HttpStatusCode.Forbidden, "TV endpoints need header");
+    var freshHealth = (await Json(await Send("/tv/status", tv: true))).GetProperty("health");
+    Check(freshHealth.GetProperty("nativeTickAgeMs").ValueKind == JsonValueKind.Null, "no native tick is unknown, not healthy");
+    server.RecordNativeTick();
+    var keySequence = server.RecordKeyReceived();
+    now = now.AddSeconds(2);
+    await Json(await Send("/tv/state", new { title = "Browse" }, tv: true));
+    var waitingHealth = (await Json(await Send("/tv/status", tv: true))).GetProperty("health");
+    Check(waitingHealth.GetProperty("nativeTickAgeMs").GetInt64() == 2000, "native tick staleness uses the server clock");
+    Check(waitingHealth.GetProperty("appHeartbeatAgeMs").GetInt64() == 0, "app heartbeat is independent of native tick");
+    Check(waitingHealth.GetProperty("keysReceived").GetInt64() == 1 && waitingHealth.GetProperty("lastAcknowledgedKey").GetInt64() == 0, "unanswered input stays visible");
+    server.RecordKeyAcknowledged(keySequence);
+    server.RecordNativeTick();
+    now = now.AddSeconds(3);
+    server.RecordNativeTick();
+    var stalledHealth = (await Json(await Send("/tv/status", tv: true))).GetProperty("health");
+    Check(stalledHealth.GetProperty("nativeTickAgeMs").GetInt64() == 0 && stalledHealth.GetProperty("appHeartbeatAgeMs").GetInt64() == 3000, "live native loop can be distinguished from stalled app heartbeat");
+    Check(stalledHealth.GetProperty("lastAcknowledgedKey").GetInt64() == keySequence && stalledHealth.GetProperty("lastKeyAckAgeMs").GetInt64() == 3000, "web evaluation acknowledgement is timestamped");
     Check((await Send("/api/state")).StatusCode == HttpStatusCode.Unauthorized, "phone needs session");
     Check((await Send("/tv/status", tv: true, origin: "https://evil.example")).StatusCode == HttpStatusCode.Forbidden, "foreign TV origin");
     Check((await Send("/api/pair", new { code = "bad", name = "Phone" }, origin: "https://evil.example")).StatusCode == HttpStatusCode.Forbidden, "foreign phone origin");

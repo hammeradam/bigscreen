@@ -1,5 +1,25 @@
 # QE65S90F device validation — 2026-10-30
 
+## Freeze diagnostics update — 2026-10-31
+
+### Subsequent freeze: recovered record and Settings mitigation
+
+On the next reported freeze, `/tv/diagnostics` timed out and `/tv/status` disconnected. After the user reopened once, the previous record was recovered to `artifacts/freeze-recovered-20261031-230735.json`. The last persisted sample was at 22:06:28 UTC: the native UI heartbeat and app heartbeat were current, and all 38 recorded native inputs had completed WebView evaluations. No exception, pause, terminate or process-exit event was retained. The native-process memory samples do not cover separate renderer processes, so they cannot exclude system memory pressure. The record ends before the live capture attempt; it does not establish the termination mechanism.
+
+The user identified opening Settings as the last attempted action. Code inspection found automatic password-field focus on Settings entry and no explicit suppression of non-user-initiated native keyboard popups. The local Overscan reference independently disables that native keyboard path to avoid remote capture; that reference is supporting context, not proof of this app's failure. Applied a targeted mitigation: Direct Settings initially focuses Connect phone, and the native WebView sets `KeypadWithoutUserActionUsed = false` while leaving deliberate IME use enabled. A new Direct focus assertion failed before this change and passed afterward. All six Direct phone browser tests, 353 native checks, 25 unit tests, the Release build and whitespace checks passed. This does not establish that the intermittent freeze is resolved; physical TV confirmation is needed.
+
+### Earlier exit observed and persistent recording installed
+
+The user reported another freeze followed by the app exiting. The TV was still connected, but the loopback status request reset twice; it was not possible to obtain the in-memory health snapshot. SDB denied access to `/opt/usr/share/crash/dump`, and dlog returned no output. This establishes loss of the app endpoint alongside the observed exit, not its cause. The capture is saved locally in `artifacts/freeze-diagnostics-2026-10-31.json`.
+
+Added a bounded background crash journal for health/memory samples, native input stages, lifecycle events and unhandled managed exception types/stacks. Signed and installed the updated diagnostic build. On the physical TV, `/tv/diagnostics` reported successful writes and live native/app heartbeats. A controlled exit and relaunch then recovered five samples and the prior startup/resume/pause/terminate/process-exit events, with no write error. This validates persistence across a graceful restart; an abrupt native crash or system kill remains untested. The exact cause of the user's exit is still unconfirmed.
+
+This package also includes the season scrollbar hiding, removal of episode watched buttons and the Connect phone control in Settings. Pairing during first-run setup remains available; the remote controller continues running when leaving Settings. Validation passed 353 native checks, 25 unit tests, six Direct phone browser tests, the Release build (zero warnings/errors), and whitespace checks. Phone search coverage waits for the current search field to reach the phone after leaving Settings; the prior failure sent text while the phone still listed the Settings token field.
+
+At the user's request, the diagnostic Direct build was signed with the existing bigscreen profile, installed on QE65S90FATXXH and launched successfully. The loopback TV status endpoint returned the new health snapshot with `active: true`, a native UI tick age of 9 ms and app heartbeat age of 27 ms. No remote keys were injected; physical input acknowledgement remains to be observed. The temporary SDB forwarding was removed after inspection. The package also includes episode spacing, the compact watched icon, search scrollbar hiding and the obsolete next-episode scan fix.
+
+Validation: 344 native integration checks and the Release build passed with zero warnings/errors. These readings establish that the diagnostic build is running and both heartbeats are live at startup. They do not establish the cause or resolution of the intermittent freeze; capture another snapshot while the fault is present, before restarting.
+
 Device: Samsung QE65S90FATXXH, SDB platform Tizen 9.0, armv7/32-bit. CineSphere Direct was signed with the configured bigscreen certificate, installed and launched successfully. Existing WGT profile/data were not replaced. The separate Direct profile persisted across updates.
 
 ## Verified on the physical TV
@@ -51,3 +71,19 @@ Arrow taps now move six pixels instead of 24. A held physical arrow accelerates 
 Before launching the native provider, Direct records the playing title and episode season in app-origin session storage. Native Back reloads the app with a one-shot return marker; startup consumes the record, removes the marker and opens that title’s details. Shows retain the selected season. Normal startup/reload opens Home. Stored metadata is validated and optional catalog fields are refetched, preventing damaged local records from breaking rendering.
 
 Four browser regressions verify movie and show return across a provider-origin navigation, selected season, no automatic playback relaunch, one-shot consumption, missing-context fallback and malformed optional metadata. The first cases failed against the former Home return; review exposed the malformed-metadata case, which also failed before its repair. Final runs passed 25 unit tests, 83 main/provider browser tests, 6 direct-phone browser tests and 334 native checks. Release packaging had zero warnings/errors; review and whitespace checks passed. The signed update was installed and launched. The user confirmed on the physical TV that Back returns to the correct title’s details page.
+
+## Faster held-arrow cursor — 2026-10-31
+
+The player cursor keeps six-pixel precision for taps and the first 250 ms of a hold, then ramps to 48 pixels per repeat over one second. Release and direction changes reset the ramp; phone arrow/touchpad behavior is unchanged. Updated deterministic ramp checks failed against the old curve and passed after implementation. All 354 native checks, 25 unit tests and the Release build passed with zero warnings/errors. The signed package was installed and launched on QE65S90FATXXH, and both startup heartbeats responded. Physical held-arrow feel remains for user validation.
+
+## Continuous cursor motion — 2026-10-31
+
+Held physical arrows now move on the native 16 ms timer with a smoothstep velocity ramp and fractional-distance accumulation. Key repeats refresh the hold without adding positional jumps. Taps retain six-pixel precision; release/direction change resets motion, missing releases time out, and delayed frames cap catch-up movement. Timer frames update the pointer without repeatedly taking native focus. Hover delivery is coalesced to the latest position, limited to one in-flight evaluation and a 50 ms minimum interval; old page callbacks cannot unlock a new request. Phone arrow commands reset motion immediately after their precision step.
+
+Validation passed 366 native checks, 25 unit tests, six Direct phone browser tests and the Release build with zero warnings/errors. Native checks cover motion between key repeats, timer-frequency-independent travel, small cruising frames, immediate release, stale holds, delayed timers and hover backpressure/reset behavior. The signed update was installed and launched on QE65S90FATXXH; both startup heartbeats responded. Visual smoothness with the physical remote remains for user confirmation.
+
+## Cursor smoothing rollback — 2026-10-31
+
+The user reported a freeze when moving the cursor immediately after the continuous-motion update. The native diagnostic endpoint reset its connection. After one reopen, the saved run was captured in `artifacts/cursor-freeze-recovered-20261031-233718.json`: the last event was provider-open, and the record ended without a managed exception or lifecycle shutdown. App heartbeat staleness during provider mode is expected because the single WebView has navigated away from the React app; it is not evidence of a separate JavaScript failure. The exact native failure is unconfirmed.
+
+Rolled back all continuous-motion and hover-gate changes: restored key-repeat-driven accelerated motion, the 32 ms native pump and the prior hover path. Restored the corresponding motion checks and removed the unused helper. Validation passed 354 native checks, 25 unit tests and the Release build with zero warnings/errors. This rollback removes the newly reported regression path; physical cursor confirmation is still required.
