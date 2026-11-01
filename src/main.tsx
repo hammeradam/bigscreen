@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { AppProviders } from "./app/AppProviders";
 import "./styles.css";
 // function scale() {
 //   const root = document.getElementById("root")!;
@@ -31,6 +32,8 @@ class ErrorBoundary extends React.Component<
 }
 createRoot(document.getElementById("root")!).render(
   <ErrorBoundary>
-    <App />
+    <AppProviders>
+      <App />
+    </AppProviders>
   </ErrorBoundary>,
 );
