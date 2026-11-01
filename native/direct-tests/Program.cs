@@ -29,6 +29,7 @@ async Task<JsonElement> Json(HttpResponseMessage response) { Check(response.IsSu
 try
 {
     HostCases.Run(Check);
+    HostOwnershipCases.Run(Check);
     var journalDirectory = Path.Combine(directory, "diagnostics");
     using (var journal = new CrashJournal(journalDirectory, server.HealthSnapshot))
     {
