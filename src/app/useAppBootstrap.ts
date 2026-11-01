@@ -1,6 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { storage } from "../lib/storage";
-import { registerRemote } from "../lib/remote";
 import { defaults, type Preferences } from "../types";
 export function useAppBootstrap(
   load: () => Promise<unknown>,
@@ -16,7 +15,6 @@ export function useAppBootstrap(
   const [catalogScope, setCatalogScope] = useState("boot");
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    registerRemote();
     Promise.all([storage.preferences(), load(), storage.catalogScope()])
       .then(([prefs, _library, scope]) => {
         setPreferences(prefs);

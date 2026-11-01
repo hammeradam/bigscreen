@@ -5,7 +5,7 @@ import { focusById } from "../../lib/remote";
 import { isNavigationKey } from "../../lib/keys";
 import { Button } from "../../components/UI";
 import type { WebPlayerProps } from "./webPlayerProps";
-export function LegacyWebPlayer({
+export function BrowserPreviewWebPlayer({
   media,
   provider,
   url,

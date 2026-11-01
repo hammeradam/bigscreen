@@ -472,7 +472,7 @@ export default function App() {
         <Modal label="Leave CineSphere" initial="exit-stay" onClose={clearExit}>
           <h2>Stay for another story?</h2>
           <p>
-            {window.tizen || isDirectHost()
+            {isDirectHost()
               ? "You can leave CineSphere and return to your TV."
               : "You’re in the browser preview. Close this tab whenever you’re ready."}
           </p>
@@ -480,25 +480,15 @@ export default function App() {
             <Button id="exit-stay" className="primary" onClick={clearExit}>
               Keep browsing
             </Button>
-            {(window.tizen || isDirectHost()) && (
+            {isDirectHost() && (
               <Button
                 id="exit-confirm"
                 onClick={() => {
-                  try {
-                    if (isDirectHost()) {
-                      void directRequest("/tv/exit", {}).catch(() =>
-                        report(
-                          "The TV could not close the app. Use your remote’s Home button.",
-                        ),
-                      );
-                    } else
-                      window.tizen?.application?.getCurrentApplication().exit();
-                  } catch {
+                  void directRequest("/tv/exit", {}).catch(() =>
                     report(
                       "The TV could not close the app. Use your remote’s Home button.",
-                    );
-                    clearExit();
-                  }
+                    ),
+                  );
                 }}
               >
                 Exit app

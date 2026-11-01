@@ -125,30 +125,3 @@ function rect(el: HTMLElement) {
   const { left, right, top, bottom } = el.getBoundingClientRect();
   return { left, right, top, bottom };
 }
-interface TizenAPI {
-  tvinputdevice?: { registerKey: (name: string) => void };
-  application?: {
-    getCurrentApplication: () => { exit: () => void };
-  };
-}
-declare global {
-  interface Window {
-    tizen?: TizenAPI;
-  }
-}
-export function registerRemote() {
-  for (const key of [
-    "MediaPlayPause",
-    "MediaPlay",
-    "MediaPause",
-    "MediaStop",
-    "MediaRewind",
-    "MediaFastForward",
-  ]) {
-    try {
-      window.tizen?.tvinputdevice?.registerKey(key);
-    } catch {
-      /* Some remote models do not expose every media key. */
-    }
-  }
-}
