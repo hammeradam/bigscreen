@@ -1,0 +1,47 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { focusById } from "../../lib/remote";
+import { isBackKey, isNavigationKey } from "../../lib/keys";
+export function usePlayerChrome({
+  playing,
+  buffering,
+  error,
+  ended,
+}: {
+  playing: boolean;
+  buffering: boolean;
+  error: string;
+  ended: boolean;
+}) {
+  const surface = useRef<HTMLElement>(null);
+  const [chromeShown, setChromeShown] = useState(true);
+  const [activity, setActivity] = useState(0);
+  const controlsVisible =
+    chromeShown || !playing || buffering || !!error || ended;
+  const revealControls = () => {
+    setChromeShown(true);
+    setActivity((value) => value + 1);
+  };
+  useEffect(() => {
+    if (!playing || buffering || error || ended) return;
+    const timer = window.setTimeout(() => setChromeShown(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [playing, buffering, error, ended, activity]);
+  useLayoutEffect(() => {
+    if (!controlsVisible) surface.current?.focus({ preventScroll: true });
+    else if (document.activeElement === surface.current && !error && !ended)
+      focusById("player-toggle");
+  }, [controlsVisible, error, ended]);
+  useEffect(() => {
+    const wake = (event: KeyboardEvent) => {
+      if (isBackKey(event)) return;
+      if (!controlsVisible && isNavigationKey(event)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      revealControls();
+    };
+    document.addEventListener("keydown", wake, true);
+    return () => document.removeEventListener("keydown", wake, true);
+  }, [controlsVisible]);
+  return { surface, controlsVisible, revealControls };
+}
