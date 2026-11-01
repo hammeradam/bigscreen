@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, TypeScript, Vite; planned additions: `@tanstack/react-query`, `@tanstack/react-query-persist-client`, `@tanstack/react-store` and `zod`; Vitest/fake IndexedDB, Playwright, C#/.NET 6, Tizen NUI, existing shell/Python packaging. Baseline toolchain: Node 26.5.0 and .NET SDK 6.0.428. Library versions are pinned after the compatibility proof in Task 0; none has been installed or tested in this review.
 
-**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. This plan is a proposal; implementation has not started.
+**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution started on branch `codex/code-quality-improvements`. Task 0 passes desktop/probe/package checks but awaits physical-runtime acceptance; Task 2 is implemented and verified. Tasks 1 and 3–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
 
 ## Global Constraints
 
@@ -93,8 +93,8 @@ Feature-local styles live next to their owning view. Keep public helper facades 
 
 **Interfaces:** `createAppQueryClient(): QueryClient` provides one client per app lifecycle and a fresh client per test; `AppProviders({ children }: { children: ReactNode })` in `main.tsx` owns that client and app-scoped store lifetimes. No catalog or navigation behavior is migrated in this task.
 
-- [ ] Build a minimal production probe exercising a Query fetch/cancellation, a TanStack Store selector update and Zod parsing. Pin mutually compatible releases with React 18 and record actual exports, dependencies, bundle-size delta and required built-ins.
-- [ ] Run the probe through the real IIFE/Chrome 76 build and packaging paths. Transpile dependency code and add only demonstrated runtime polyfills; a build target does not supply missing browser APIs. Add the narrow production bootstrap and keep existing views working.
+- [x] Build a minimal production probe exercising a Query fetch/cancellation, a TanStack Store selector update and Zod parsing. Pin mutually compatible releases with React 18 and record actual exports, dependencies, bundle-size delta and required built-ins.
+- [x] Run the probe through the real IIFE/Chrome 76 build and packaging paths. Transpile dependency code and add only demonstrated runtime polyfills; a build target does not supply missing browser APIs. Add the narrow production bootstrap and keep existing views working.
 - [ ] Verify the packaged probe on each supported runtime: Direct on the target TV, and WGT in a Chrome 76-compatible runtime. Record runtime/build identity and startup, fetch, cancellation and selector behavior. Modern desktop Chromium alone does not pass the older-engine gate; if that runtime is unavailable, leave its release acceptance explicitly pending rather than dropping support.
 - [ ] Run existing desktop checks and commit the compatibility record and bootstrap separately. Remove temporary probe UI. No signing/install occurs as a side effect of tests; use the explicit device-update workflow for the later physical acceptance session.
 
@@ -117,10 +117,10 @@ Feature-local styles live next to their owning view. Keep public helper facades 
 
 **Interfaces:** `FatalRecovery({ reload }: { reload: () => void })`; owns its own focus ID `recovery-reload` and minimal Enter/TV-OK handler. It must not depend on App, library loading or catalog state.
 
-- [ ] Add `render failure remains recoverable with host-style remote events`: route the App module to a deliberately throwing test module (without adding production test flags), assert the fallback button is focused, dispatch synthetic keydown with `keyCode: 13`, and assert exactly one reload request. Include a failed storage/catalog boot and absence of normal App listeners.
-- [ ] Run the new test against current code and confirm the missing remote bridge is the failure.
-- [ ] Extract the fallback and give its listener/focus lifecycle independent ownership; remove the commented-out obsolete scaling function while touching `main.tsx`.
-- [ ] Run the recovery test plus `npm test` and `npm run build`; confirm mouse and ordinary keyboard activation still work. Commit recovery alone.
+- [x] Add `render failure remains recoverable with host-style remote events`: route the App module to a deliberately throwing test module (without adding production test flags), assert the fallback button is focused, dispatch synthetic keydown with `keyCode: 13`, and assert exactly one reload request. Include a failed storage/catalog boot and absence of normal App listeners.
+- [x] Run the new test against current code and confirm the missing remote bridge is the failure.
+- [x] Extract the fallback and give its listener/focus lifecycle independent ownership; remove the commented-out obsolete scaling function while touching `main.tsx`.
+- [x] Run the recovery test plus `npm test` and `npm run build`; confirm mouse and ordinary keyboard activation still work. Commit recovery alone.
 
 ## Phase 2 — Own application state and I/O
 
