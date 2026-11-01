@@ -39,6 +39,7 @@ public static class RemoteProtocol
     public const int Version = 2;
     public const int QueueLimit = 128;
     public const int LaunchLimit = 4;
+    public const int TextLimit = 8192;
     public const long CommandLifetimeMs = 2000;
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -61,7 +62,7 @@ public static class RemoteProtocol
         bool key = command.Type == "key" && command.Key is "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown" or "Enter" or "Escape";
         bool valid = mode == "provider"
             ? key || command.Type == "click" || (command.Type == "pointer" && double.IsFinite(command.Dx) && double.IsFinite(command.Dy) && Math.Abs(command.Dx) <= 200 && Math.Abs(command.Dy) <= 200)
-            : key || command.Type is "play" or "pause" or "mute" || (command.Type == "seek" && double.IsFinite(command.Delta) && Math.Abs(command.Delta) <= 60) || (command.Type == "text" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length <= 8192);
+            : key || command.Type is "play" or "pause" or "mute" || (command.Type == "seek" && double.IsFinite(command.Delta) && Math.Abs(command.Delta) <= 60) || (command.Type == "text" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length <= TextLimit);
         if (!valid) throw new RemoteRequestError(400);
         // Drop irrelevant client properties, so secrets cannot hitchhike on navigation commands.
         if (command.Type != "text") { command.Text = null; command.FieldId = null; }

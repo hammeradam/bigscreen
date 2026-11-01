@@ -11,40 +11,16 @@ internal static class ProtocolCases
 {
     public static async Task Run(Action<bool, string> check)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "protocol-cases-" + Guid.NewGuid());
-        var app = Path.Combine(directory, "app");
-        var phone = Path.Combine(directory, "phone");
-        Directory.CreateDirectory(app);
-        Directory.CreateDirectory(phone);
-        File.WriteAllText(Path.Combine(app, "index.html"), "<html></html>");
-        File.WriteAllText(Path.Combine(phone, "index.html"), "<html></html>");
-        var port = 19000 + Random.Shared.Next(20000);
         var now = DateTimeOffset.UtcNow;
         string[] addresses = { "10.0.0.5" };
-        using var server = new RemoteServer(app, phone, port, null, () => now, () => addresses.Select(IPAddress.Parse).ToArray());
-        server.Start();
-        using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
-        async Task<HttpResponseMessage> Send(string path, object? body = null, string? token = null, bool tv = false)
+        using (var fixture = new DirectFixture(() => now, () => addresses.Select(IPAddress.Parse).ToArray()))
         {
-            var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, path);
-            if (body != null) request.Content = JsonContent.Create(body);
-            if (token != null) request.Headers.Authorization = new("Bearer", token);
-            if (tv) request.Headers.Add("X-CineSphere-TV", "1");
-            return await client.SendAsync(request);
-        }
-        async Task<JsonElement> Json(HttpResponseMessage response) { check(response.IsSuccessStatusCode, "HTTP success: " + await response.Content.ReadAsStringAsync()); return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone(); }
-        async Task<string> Pair()
-        {
-            var pairing = await Json(await Send("/tv/pairing", new { }, tv: true));
-            var challenge = pairing.GetProperty("pairing").GetProperty("url").GetString()!.Split("#pair=")[1];
-            var request = await Json(await Send("/api/pair", new { code = challenge, name = "Protocol phone" }));
-            var id = request.GetProperty("requestId").GetString()!;
-            var pending = request.GetProperty("requestToken").GetString()!;
-            await Json(await Send("/tv/approve", new { id }, tv: true));
-            return (await Json(await Send("/api/pair/" + id, token: pending))).GetProperty("token").GetString()!;
-        }
-        try
-        {
+            var server = fixture.Server;
+            async Task<HttpResponseMessage> Send(string path, object? body = null, string? token = null, bool tv = false) =>
+                await fixture.Send(path, body, token, tv);
+            async Task<JsonElement> Json(HttpResponseMessage response) => await fixture.Json(response, check);
+            async Task<string> Pair() => await fixture.Pair(check, "Protocol phone");
+
             server.PublishHostHealth(new HostHealth("App", 5, true, 0, 0, false, false));
             var token = await Pair();
             var status = await Json(await Send("/tv/status", tv: true));
@@ -98,51 +74,42 @@ internal static class ProtocolCases
             addresses = new[] { "10.0.0.6" };
             var reprepared = await Json(await Send("/tv/pairing", new { }, tv: true));
             var pairingUrl = reprepared.GetProperty("pairing").GetProperty("url").GetString()!;
-            check(pairingUrl.StartsWith($"http://10.0.0.6:{port}/#pair="), "pairing refreshes the advertised LAN address");
+            check(pairingUrl.StartsWith($"http://10.0.0.6:{fixture.Port}/#pair="), "pairing refreshes the advertised LAN address");
             check((await Send("/tv/status", tv: true)).IsSuccessStatusCode, "the loopback origin remains usable after an address change");
         }
-        finally { Directory.Delete(directory, true); }
         await AddressRefreshDoesNotBlock(check);
         await ResponseWriteTimeout(check);
     }
 
     private static async Task AddressRefreshDoesNotBlock(Action<bool, string> check)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "protocol-address-" + Guid.NewGuid());
-        var app = Path.Combine(directory, "app");
-        var phone = Path.Combine(directory, "phone");
-        Directory.CreateDirectory(app);
-        Directory.CreateDirectory(phone);
-        File.WriteAllText(Path.Combine(app, "index.html"), "<html></html>");
-        File.WriteAllText(Path.Combine(phone, "index.html"), "<html></html>");
-        var port = 19000 + Random.Shared.Next(20000);
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         int slow = 0;
-        using var server = new RemoteServer(app, phone, port, null, null, () =>
-        {
-            if (Volatile.Read(ref slow) == 1)
+        using var fixture = new DirectFixture(
+            addresses: () =>
             {
-                entered.Set();
-                release.Wait(TimeSpan.FromSeconds(5));
-            }
-            return new[] { IPAddress.Parse("10.0.0.7") };
-        });
-        server.Start();
+                if (Volatile.Read(ref slow) == 1)
+                {
+                    entered.Set();
+                    release.Wait(TimeSpan.FromSeconds(5));
+                }
+                return new[] { IPAddress.Parse("10.0.0.7") };
+            },
+            clientTimeout: TimeSpan.FromSeconds(2));
         try
         {
             Volatile.Write(ref slow, 1);
-            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(2) };
             var pairingRequest = new HttpRequestMessage(HttpMethod.Post, "/tv/pairing") { Content = JsonContent.Create(new { }) };
             pairingRequest.Headers.Add("X-CineSphere-TV", "1");
-            var pairing = client.SendAsync(pairingRequest);
+            var pairing = fixture.Client.SendAsync(pairingRequest);
             check(entered.Wait(TimeSpan.FromSeconds(2)), "pairing address discovery starts");
             bool routed;
             try
             {
                 var commandsRequest = new HttpRequestMessage(HttpMethod.Get, "/tv/commands");
                 commandsRequest.Headers.Add("X-CineSphere-TV", "1");
-                routed = (await client.SendAsync(commandsRequest)).IsSuccessStatusCode;
+                routed = (await fixture.Client.SendAsync(commandsRequest)).IsSuccessStatusCode;
             }
             catch { routed = false; }
             check(routed, "command routing is not blocked by address discovery");
@@ -152,31 +119,24 @@ internal static class ProtocolCases
         finally
         {
             release.Set();
-            Directory.Delete(directory, true);
         }
     }
 
     private static async Task ResponseWriteTimeout(Action<bool, string> check)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "protocol-output-" + Guid.NewGuid());
-        var app = Path.Combine(directory, "app");
-        var phone = Path.Combine(directory, "phone");
-        Directory.CreateDirectory(app);
-        Directory.CreateDirectory(phone);
-        File.WriteAllText(Path.Combine(app, "index.html"), "<html></html>");
-        File.WriteAllText(Path.Combine(phone, "index.html"), "<html></html>");
-        File.WriteAllBytes(Path.Combine(phone, "remote.js"), new byte[8 * 1024 * 1024]);
-        var port = 19000 + Random.Shared.Next(20000);
-        var server = new RemoteServer(app, phone, port, "127.0.0.1", null, null, TimeSpan.FromMilliseconds(150));
-        server.Start();
+        using var fixture = new DirectFixture(
+            responseTimeout: TimeSpan.FromMilliseconds(150),
+            clientTimeout: TimeSpan.FromSeconds(3),
+            advertiseHost: "127.0.0.1");
+        File.WriteAllBytes(Path.Combine(fixture.PhoneDirectory, "remote.js"), new byte[8 * 1024 * 1024]);
         try
         {
             using var stalled = new TcpClient { ReceiveBufferSize = 1024 };
-            await stalled.ConnectAsync(IPAddress.Loopback, port);
-            var request = Encoding.ASCII.GetBytes($"GET /remote.js HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+            await stalled.ConnectAsync(IPAddress.Loopback, fixture.Port);
+            var request = Encoding.ASCII.GetBytes($"GET /remote.js HTTP/1.1\r\nHost: 127.0.0.1:{fixture.Port}\r\nConnection: close\r\n\r\n");
             await stalled.GetStream().WriteAsync(request);
             await Task.Delay(600);
-            using var probe = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(3) };
+            using var probe = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{fixture.Port}"), Timeout = TimeSpan.FromSeconds(3) };
             using var statusRequest = new HttpRequestMessage(HttpMethod.Get, "/tv/status");
             statusRequest.Headers.Add("X-CineSphere-TV", "1");
             var elapsed = Stopwatch.StartNew();
@@ -186,9 +146,8 @@ internal static class ProtocolCases
         finally
         {
             var elapsed = Stopwatch.StartNew();
-            server.Dispose();
+            fixture.Server.Dispose();
             check(elapsed.ElapsedMilliseconds < 2500, "shutdown preserves its combined budget");
-            Directory.Delete(directory, true);
         }
     }
 }
