@@ -2,6 +2,7 @@ import { ArrowRight, BookmarkPlus, Check } from "lucide-react";
 import type { Episode, Media, Progress } from "../../types";
 import { mediaKey } from "../../types";
 import { image } from "../../lib/tmdb";
+import { formatRuntime } from "../../lib/media";
 import { Brand } from "../../components/Brand";
 import {
   Button,
@@ -84,11 +85,7 @@ export function HomePage({
                 <span>
                   {hero.genres.slice(0, 2).join(" · ") || "Featured film"}
                 </span>
-                {hero.runtime && (
-                  <span>
-                    {Math.floor(hero.runtime / 60)}h {hero.runtime % 60}m
-                  </span>
-                )}
+                {hero.runtime && <span>{formatRuntime(hero.runtime)}</span>}
               </div>
               <p>{hero.overview}</p>
               <div

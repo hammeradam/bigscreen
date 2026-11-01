@@ -18,6 +18,8 @@ export const clock = (seconds: number) => {
   const s = total % 60;
   return `${h ? `${h}:` : ""}${h ? String(m).padStart(2, "0") : m}:${String(s).padStart(2, "0")}`;
 };
+export const formatRuntime = (minutes: number) =>
+  `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 
 export function resumePosition(
   entry: Progress | undefined,

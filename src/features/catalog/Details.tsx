@@ -7,6 +7,7 @@ import type { Media, Episode, Progress } from "../../types";
 import { mediaKey, playbackKey } from "../../types";
 import { isWatched, latestProgress } from "../../lib/progress";
 import { CatalogClient, image } from "../../lib/tmdb";
+import { formatRuntime } from "../../lib/media";
 import {
   Artwork,
   Button,
@@ -100,8 +101,7 @@ export function Details({
             <span>{details.genres.slice(0, 2).join(" · ")}</span>
             {details.runtime && (
               <span>
-                <Clock size={20} /> {Math.floor(details.runtime / 60)}h{" "}
-                {details.runtime % 60}m
+                <Clock size={20} /> {formatRuntime(details.runtime)}
               </span>
             )}
             {details.certification && (

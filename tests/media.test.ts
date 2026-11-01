@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { clock, validateMediaUrl } from "../src/lib/media";
+import { clock, formatRuntime, validateMediaUrl } from "../src/lib/media";
 it("only accepts complete HTTPS media sources without embedded credentials", () => {
   expect(validateMediaUrl(" https://example.org/a.mp4 ")).toBe(
     "https://example.org/a.mp4",
@@ -15,6 +15,10 @@ it("only accepts complete HTTPS media sources without embedded credentials", () 
 it("formats playback times", () => {
   expect(clock(5057)).toBe("1:24:17");
   expect(clock(65)).toBe("1:05");
+});
+it("formats catalog runtimes in hours and minutes", () => {
+  expect(formatRuntime(137)).toBe("2h 17m");
+  expect(formatRuntime(42)).toBe("0h 42m");
 });
 it("resumes short videos and explicitly unwatched positions without a fixed cutoff", async () => {
   const { resumePosition } = await import("../src/lib/media");

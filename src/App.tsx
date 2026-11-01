@@ -1,13 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
-import { flushSync } from "react-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   catalogKeys,
@@ -21,30 +12,19 @@ import {
   CircleHelp,
 } from "lucide-react";
 import {
-  defaults,
   mediaKey,
   playbackKey,
   type Media,
   type Episode,
   type Preferences,
 } from "./types";
-import {
-  captureScroll,
-  restoreScroll,
-  type ViewMemory,
-} from "./lib/viewMemory";
-import { CatalogError } from "./lib/catalogRecovery";
+import { captureScroll, type ViewMemory } from "./lib/viewMemory";
 import { isWatched } from "./lib/progress";
 import { storage } from "./lib/storage";
-import { CatalogClient } from "./lib/tmdb";
-import { focusById, moveFocus, registerRemote } from "./lib/remote";
-import { isBackKey, isTextEntry } from "./lib/keys";
 import { Button, Loading, Modal } from "./components/UI";
 import { Brand } from "./components/Brand";
 import { directRequest } from "./platform/directTransport";
 import { isDirectHost } from "./platform/runtime";
-import type { RemoteCommand } from "./platform/directProtocol";
-import { applyRemoteCommand } from "./features/phone/controller";
 import { usePhoneRemoteActions } from "./features/phone/PhoneRemoteProvider";
 import { PhoneConnectButton } from "./features/phone/PhoneConnectButton";
 import { Onboarding } from "./features/onboarding/Onboarding";
@@ -71,22 +51,11 @@ import {
   type Route,
 } from "./app/navigation";
 import { useNavigation } from "./app/useNavigation";
-type CatalogFailureDetail = { error: CatalogError; client: object };
-const initialFocus = (route: Route) =>
-  route.focus ||
-  (route.page === "details"
-    ? route.media.type === "tv"
-      ? "details-back"
-      : "details-play"
-    : route.page === "search"
-      ? "key-A"
-      : route.page === "settings"
-        ? isDirectHost()
-          ? "phone-connect"
-          : "settings-token"
-        : route.page === "home"
-          ? "hero-details"
-          : `nav-${route.page}`);
+import { useAppBootstrap } from "./app/useAppBootstrap";
+import { useCatalogConnection } from "./app/useCatalogConnection";
+import { useGlobalKeys } from "./app/useGlobalKeys";
+import { useRemoteCommandChannel } from "./app/useRemoteCommandChannel";
+import { useRouteFocus } from "./app/useRouteFocus";
 const emptyHome: { movies: Media[]; tv: Media[] } = { movies: [], tv: [] };
 export default function App() {
   if (import.meta.env.DEV) {
@@ -94,12 +63,13 @@ export default function App() {
     debug.cinesphereRenders = (debug.cinesphereRenders ?? 0) + 1;
   }
   const queryClient = useQueryClient();
-  const [preferences, setPreferences] = useState(defaults);
-  const [connectionFailure, setConnectionFailure] = useState<CatalogError>();
-  const [offline, setOffline] = useState(!navigator.onLine);
-  const [catalogRevision, setCatalogRevision] = useState(0);
-  const [catalogScope, setCatalogScope] = useState("boot");
-  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const report = useCallback((message: string) => setError(message), []);
+  const library = useLibrary();
+  const { saved, progress, load, updateProgress } = library;
+  const { preferences, setPreferences, catalogScope, setCatalogScope, ready } =
+    useAppBootstrap(load, report);
   const navigationPorts = useRef<NavigationPorts>();
   const [navigation] = useState(() => {
     const previous = consumePlayerDetails();
@@ -128,59 +98,6 @@ export default function App() {
     clearExit,
   } = useNavigation(navigation);
   const tab = selectTab;
-  const [, commitVersion] = useReducer((value: number) => value + 1, 0);
-  const commitWaiters = useRef<Array<() => void>>([]);
-  useLayoutEffect(() => {
-    const waiters = commitWaiters.current;
-    commitWaiters.current = [];
-    for (const resolve of waiters) resolve();
-  });
-  const commit = useCallback(
-    () =>
-      new Promise<void>((resolve) => {
-        commitWaiters.current.push(resolve);
-        flushSync(() => commitVersion());
-      }),
-    [],
-  );
-  const waitForFocus = useCallback(
-    () =>
-      new Promise<void>((resolve) => {
-        let finished = false;
-        let timer: ReturnType<typeof setTimeout>;
-        const finish = () => {
-          if (finished) return;
-          finished = true;
-          clearTimeout(timer);
-          resolve();
-        };
-        timer = setTimeout(finish, 250);
-        const started = performance.now();
-        const check = () => {
-          const active = document.activeElement as HTMLElement | null;
-          if (active?.dataset.focus || performance.now() - started >= 250)
-            finish();
-          else requestAnimationFrame(check);
-        };
-        check();
-      }),
-    [],
-  );
-  const dispatchRemote = useCallback(
-    async (command: RemoteCommand) => {
-      applyRemoteCommand(command);
-      await commit();
-      // Route focus is restored on a short timer. Wait for a focusable
-      // destination before a later batched key acts on the wrong screen.
-      if (command.type === "key") await waitForFocus();
-    },
-    [commit, waitForFocus],
-  );
-  const [error, setError] = useState("");
-  const [toast, setToast] = useState("");
-  const report = useCallback((message: string) => setError(message), []);
-  const library = useLibrary();
-  const { saved, progress, load, updateProgress } = library;
   const navigationGeneration = useCallback(
     () => navigation.store.state.generation,
     [navigation],
@@ -219,21 +136,22 @@ export default function App() {
   );
   const { registerDispatch, setEnabled: setPhoneEnabled } =
     usePhoneRemoteActions();
-  useLayoutEffect(
-    () => registerDispatch(dispatchRemote),
-    [registerDispatch, dispatchRemote],
+  useRemoteCommandChannel({
+    registerDispatch,
+    setEnabled: setPhoneEnabled,
+    enabled: !playback && !embedded,
+  });
+  const {
+    client,
+    catalogRevision,
+    connectionFailure,
+    offline,
+    recoverCatalog,
+  } = useCatalogConnection(
+    preferences.token,
+    preferences.language,
+    catalogScope,
   );
-  useLayoutEffect(() => {
-    setPhoneEnabled(!playback && !embedded);
-  }, [setPhoneEnabled, playback, embedded]);
-  const client = useMemo(() => {
-    // Explicit recovery starts a fresh client even with unchanged credentials.
-    void catalogRevision;
-    return new CatalogClient(
-      { token: preferences.token, language: preferences.language },
-      catalogScope,
-    );
-  }, [preferences.token, preferences.language, catalogRevision, catalogScope]);
   const nextPlayback = useNextPlayback(
     playback?.provider === "native" ? playback : undefined,
     client,
@@ -276,120 +194,14 @@ export default function App() {
       return true;
     },
   };
-  const recoverCatalog = () => {
-    setConnectionFailure(undefined);
-    setOffline(!navigator.onLine);
-    void queryClient.invalidateQueries({ queryKey: catalogKeys.root });
-    setCatalogRevision((value) => value + 1);
-  };
-  useEffect(() => {
-    const failed = (event: Event) => {
-      const detail = (event as CustomEvent<CatalogFailureDetail>).detail;
-      if (detail.client === client) setConnectionFailure(detail.error);
-    };
-    const succeeded = (event: Event) => {
-      const detail = (event as CustomEvent<{ client: object; path: string }>)
-        .detail;
-      if (detail.client === client)
-        setConnectionFailure((previous) =>
-          previous?.path === detail.path ? undefined : previous,
-        );
-    };
-    const disconnected = () => setOffline(true);
-    const connected = () => {
-      setOffline(false);
-      setConnectionFailure(undefined);
-      void queryClient.invalidateQueries({ queryKey: catalogKeys.root });
-      setCatalogRevision((value) => value + 1);
-    };
-    window.addEventListener("catalog-failure", failed);
-    window.addEventListener("catalog-success", succeeded);
-    window.addEventListener("offline", disconnected);
-    window.addEventListener("online", connected);
-    return () => {
-      window.removeEventListener("catalog-failure", failed);
-      window.removeEventListener("catalog-success", succeeded);
-      window.removeEventListener("offline", disconnected);
-      window.removeEventListener("online", connected);
-    };
-  }, [client, queryClient]);
-  useEffect(() => setConnectionFailure(undefined), [preferences.token]);
   const savedKeys = useMemo(() => new Set(saved.map(mediaKey)), [saved]);
-  useEffect(() => {
-    registerRemote();
-    Promise.all([storage.preferences(), load(), storage.catalogScope()])
-      .then(([prefs, _library, scope]) => {
-        setPreferences(prefs);
-        setCatalogScope(scope);
-      })
-      .catch(() =>
-        report(
-          "Local storage is unavailable. Settings and progress cannot be saved. Enable IndexedDB and reload.",
-        ),
-      )
-      .finally(() => setReady(true));
-  }, [report, load]);
   useEffect(() => {
     if (toast) {
       const timer = setTimeout(() => setToast(""), 3500);
       return () => clearTimeout(timer);
     }
   }, [toast]);
-  const focusState = useRef({ client, viewMemory });
-  useLayoutEffect(() => {
-    focusState.current = { client, viewMemory };
-  });
-  useEffect(() => {
-    const { client: focusClient, viewMemory: focusMemory } = focusState.current;
-    if (!ready || sourceDialog || exit || setup) return;
-    const focusedAtSchedule = document.activeElement;
-    const timer = setTimeout(() => {
-      if (
-        document.querySelector(
-          '[role="dialog"][aria-label="Connect your phone"]',
-        )
-      )
-        return;
-      const externalFocus = (fallback: string) =>
-        isDirectHost()
-          ? document.querySelector('[data-focus="cursor-retry"]')
-            ? "cursor-retry"
-            : "cursor-back"
-          : fallback;
-      if (!focusClient.live)
-        focusById(onboardingStarted ? "onboarding-token" : "onboarding-start");
-      else if (embedded) focusById(externalFocus("embed-enter"));
-      else if (playback)
-        focusById(
-          playback.provider === "cinezo"
-            ? externalFocus("external-enter")
-            : "player-toggle",
-        );
-      else {
-        // A user may already have moved into the newly mounted page while
-        // initial focus was waiting. Keep that deliberate selection.
-        const active = document.activeElement;
-        if (
-          active !== focusedAtSchedule &&
-          active instanceof HTMLElement &&
-          active.dataset.focus
-        )
-          return;
-        const viewport = document.querySelector<HTMLElement>(".scroll-page");
-        if (viewport && !route.focus) viewport.scrollTop = 0;
-        if (!homeLoading) {
-          const restore = focusMemory.scroll;
-          const focusRoute =
-            route.memory && route.memory.client !== focusClient
-              ? { ...route, focus: undefined }
-              : route;
-          focusById(initialFocus(focusRoute), { preventScroll: !!restore });
-          if (restore) restoreScroll(restore);
-        }
-      }
-    }, 50);
-    return () => clearTimeout(timer);
-  }, [
+  useRouteFocus({
     route,
     ready,
     playback,
@@ -399,36 +211,10 @@ export default function App() {
     exit,
     onboardingStarted,
     homeLoading,
-  ]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const code = e.keyCode;
-      if (isBackKey(e)) {
-        e.preventDefault();
-        if (!e.repeat) back();
-        return;
-      }
-      const input = isTextEntry(document.activeElement);
-      const directions: Record<number, "left" | "right" | "up" | "down"> = {
-        37: "left",
-        38: "up",
-        39: "right",
-        40: "down",
-      };
-      if (directions[code]) {
-        if (input && (code === 37 || code === 39)) return;
-        e.preventDefault();
-        moveFocus(directions[code]);
-        return;
-      }
-      if (code === 13 && !input) {
-        e.preventDefault();
-        if (!e.repeat) (document.activeElement as HTMLElement)?.click();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    client,
+    viewMemory,
   });
+  useGlobalKeys(back);
   const open = (media: Media) => navigate({ page: "details", media });
   const toggleSaved = async (media: Media) => {
     try {

@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSelector } from "@tanstack/react-store";
 import { createAppStores } from "../../app/store";
+import { useLatest } from "../../app/useLatest";
 import { storage } from "../../lib/storage";
 import { isWatched } from "../../lib/progress";
 import { playbackKey, type Preferences, type Progress } from "../../types";
@@ -10,20 +11,12 @@ export function usePlaybackController(
   report: (message: string) => void,
   navigationGeneration: () => number = () => 0,
 ) {
-  const latest = useRef({
+  const latest = useLatest({
     preferences,
     progress,
     report,
     navigationGeneration,
   });
-  useLayoutEffect(() => {
-    latest.current = {
-      preferences,
-      progress,
-      report,
-      navigationGeneration,
-    };
-  }, [preferences, progress, report, navigationGeneration]);
   const [{ playback: controller }] = useState(() =>
     createAppStores({
       source: (key) => storage.source(key),
