@@ -30,6 +30,7 @@ try
 {
     HostCases.Run(Check);
     HostOwnershipCases.Run(Check);
+    await JournalCases.Run(Check);
     var journalDirectory = Path.Combine(directory, "diagnostics");
     using (var journal = new CrashJournal(journalDirectory, server.HealthSnapshot))
     {

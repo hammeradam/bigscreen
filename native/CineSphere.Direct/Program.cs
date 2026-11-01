@@ -90,7 +90,7 @@ internal sealed class DirectApp : NUIApplication
             pointer.SiblingOrder = 3;
             var adapter = new SurfaceAdapter(window, web, pointer, banner, Exit);
             scheduler = new NuiScheduler(ex => journal.Record("scheduler-error:" + ex.GetType().Name));
-            host = new HostController(adapter, adapter, server, scheduler, clickScript, trace => journal.Record($"{trace.Stage}:{trace.Mode}:{trace.Generation}:{trace.OperationId}"));
+            host = new HostController(adapter, adapter, server, scheduler, clickScript, journal.Record);
             web.PageLoadFinished += (_, e) => host?.PageLoaded(e.PageUrl);
             web.PageLoadError += (_, e) => host?.PageError(e.PageLoadError.Url, "Player load failed: " + e.PageLoadError.Code + " " + e.PageLoadError.Description);
             host.Initialize();
