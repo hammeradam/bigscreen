@@ -1,8 +1,9 @@
-import type {
-  DirectCommands,
-  DirectStatus,
-  RemoteCommand,
-  RemoteField,
+import {
+  commandTextLimit,
+  type DirectCommands,
+  type DirectStatus,
+  type RemoteCommand,
+  type RemoteField,
 } from "../../platform/directProtocol";
 import { messageOf } from "../../lib/errors";
 
@@ -19,6 +20,61 @@ export type PhoneControllerPorts = {
   onChange: (state: PhoneControllerState) => void;
   pollIntervalMs?: number;
 };
+const samePairing = (
+  a: DirectStatus["pairing"],
+  b: DirectStatus["pairing"],
+) =>
+  a === b ||
+  (!!a && !!b && a.url === b.url && a.expiresAt === b.expiresAt);
+const samePending = (a: DirectStatus["pending"], b: DirectStatus["pending"]) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.id === b.id &&
+    a.name === b.name &&
+    a.code === b.code);
+const sameFields = (a?: RemoteField[], b?: RemoteField[]) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.length === b.length &&
+    a.every(
+      (field, index) =>
+        field.id === b[index].id &&
+        field.label === b[index].label &&
+        field.type === b[index].type,
+    ));
+const samePlayback = (
+  a: NonNullable<DirectStatus["playback"]> | null | undefined,
+  b: NonNullable<DirectStatus["playback"]> | null | undefined,
+) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.playing === b.playing &&
+    a.time === b.time &&
+    a.duration === b.duration &&
+    a.muted === b.muted);
+const sameStatus = (a?: DirectStatus, b?: DirectStatus) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.protocolVersion === b.protocolVersion &&
+    a.hostRevision === b.hostRevision &&
+    samePairing(a.pairing, b.pairing) &&
+    samePending(a.pending, b.pending) &&
+    a.paired === b.paired &&
+    a.phoneName === b.phoneName &&
+    a.mode === b.mode &&
+    a.title === b.title &&
+    sameFields(a.fields, b.fields) &&
+    samePlayback(a.playback, b.playback));
+export function samePhoneState(
+  a: PhoneControllerState,
+  b: PhoneControllerState,
+) {
+  return a.error === b.error && sameStatus(a.status, b.status);
+}
 export function createPhoneController(ports: PhoneControllerPorts) {
   const pollIntervalMs = ports.pollIntervalMs ?? 450;
   let state: PhoneControllerState = {};
@@ -28,8 +84,10 @@ export function createPhoneController(ports: PhoneControllerPorts) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let request: AbortController | undefined;
   const publish = (patch: Partial<PhoneControllerState>) => {
-    state = { ...state, ...patch };
-    ports.onChange(state);
+    const next = { ...state, ...patch };
+    const changed = !samePhoneState(state, next);
+    state = next;
+    if (changed) ports.onChange(state);
   };
   const schedule = (delay = pollIntervalMs) => {
     clearTimeout(timer);
@@ -184,7 +242,7 @@ export function applyRemoteCommand(command: RemoteCommand) {
     if (
       !target ||
       typeof command.text !== "string" ||
-      command.text.length > 8192
+      command.text.length > commandTextLimit
     )
       return;
     const prototype =
