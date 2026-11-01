@@ -4,7 +4,15 @@ import { storage } from "./storage";
 const base = "https://api.themoviedb.org/3";
 export const image = (path?: string | null, size = "w500") =>
   path ? `https://image.tmdb.org/t/p/${size}${path}` : undefined;
-type Raw = Record<string, any>;
+import {
+  catalogMediaSchema,
+  catalogPageSchema,
+  catalogDiscoverSchema,
+  catalogGenresSchema,
+  catalogDetailsSchema,
+  catalogSeasonSchema,
+  type CatalogMedia,
+} from "../data/schemas";
 const genres: Record<number, string> = {
   28: "Action",
   12: "Adventure",
@@ -34,17 +42,20 @@ const genres: Record<number, string> = {
   10767: "Talk",
   10768: "War & Politics",
 };
-export function normalize(raw: Raw, type?: MediaType): Media {
+export function normalize(input: unknown, type?: MediaType): Media {
+  return normalizeDecoded(catalogMediaSchema.parse(input), type);
+}
+function normalizeDecoded(raw: CatalogMedia, type?: MediaType): Media {
   return {
     id: raw.id,
-    type: type || raw.media_type,
-    title: raw.title || raw.name,
+    type: type || (raw.media_type === "tv" ? "tv" : "movie"),
+    title: raw.title || raw.name || "",
     overview: raw.overview || "",
     year: (raw.release_date || raw.first_air_date || "").slice(0, 4),
     poster: raw.poster_path,
     backdrop: raw.backdrop_path,
     genres: raw.genres
-      ? raw.genres.map((g: Raw) => g.name)
+      ? raw.genres.map((g) => g.name)
       : (raw.genre_ids || []).map((id: number) => genres[id]).filter(Boolean),
     rating: raw.vote_average,
     votes: raw.vote_count,
@@ -66,10 +77,11 @@ export class CatalogClient {
   get live() {
     return !!this.preferences.token.trim();
   }
-  private async get(
+  private async get<T>(
     path: string,
+    decode: (value: unknown) => T,
     params: Record<string, string> = {},
-  ): Promise<any> {
+  ): Promise<T> {
     if (!this.live)
       throw new Error("Connect your TMDB account to browse the catalog.");
     const query = new URLSearchParams({
@@ -77,9 +89,11 @@ export class CatalogClient {
       ...params,
     });
     const key = `${path}?${query}`;
-    let cached: { value: any; expires: number } | undefined;
+    let cached: { value: T; expires: number } | undefined;
     try {
-      cached = await storage.cache(key);
+      const entry = await storage.cache(key);
+      if (entry)
+        cached = { value: decode(entry.value), expires: entry.expires };
     } catch {
       /* Catalog can still load if cache is unavailable. */
     }
@@ -110,7 +124,16 @@ export class CatalogClient {
               : "TMDB is temporarily unavailable. Please try again shortly.",
         );
       }
-      const result = await response.json();
+      let result: T;
+      try {
+        const raw: unknown = await response.json();
+        result = decode(raw);
+      } catch {
+        throw new CatalogError(
+          "service",
+          "TMDB returned unreadable catalog information. Please try again.",
+        );
+      }
       window.dispatchEvent(
         new CustomEvent("catalog-success", { detail: { client: this, path } }),
       );
@@ -134,25 +157,33 @@ export class CatalogClient {
   }
   async home(): Promise<{ movies: Media[]; tv: Media[] }> {
     const [movies, tv] = await Promise.all([
-      this.get("/trending/movie/week"),
-      this.get("/tv/popular"),
+      this.get("/trending/movie/week", (value) =>
+        catalogPageSchema.parse(value),
+      ),
+      this.get("/tv/popular", (value) => catalogPageSchema.parse(value)),
     ]);
     return {
-      movies: movies.results.map((r: Raw) => normalize(r, "movie")),
-      tv: tv.results.map((r: Raw) => normalize(r, "tv")),
+      movies: movies.results.map((r) => normalizeDecoded(r, "movie")),
+      tv: tv.results.map((r) => normalizeDecoded(r, "tv")),
     };
   }
   async search(query: string): Promise<Media[]> {
-    const data = await this.get("/search/multi", {
-      query,
-      include_adult: "false",
-    });
+    const data = await this.get(
+      "/search/multi",
+      (value) => catalogPageSchema.parse(value),
+      {
+        query,
+        include_adult: "false",
+      },
+    );
     return data.results
-      .filter((r: Raw) => r.media_type === "movie" || r.media_type === "tv")
-      .map((r: Raw) => normalize(r));
+      .filter((r) => r.media_type === "movie" || r.media_type === "tv")
+      .map((r) => normalizeDecoded(r));
   }
   async genres(type: MediaType): Promise<Genre[]> {
-    const data = await this.get(`/genre/${type}/list`);
+    const data = await this.get(`/genre/${type}/list`, (value) =>
+      catalogGenresSchema.parse(value),
+    );
     if (!Array.isArray(data.genres))
       throw new Error("Genre choices could not be loaded.");
     return data.genres.filter(
@@ -172,58 +203,66 @@ export class CatalogClient {
       oldest: `${date}.asc`,
       rating: "vote_average.desc",
     };
-    const data = await this.get(`/discover/${type}`, {
-      page: String(page),
-      sort_by: sorts[sort],
-      include_adult: "false",
-      ...(options.genre === undefined
-        ? {}
-        : { with_genres: String(options.genre) }),
-    });
+    const data = await this.get(
+      `/discover/${type}`,
+      (value) => catalogDiscoverSchema.parse(value),
+      {
+        page: String(page),
+        sort_by: sorts[sort],
+        include_adult: "false",
+        ...(options.genre === undefined
+          ? {}
+          : { with_genres: String(options.genre) }),
+      },
+    );
     return {
-      items: data.results.map((r: Raw) => normalize(r, type)),
+      items: data.results.map((r) => normalizeDecoded(r, type)),
       more: page < Math.min(data.total_pages, 500),
     };
   }
   async details(media: Media): Promise<Media> {
-    const data = await this.get(`/${media.type}/${media.id}`, {
-      append_to_response: `credits,images,recommendations,${media.type === "movie" ? "release_dates" : "content_ratings"}`,
-      include_image_language: `${this.preferences.language.slice(0, 2)},en,null`,
-    });
+    const data = await this.get(
+      `/${media.type}/${media.id}`,
+      (value) => catalogDetailsSchema.parse(value),
+      {
+        append_to_response: `credits,images,recommendations,${media.type === "movie" ? "release_dates" : "content_ratings"}`,
+        include_image_language: `${this.preferences.language.slice(0, 2)},en,null`,
+      },
+    );
     const country = this.preferences.language.split("-")[1] || "US";
     const certification =
       media.type === "movie"
         ? data.release_dates?.results
-            ?.find((r: Raw) => r.iso_3166_1 === country)
-            ?.release_dates?.find((r: Raw) => r.certification)?.certification
-        : data.content_ratings?.results?.find(
-            (r: Raw) => r.iso_3166_1 === country,
-          )?.rating;
+            ?.find((r) => r.iso_3166_1 === country)
+            ?.release_dates?.find((r) => r.certification)?.certification
+        : data.content_ratings?.results?.find((r) => r.iso_3166_1 === country)
+            ?.rating;
     return {
-      ...normalize(data, media.type),
+      ...normalizeDecoded(data, media.type),
       certification,
-      director: data.credits?.crew?.find((p: Raw) => p.job === "Director")
-        ?.name,
-      cast: data.credits?.cast?.slice(0, 5).map((p: Raw) => p.name),
+      director: data.credits?.crew?.find((p) => p.job === "Director")?.name,
+      cast: data.credits?.cast?.slice(0, 5).map((p) => p.name),
       logo:
         data.images?.logos?.find(
-          (r: Raw) => r.iso_639_1 === this.preferences.language.slice(0, 2),
+          (r) => r.iso_639_1 === this.preferences.language.slice(0, 2),
         )?.file_path || data.images?.logos?.[0]?.file_path,
       seasons: data.seasons
-        ?.filter((s: Raw) => s.season_number > 0)
-        .map((s: Raw) => ({
+        ?.filter((s) => s.season_number > 0)
+        .map((s) => ({
           number: s.season_number,
           name: s.name,
           episodes: s.episode_count,
         })),
-      recommendations: data.recommendations?.results?.map((r: Raw) =>
-        normalize(r, media.type),
+      recommendations: data.recommendations?.results?.map((r) =>
+        normalizeDecoded(r, media.type),
       ),
     };
   }
   async episodes(media: Media, season: number): Promise<Episode[]> {
-    const data = await this.get(`/tv/${media.id}/season/${season}`);
-    return data.episodes.map((e: Raw) => ({
+    const data = await this.get(`/tv/${media.id}/season/${season}`, (value) =>
+      catalogSeasonSchema.parse(value),
+    );
+    return data.episodes.map((e) => ({
       id: e.id,
       number: e.episode_number,
       season,

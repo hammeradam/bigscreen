@@ -98,3 +98,86 @@ it("requires a connection instead of providing a fixed catalog", async () => {
   );
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it("rejects malformed successful pages before caching or announcing success", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ results: "invalid", total_pages: 1 })),
+      ),
+  );
+  await expect(
+    new CatalogClient({ ...defaults, token: "test" }).discover("movie"),
+  ).rejects.toThrow();
+  expect(storage.setCache).not.toHaveBeenCalled();
+  const events = vi
+    .mocked(window.dispatchEvent)
+    .mock.calls.map(([event]) => event.type);
+  expect(events).not.toContain("catalog-success");
+});
+it("discards malformed cached pages and decodes the network replacement", async () => {
+  vi.mocked(storage.cache).mockResolvedValue({
+    value: { results: null },
+    expires: Date.now() + 10000,
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ results: [], total_pages: 1 })),
+      ),
+  );
+  const result = await new CatalogClient({
+    ...defaults,
+    token: "test",
+  }).discover("movie");
+  expect(result).toEqual({ items: [], more: false });
+});
+it("normalizes invalid optional numbers before exposing a title", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          results: [
+            { id: 2, title: "Safe title", vote_average: "bad", runtime: -5 },
+          ],
+          total_pages: 1,
+        }),
+      ),
+    ),
+  );
+  const { items } = await new CatalogClient({
+    ...defaults,
+    token: "test",
+  }).discover("movie");
+  expect(items[0].rating).toBeUndefined();
+  expect(items[0].runtime).toBeUndefined();
+});
+it("ignores malformed optional credits without losing a valid catalog title", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          results: [
+            {
+              id: 2,
+              title: "Still browseable",
+              credits: { crew: [{ job: "Director" }] },
+            },
+          ],
+          total_pages: 1,
+        }),
+      ),
+    ),
+  );
+  const { items } = await new CatalogClient({
+    ...defaults,
+    token: "test",
+  }).discover("movie");
+  expect(items[0].title).toBe("Still browseable");
+});

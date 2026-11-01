@@ -37,3 +37,46 @@ for (const input of ["host", "keyboard", "mouse"] as const) {
     await expect(reload).toBeFocused();
   });
 }
+
+test("damaged stored preferences boot safely without deleting a saved title", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator('[data-focus="onboarding-start"]')).toBeVisible();
+  await page.evaluate(async () => {
+    const { storage } = await import("/src/lib/" + "storage.ts");
+    await storage.save({
+      id: 42,
+      type: "movie",
+      title: "Keep me",
+      overview: "",
+      year: "2026",
+      poster: null,
+      backdrop: null,
+      genres: [],
+    });
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open("cinesphere", 1);
+      request.onsuccess = () => resolve(request.result);
+    });
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction("settings", "readwrite");
+      tx.objectStore("settings").put(
+        { token: null, largeText: true },
+        "preferences",
+      );
+      tx.oncomplete = () => resolve();
+    });
+    db.close();
+  });
+  await page.reload();
+  await expect(page.locator('[data-focus="onboarding-start"]')).toBeFocused();
+  await expect(page.locator('[data-focus="recovery-reload"]')).toHaveCount(0);
+  const saved = await page.evaluate(async () => {
+    const { storage } = await import("/src/lib/" + "storage.ts");
+    return storage.saved();
+  });
+  expect(saved.map((media: { title: string }) => media.title)).toEqual([
+    "Keep me",
+  ]);
+});

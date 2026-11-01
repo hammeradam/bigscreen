@@ -152,6 +152,8 @@ test("settings persist and live TMDB catalog uses a bearer token", async ({
       return route.fulfill({ json: { success: true } });
     await route.fulfill({
       json: {
+        total_pages: 1,
+        genres: [],
         results: [
           {
             id: 1,

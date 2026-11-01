@@ -42,3 +42,58 @@ describe("IndexedDB persistence", () => {
     );
   });
 });
+
+async function rawWrite(store: string, key: string, value: unknown) {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open("cinesphere", 1);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(store, "readwrite");
+    tx.objectStore(store).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+it("defaults damaged preference fields individually without losing valid settings", async () => {
+  await rawWrite("settings", "preferences", {
+    token: null,
+    language: "hu-HU",
+    autoplay: "yes",
+    largeText: true,
+  });
+  const preferences = await storage.preferences();
+  expect(preferences.token).toBe("");
+  expect(preferences.autoplay).toBe(true);
+  expect(preferences.language).toBe("hu-HU");
+  expect(preferences.largeText).toBe(true);
+});
+it("skips damaged records while retaining valid saved titles and progress", async () => {
+  await storage.save(catalog[0]);
+  await rawWrite("saved", "damaged", { id: null, title: 42 });
+  await rawWrite("progress", "damaged", { key: "damaged", seconds: "forever" });
+  expect((await storage.saved()).map(mediaKey)).toContain(mediaKey(catalog[0]));
+  expect(
+    (await storage.saved()).every((item) => Number.isSafeInteger(item.id)),
+  ).toBe(true);
+  expect(
+    (await storage.progress()).every(
+      (entry) => typeof entry.seconds === "number",
+    ),
+  ).toBe(true);
+});
+it("ignores unsafe or mismatched stored sources without resetting other records", async () => {
+  await rawWrite("sources", "movie:2", {
+    key: "movie:2",
+    url: "javascript:alert(1)",
+  });
+  await rawWrite("sources", "movie:3", {
+    key: "movie:4",
+    url: "https://media.test/other.mp4",
+  });
+  expect(await storage.source("movie:2")).toBeUndefined();
+  expect(await storage.source("movie:3")).toBeUndefined();
+  expect((await storage.saved()).map(mediaKey)).toContain(mediaKey(catalog[0]));
+});

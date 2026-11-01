@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, TypeScript, Vite; planned additions: `@tanstack/react-query`, `@tanstack/react-query-persist-client`, `@tanstack/react-store` and `zod`; Vitest/fake IndexedDB, Playwright, C#/.NET 6, Tizen NUI, existing shell/Python packaging. Baseline toolchain: Node 26.5.0 and .NET SDK 6.0.428. Library versions are pinned after the compatibility proof in Task 0; none has been installed or tested in this review.
 
-**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution started on branch `codex/code-quality-improvements`. Task 0 passes desktop/probe/package checks but awaits physical-runtime acceptance; Task 2 is implemented and verified. Tasks 1 and 3 are implemented and verified; Task 4 is implemented and verified; Tasks 5–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
+**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution started on branch `codex/code-quality-improvements`. Task 0 passes desktop/probe/package checks but awaits physical-runtime acceptance; Task 2 is implemented and verified. Tasks 1 and 3 are implemented and verified; Task 4 is implemented and verified; Task 5 is implemented and verified; Tasks 6–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
 
 ## Global Constraints
 
@@ -153,11 +153,11 @@ Feature-local styles live next to their owning view. Keep public helper facades 
 
 **Interfaces:** Zod schemas back `decodePreferences(value: unknown): Preferences`, `decodeMedia(value: unknown): Media | undefined`, `decodeProgress(value: unknown): Progress | undefined`, and endpoint-specific decoders for TMDB result pages/details/seasons. Infer wire types from schemas and keep explicit transforms into domain models. Source records also validate keys/URLs. `storage` remains a compatibility facade over validated repositories during migration.
 
-- [ ] Add cases for `token: null`, non-boolean preferences, one damaged saved/progress entry among valid records, invalid rating/runtime values, missing arrays and malformed cached JSON. Assert valid user records survive and no entire-database reset occurs.
-- [ ] Run the new cases and verify the current trust/cast boundary fails them.
-- [ ] Replace catalog `any` with `unknown` at transport boundaries and decode with Zod `safeParse`; normalize only valid values. Default invalid preference fields individually, reject/quarantine invalid records, and validate cache entries before use. Avoid whole-object fallback that discards valid fields. Announce success/cache only after decoding.
-- [ ] Preserve database/store names and existing version-1 records. If a migration is needed, provide an explicit backward-reading path and migration fixtures; do not require uninstalling.
-- [ ] Run data tests, boot/recovery, saved/progress/return browser tests and production build. Commit decoding independently of cache policy.
+- [x] Add cases for `token: null`, non-boolean preferences, one damaged saved/progress entry among valid records, invalid rating/runtime values, missing arrays and malformed cached JSON. Assert valid user records survive and no entire-database reset occurs.
+- [x] Run the new cases and verify the current trust/cast boundary fails them.
+- [x] Replace catalog `any` with `unknown` at transport boundaries and decode with Zod `safeParse`; normalize only valid values. Default invalid preference fields individually, reject/quarantine invalid records, and validate cache entries before use. Avoid whole-object fallback that discards valid fields. Announce success/cache only after decoding.
+- [x] Preserve database/store names and existing version-1 records. If a migration is needed, provide an explicit backward-reading path and migration fixtures; do not require uninstalling.
+- [x] Run data tests, boot/recovery, saved/progress/return browser tests and production build. Commit decoding independently of cache policy.
 
 ### Task 6: Replace manual catalog lifecycle code with TanStack Query
 

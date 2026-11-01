@@ -155,9 +155,7 @@ for (const url of [undefined, "http://media.test/unsafe.mp4"]) {
     await expect(
       page.getByRole("dialog", { name: "Playback source" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Video URL", { exact: true })).toHaveValue(
-      url || "",
-    );
+    await expect(page.getByLabel("Video URL", { exact: true })).toHaveValue("");
     await expect(page.locator("video")).toHaveCount(0);
   });
 }
