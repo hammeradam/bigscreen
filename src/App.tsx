@@ -40,7 +40,7 @@ import { directRequest } from "./platform/directTransport";
 import { isDirectHost } from "./platform/runtime";
 import type { RemoteCommand } from "./platform/directProtocol";
 import { applyRemoteCommand } from "./features/phone/controller";
-import { usePhoneRemote } from "./features/phone/PhoneRemoteProvider";
+import { usePhoneRemoteActions } from "./features/phone/PhoneRemoteProvider";
 import { PhoneConnectButton } from "./features/phone/PhoneConnectButton";
 import { Onboarding } from "./features/onboarding/Onboarding";
 import { PlaybackSetup } from "./features/playback/PlaybackSetup";
@@ -84,6 +84,10 @@ const initialFocus = (route: Route) =>
           : `nav-${route.page}`);
 const emptyHome: { movies: Media[]; tv: Media[] } = { movies: [], tv: [] };
 export default function App() {
+  if (import.meta.env.DEV) {
+    const debug = window as unknown as { cinesphereRenders?: number };
+    debug.cinesphereRenders = (debug.cinesphereRenders ?? 0) + 1;
+  }
   const queryClient = useQueryClient();
   const [preferences, setPreferences] = useState(defaults);
   const [connectionFailure, setConnectionFailure] = useState<CatalogError>();
@@ -134,12 +138,38 @@ export default function App() {
       }),
     [],
   );
+  const waitForFocus = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        let finished = false;
+        let timer: ReturnType<typeof setTimeout>;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        timer = setTimeout(finish, 250);
+        const started = performance.now();
+        const check = () => {
+          const active = document.activeElement as HTMLElement | null;
+          if (active?.dataset.focus || performance.now() - started >= 250)
+            finish();
+          else requestAnimationFrame(check);
+        };
+        check();
+      }),
+    [],
+  );
   const dispatchRemote = useCallback(
     async (command: RemoteCommand) => {
       applyRemoteCommand(command);
       await commit();
+      // Route focus is restored on a short timer. Wait for a focusable
+      // destination before a later batched key acts on the wrong screen.
+      if (command.type === "key") await waitForFocus();
     },
-    [commit],
+    [commit, waitForFocus],
   );
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
@@ -177,7 +207,8 @@ export default function App() {
           : undefined,
     [session],
   );
-  const { registerDispatch, setEnabled: setPhoneEnabled } = usePhoneRemote();
+  const { registerDispatch, setEnabled: setPhoneEnabled } =
+    usePhoneRemoteActions();
   useLayoutEffect(
     () => registerDispatch(dispatchRemote),
     [registerDispatch, dispatchRemote],

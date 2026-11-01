@@ -103,15 +103,12 @@ export function createNavigationStore(
   };
   const rememberDetails = (season: number) => {
     const current = route();
-    if (current.memory?.details?.season === season) return;
     const memory = current.memory ?? ports().currentMemory(current);
-    store.setState((state) => ({
-      ...state,
-      history: [
-        ...state.history.slice(0, -1),
-        { ...current, memory: { ...memory, details: { season } } },
-      ],
-    }));
+    if (memory.details?.season === season) return;
+    // Route memory is transient UI state. Mutating it avoids a route-identity
+    // change that would re-run the screen's delayed initial-focus effect.
+    memory.details = { season };
+    current.memory = memory;
   };
   return {
     store,

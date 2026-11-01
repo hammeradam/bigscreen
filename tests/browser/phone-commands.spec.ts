@@ -134,3 +134,53 @@ test("a hung status request times out and polling recovers", async ({
     page.getByRole("dialog", { name: "Leave CineSphere" }),
   ).toBeVisible();
 });
+
+test("a focus-dependent command after Back acts on the destination", async ({
+  page,
+}) => {
+  await directHost(page);
+  const phone = await mockPhone(page);
+  await page.goto("/");
+  await page.locator('[data-focus="hero-details"]').click();
+  await expect(page.locator('[data-focus="details-back"]')).toBeVisible();
+  phone.batches.push([
+    { id: 1, type: "key", key: "Escape" },
+    { id: 2, type: "key", key: "Enter" },
+  ]);
+  await expect(
+    page.getByRole("button", { name: "Explore film", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator('[data-focus="details-back"]')).toBeVisible();
+});
+
+test("a directional command after Back acts from the restored focus", async ({
+  page,
+}) => {
+  await directHost(page);
+  const phone = await mockPhone(page);
+  await page.goto("/");
+  await page.locator('[data-focus="hero-details"]').click();
+  await expect(page.locator('[data-focus="details-back"]')).toBeVisible();
+  phone.batches.push([
+    { id: 1, type: "key", key: "Escape" },
+    { id: 2, type: "key", key: "ArrowDown" },
+  ]);
+  await expect(page.locator('[data-focus="home-movie:693134"]')).toBeFocused();
+});
+
+test("phone polling does not rerender the application", async ({ page }) => {
+  await directHost(page);
+  await mockPhone(page);
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  const before = await page.evaluate(
+    () =>
+      (window as unknown as { cinesphereRenders?: number }).cinesphereRenders,
+  );
+  await page.waitForTimeout(1600);
+  const after = await page.evaluate(
+    () =>
+      (window as unknown as { cinesphereRenders?: number }).cinesphereRenders,
+  );
+  expect((after ?? 0) - (before ?? 0)).toBeLessThanOrEqual(1);
+});

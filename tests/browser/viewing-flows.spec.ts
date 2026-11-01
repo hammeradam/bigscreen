@@ -284,3 +284,59 @@ test("selected season survives recommendations and web-player Back", async ({
   await page.keyboard.press("Escape");
   await expect(page.locator('[data-focus="season-2"]')).toHaveClass(/selected/);
 });
+
+test("selecting a season keeps its focus and scroll position", async ({
+  page,
+}) => {
+  const show = catalog.find((m) => m.type === "tv" && m.id === 100088)!;
+  await page.route(`https://api.themoviedb.org/3/tv/${show.id}?**`, (route) =>
+    route.fulfill({
+      json: {
+        id: show.id,
+        name: show.title,
+        seasons: [1, 2, 3].map((number) => ({
+          season_number: number,
+          name: `Season ${number}`,
+          episode_count: 12,
+        })),
+      },
+    }),
+  );
+  await page.route(
+    `https://api.themoviedb.org/3/tv/${show.id}/season/*?**`,
+    (route) => {
+      const season = Number(
+        new URL(route.request().url()).pathname.split("/").pop(),
+      );
+      return route.fulfill({
+        json: {
+          episodes: Array.from({ length: 12 }, (_, index) => ({
+            id: season * 100 + index + 1,
+            episode_number: index + 1,
+            season_number: season,
+            name: `Episode ${index + 1}`,
+            air_date: "2020-01-01",
+          })),
+        },
+      });
+    },
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+  await page
+    .getByRole("button", { name: `Details for ${show.title}`, exact: true })
+    .click();
+  await page.locator(".details-page").evaluate((element) => {
+    element.scrollTop = 240;
+  });
+  await page.locator('[data-focus="season-2"]').click();
+  await page.waitForTimeout(200);
+  await expect(page.locator('[data-focus="season-2"]')).toBeFocused();
+  // The new episode list may change layout, but the screen must not jump to
+  // the top (scrollTop 0) and re-focus the Back control.
+  expect(
+    await page
+      .locator(".details-page")
+      .evaluate((element) => element.scrollTop),
+  ).toBeGreaterThan(0);
+});

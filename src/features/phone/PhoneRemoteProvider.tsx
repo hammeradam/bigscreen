@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -26,8 +27,6 @@ type PhoneRemoteValue = {
   busy: boolean;
   direct: boolean;
   enabled: boolean;
-  registerDispatch: (dispatch: DispatchCommand) => void;
-  setEnabled: (enabled: boolean) => void;
   openDialog: () => void;
   closeDialog: () => void;
   approve: () => void;
@@ -35,12 +34,23 @@ type PhoneRemoteValue = {
   renew: () => void;
   disconnect: () => void;
 };
+type PhoneActionsValue = {
+  registerDispatch: (dispatch: DispatchCommand) => void;
+  setEnabled: (enabled: boolean) => void;
+};
 type DispatchCommand = (command: RemoteCommand) => Promise<void>;
 const PhoneRemoteContext = createContext<PhoneRemoteValue | null>(null);
+const PhoneActionsContext = createContext<PhoneActionsValue | null>(null);
 export function usePhoneRemote() {
   const value = useContext(PhoneRemoteContext);
   if (!value)
     throw new Error("Phone remote controls require PhoneRemoteProvider.");
+  return value;
+}
+export function usePhoneRemoteActions() {
+  const value = useContext(PhoneActionsContext);
+  if (!value)
+    throw new Error("Phone remote actions require PhoneRemoteProvider.");
   return value;
 }
 export function PhoneRemoteProvider({ children }: { children: ReactNode }) {
@@ -125,8 +135,6 @@ export function PhoneRemoteProvider({ children }: { children: ReactNode }) {
     busy,
     direct,
     enabled,
-    registerDispatch,
-    setEnabled,
     openDialog,
     closeDialog,
     approve: () => pending && void act("/tv/approve", { id: pending.id }),
@@ -134,10 +142,16 @@ export function PhoneRemoteProvider({ children }: { children: ReactNode }) {
     renew: () => void act("/tv/pairing"),
     disconnect: () => void act("/tv/disconnect"),
   };
+  const actions = useMemo<PhoneActionsValue>(
+    () => ({ registerDispatch, setEnabled }),
+    [registerDispatch, setEnabled],
+  );
   return (
-    <PhoneRemoteContext.Provider value={value}>
-      {children}
-      <PhonePairingDialog open={open} dismissed={dismissed} />
-    </PhoneRemoteContext.Provider>
+    <PhoneActionsContext.Provider value={actions}>
+      <PhoneRemoteContext.Provider value={value}>
+        {children}
+        <PhonePairingDialog open={open} dismissed={dismissed} />
+      </PhoneRemoteContext.Provider>
+    </PhoneActionsContext.Provider>
   );
 }
