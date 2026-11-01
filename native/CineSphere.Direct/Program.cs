@@ -77,32 +77,6 @@ internal sealed class DirectApp : NUIApplication
                 }
                 catch { }
             };
-            // A fault inside a native callback can be caught and swallowed. Record
-            // the first occurrence of each distinct managed exception so a silent
-            // failure still leaves evidence in the journal.
-            var firstChance = new HashSet<string>();
-            AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
-            {
-                try
-                {
-                    var exception = e.Exception;
-                    var type = exception.GetType().Name;
-                    if (type is "OperationCanceledException" or "TaskCanceledException" or "ObjectDisposedException" or "HttpListenerException" or "IOException" or "DirectoryNotFoundException" or "FileNotFoundException" or "SocketException" or "JsonException")
-                        return;
-                    var stack = exception.StackTrace ?? "";
-                    int line = stack.IndexOf('\n');
-                    var frame = (line < 0 ? stack : stack.Substring(0, line)).Trim();
-                    if (frame.Length > 160)
-                        frame = frame.Substring(0, 160);
-                    lock (firstChance)
-                    {
-                        if (firstChance.Count >= 8 || !firstChance.Add(type + "|" + frame))
-                            return;
-                    }
-                    journal.Record("first-chance: " + type + " " + frame);
-                }
-                catch { }
-            };
             AppDomain.CurrentDomain.ProcessExit += (_, _) => { journal.Record("process-exit"); journal.Dispose(); };
             _ = journal.FlushAsync();
             server.Start();

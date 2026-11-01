@@ -180,7 +180,6 @@ public sealed class HostController : IDisposable
         var sequence = remote.RecordKeyReceived();
         Trace(HostStage.FocusStart, sequence, KeyDetail(key));
         surface.FocusApp();
-        Trace(HostStage.FocusReady, sequence, KeyDetail(key));
         // The dispatch is first and unconditional; the focus report is
         // best-effort and must never affect navigation.
         Evaluate("(()=>{(document.activeElement||document).dispatchEvent(new KeyboardEvent('keydown'," + JsonSerializer.Serialize(new

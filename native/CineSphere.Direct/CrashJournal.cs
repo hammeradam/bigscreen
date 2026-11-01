@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using CineSphere.Direct.Host;
@@ -24,13 +23,10 @@ public sealed class CrashJournal : IDisposable
     private readonly DateTimeOffset startedAt = DateTimeOffset.UtcNow;
     private readonly object writeGate = new();
     private Task activeWrite = Task.CompletedTask;
-    private long lastFlushAt;
     private bool disposed;
     private string? writeError;
     private object tree = new { totalBytes = 0L, count = 0, processes = Array.Empty<object>() };
     private long treeAt;
-    private (long? Usage, long? Limit) cgroup;
-    private long cgroupAt;
 
     public CrashJournal(string directory, Func<object> health)
     {
@@ -47,44 +43,25 @@ public sealed class CrashJournal : IDisposable
         }
         catch (Exception ex) { writeError = ex.GetType().Name; }
         Record("startup");
-        Record("proc: " + Probe());
-        timer = new System.Threading.Timer(_ => { _ = FlushAsync(); }, null, TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(250));
+        timer = new System.Threading.Timer(_ => { _ = FlushAsync(); }, null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
     }
 
     public void Record(string stage) => Append(new { at = DateTimeOffset.UtcNow, stage = stage.Length > 2048 ? stage.Substring(0, 2048) : stage });
     public void Record(HostTrace trace) => Append(new { at = trace.At, stage = trace.Stage.ToString(), mode = trace.Mode.ToString(), generation = trace.Generation, operationId = trace.OperationId, detail = trace.Detail });
     private void Append(object entry)
     {
-        bool flush;
         lock (gate)
         {
             events.Enqueue(entry);
             while (events.Count > Limit)
                 events.Dequeue();
-            // Persist stage changes promptly: an abrupt kill can lose whatever has
-            // not reached disk, and the final input stage is the evidence we need.
-            var now = Environment.TickCount64;
-            flush = now - lastFlushAt >= 100;
-            if (flush)
-                lastFlushAt = now;
         }
-        if (flush)
-            _ = FlushAsync();
     }
 
     public object Snapshot()
     {
-        // Listing is bounded and outside the journal lock so a slow or denied
-        // crash directory never delays the writer.
-        var dumps = CrashDumps();
         lock (gate)
-            return new
-            {
-                previous,
-                current = Current(),
-                writeError,
-                crashDumps = dumps
-            };
+            return new { previous, current = Current(), writeError };
     }
 
     // gate is held by callers. The file contains only this run, so previous
@@ -115,18 +92,13 @@ public sealed class CrashJournal : IDisposable
             }
             catch { }
             // The WebView engine runs outside this process. Sample the whole
-            // process tree and, when readable, the owning cgroup so a platform
-            // memory kill is visible instead of looking like a healthy app.
+            // process tree so a platform memory kill is visible instead of
+            // looking like a healthy app.
             var now = Environment.TickCount64;
             if (now - treeAt >= 1000)
             {
                 tree = CaptureTree();
                 treeAt = now;
-            }
-            if (now - cgroupAt >= 1000)
-            {
-                cgroup = CaptureCgroup();
-                cgroupAt = now;
             }
             var sample = new
             {
@@ -134,7 +106,6 @@ public sealed class CrashJournal : IDisposable
                 residentBytes,
                 managedBytes = GC.GetTotalMemory(false),
                 tree,
-                cgroup = new { usageBytes = cgroup.Usage, limitBytes = cgroup.Limit },
                 system = SystemMemory(),
                 health = health()
             };
@@ -223,79 +194,6 @@ public sealed class CrashJournal : IDisposable
         return new { totalBytes = total, count = processes.Count, processes = processes.ToArray() };
     }
 
-    // cgroup v2 and v1 layouts, whichever this platform exposes.
-    private static (long? Usage, long? Limit) CaptureCgroup()
-    {
-        try
-        {
-            foreach (var line in File.ReadLines("/proc/self/cgroup"))
-            {
-                var parts = line.Split(':', 3);
-                if (parts.Length != 3)
-                    continue;
-                var path = parts[2].Trim();
-                if (parts[1].Length == 0)
-                {
-                    var root = "/sys/fs/cgroup" + path;
-                    var usage = ReadNumber(Path.Combine(root, "memory.current"));
-                    var limit = ReadNumber(Path.Combine(root, "memory.max"));
-                    if (usage != null || limit != null)
-                        return (usage, limit);
-                }
-                else if (parts[1] == "memory")
-                {
-                    var root = "/sys/fs/cgroup/memory" + path;
-                    var usage = ReadNumber(Path.Combine(root, "memory.usage_in_bytes"));
-                    var limit = ReadNumber(Path.Combine(root, "memory.limit_in_bytes"));
-                    if (usage != null || limit != null)
-                        return (usage, limit);
-                }
-            }
-        }
-        catch { }
-        return (null, null);
-    }
-
-    private static long? ReadNumber(string path)
-    {
-        try
-        {
-            var text = File.ReadAllText(path).Trim();
-            if (text == "max")
-                return null;
-            return long.TryParse(text, out var value) ? value : null;
-        }
-        catch { return null; }
-    }
-
-    // One-time visibility probe: which cgroup layout the sandbox exposes and how
-    // much memory the platform reports overall. Paths and counters only.
-    private static string Probe()
-    {
-        var parts = new List<string>();
-        try
-        {
-            var lines = File.ReadLines("/proc/self/cgroup").Take(3).ToArray();
-            parts.Add("cgroup=" + string.Join("|", lines));
-        }
-        catch (Exception ex) { parts.Add("cgroup=" + ex.GetType().Name); }
-        try
-        {
-            if (!Directory.Exists("/sys/fs/cgroup"))
-                parts.Add("cgroupfs=missing");
-            else
-            {
-                var entries = Directory.GetFileSystemEntries("/sys/fs/cgroup").OrderBy(x => x, StringComparer.Ordinal).Take(8).Select(Path.GetFileName);
-                parts.Add("cgroupfs=" + string.Join(",", entries));
-            }
-        }
-        catch (Exception ex) { parts.Add("cgroupfs=" + ex.GetType().Name); }
-        var (total, available) = ReadSystemMemory();
-        parts.Add("memTotal=" + (total?.ToString() ?? "null"));
-        parts.Add("memAvailable=" + (available?.ToString() ?? "null"));
-        return string.Join(" ", parts);
-    }
-
     private static object SystemMemory()
     {
         var (total, available) = ReadSystemMemory();
@@ -328,42 +226,6 @@ public sealed class CrashJournal : IDisposable
             return null;
         var value = line.Substring(colon + 1).Trim().Split(' ')[0];
         return long.TryParse(value, out var kilobytes) ? kilobytes * 1024 : null;
-    }
-
-    // Tizen keeps native crash dumps here. SDB refuses to pull from this path,
-    // but the application itself may be able to list it; names and sizes only.
-    private static object CrashDumps()
-    {
-        var results = new List<object>();
-        foreach (var root in new[] { "/opt/usr/share/crash/dump", "/opt/usr/share/crash", "/var/crash" })
-        {
-            try
-            {
-                if (!Directory.Exists(root))
-                {
-                    results.Add(new { root, exists = false });
-                    continue;
-                }
-                var files = new List<object>();
-                foreach (var file in Directory.EnumerateFiles(root))
-                {
-                    var name = Path.GetFileName(file);
-                    if (!name.Contains("cinesphere", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    try
-                    {
-                        var info = new FileInfo(file);
-                        files.Add(new { name = info.Name, bytes = info.Length, at = info.LastWriteTimeUtc });
-                    }
-                    catch { }
-                    if (files.Count >= 8)
-                        break;
-                }
-                results.Add(new { root, exists = true, files = files.ToArray() });
-            }
-            catch (Exception ex) { results.Add(new { root, exists = (bool?)null, error = ex.GetType().Name }); }
-        }
-        return results.ToArray();
     }
 
     public void Dispose()
