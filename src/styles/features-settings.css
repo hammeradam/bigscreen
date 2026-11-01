@@ -1,0 +1,201 @@
+.settings-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-top: var(--space-2xl);
+}
+.settings-page h1 {
+  font-size: var(--font-page);
+}
+.settings-page .page-description {
+  font-size: var(--font-label);
+  margin-bottom: var(--space-xl);
+}
+.settings-columns {
+  display: flex;
+}
+.settings-panel {
+  width: 50%;
+  padding: var(--space-xl);
+  border: var(--border-thin) solid #ffffff10;
+  background: #101a25;
+  border-radius: 0.5rem;
+}
+.settings-panel + .settings-panel {
+  margin-left: var(--space-lg);
+}
+.panel-heading {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--space-md);
+}
+.panel-heading > svg {
+  margin-right: var(--space-sm);
+  color: #8da7bb;
+}
+.panel-heading h2 {
+  font-size: var(--font-lead);
+}
+.settings-panel > p {
+  font-size: var(--font-label);
+  color: #9faebc;
+  margin-bottom: var(--space-lg);
+}
+.settings-panel p.fine-print {
+  font-size: var(--font-caption);
+  margin-top: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.settings-panel .button {
+  font-size: var(--font-label);
+}
+.settings-panel label,
+.modal label {
+  display: block;
+  color: #b9c8d4;
+  font-size: var(--font-small);
+  margin: var(--space-md) 0 var(--space-sm);
+}
+input {
+  width: 100%;
+  background: #0a121b;
+  border: var(--border-thin) solid #42576a;
+  border-radius: var(--radius-control);
+  padding: var(--space-md) var(--space-md);
+  color: white;
+  height: 2.75rem;
+  font-size: var(--font-body);
+}
+input::placeholder {
+  color: #657c90;
+}
+.setting-row {
+  width: 100%;
+  justify-content: space-between;
+  border: 0;
+  border-bottom: var(--border-thin) solid #ffffff0c;
+  border-radius: 0;
+  background: transparent;
+  padding: var(--space-md) 0;
+  text-align: left;
+  white-space: normal;
+}
+.setting-row strong {
+  display: block;
+  font-weight: 500;
+  font-size: var(--font-label);
+}
+.setting-row small {
+  display: block;
+  font-size: var(--font-caption);
+  line-height: 1.45;
+  color: #8196a7;
+  margin-top: var(--space-xs);
+  max-width: 21.25rem;
+}
+.setting-row:focus small {
+  color: #405064;
+}
+.setting-row:focus {
+  border-radius: 0.25rem;
+  padding-left: var(--space-sm);
+  padding-right: var(--space-sm);
+}
+.toggle {
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
+  height: 1.25rem;
+  border-radius: 0.875rem;
+  background: #344556;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: var(--space-2xs);
+}
+.toggle:after {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  background: #bac9d4;
+  border-radius: 50%;
+}
+.toggle.on {
+  background: #627f94;
+  justify-content: flex-end;
+}
+.toggle.on:after {
+  background: #fff;
+}
+.toggle svg {
+  color: #fff;
+  width: 0.625rem;
+}
+.setting-language {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-md);
+  font-size: var(--font-label);
+}
+.connection-status {
+  display: flex;
+  align-items: center;
+  font-size: var(--font-caption);
+  letter-spacing: 0.02rem;
+  color: #a0b5c4;
+  margin-top: var(--space-lg);
+}
+.connection-status.live i {
+  background: #8fd7b2;
+}
+.settings-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--space-lg) 0;
+  color: #8197a9;
+  font-size: var(--font-small);
+}
+.settings-bottom > span {
+  display: flex;
+  align-items: center;
+}
+.settings-bottom svg {
+  margin-right: var(--space-sm);
+}
+.credits {
+  border-top: var(--border-thin) solid #ffffff12;
+  margin-top: var(--space-xl);
+  padding: var(--space-xl) 0;
+}
+.credits h2 {
+  font-size: var(--font-body);
+}
+.credits h2 > span {
+  font-size: var(--font-caption);
+  color: #7891a3;
+  margin-left: var(--space-md);
+}
+.credits p {
+  font-size: var(--font-small);
+  margin-top: var(--space-md);
+  color: #a4b2bf;
+}
+.credits p.fine-print {
+  font-size: var(--font-caption);
+}
+.tmdb-link {
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--space-md);
+  color: #9cb5c8;
+}
+.tmdb-link img {
+  width: 6.25rem;
+  max-height: 1.625rem;
+}
+.tmdb-link svg {
+  margin-left: var(--space-sm);
+}

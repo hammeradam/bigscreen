@@ -1,0 +1,133 @@
+/* Poster art is 2:3 everywhere; backdrop and episode art is 16:9.
+   Percentage padding supports older TV engines without aspect-ratio. */
+.card-art::before {
+  content: "";
+  display: block;
+  padding-top: 150%;
+}
+.wide.media-card .card-art::before,
+.episode-card .card-art::before {
+  padding-top: 56.25%;
+}
+.card-art > .artwork {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* Discovery and input refinements retain the proportional TV canvas. */
+.brand-dot,
+.featured-label {
+  color: var(--accent);
+}
+.featured-label {
+  font-size: var(--font-small);
+  letter-spacing: 0.15rem;
+  margin-bottom: var(--space-md);
+}
+.hero .primary {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.header-tools .nav-active {
+  background: #eac38b20;
+  color: var(--accent);
+}
+.search-nav {
+  background: #ffffff08;
+  border-radius: 1.5rem;
+  padding: var(--space-sm) var(--space-lg);
+  font-size: var(--font-label);
+}
+.section-heading > span {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+.button.selected:focus,
+.header-tools .button:focus {
+  background: #fff;
+  color: #111922;
+}
+.search-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 var(--border-thin) var(--accent);
+}
+.search-field > input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  padding: var(--space-md);
+  outline-offset: 0;
+}
+.search-field > input:focus {
+  outline: none;
+}
+.search-field > input::placeholder {
+  color: #a2b2c1;
+}
+.search-help {
+  font-size: var(--font-caption);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.result-count {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+  margin: calc(-1 * var(--space-sm)) 0 var(--space-lg);
+}
+@media (hover: hover) {
+  .button:hover:not(:focus):not(:disabled) {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 var(--border-thin) var(--accent);
+  }
+  .media-card:hover:not(:focus) .card-art {
+    box-shadow: 0 0 0 var(--border-strong) #eac38b80;
+  }
+  .media-card:hover .card-title {
+    color: var(--accent);
+  }
+}
+
+/* Compact header controls retain clearance for the outer focus ring. */
+.topbar .header-tools .button {
+  min-height: 2.25rem;
+  height: 2.25rem;
+}
+
+.browse-controls {
+  margin-top: var(--space-xl);
+  padding-bottom: var(--space-sm);
+  border-bottom: var(--border-thin) solid #ffffff12;
+}
+.browse-control-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.control-label {
+  flex: 0 0 4rem;
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+.browse-control-row .filter-row {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  margin-bottom: var(--space-xs);
+}
+.browse-summary {
+  min-height: 2rem;
+  padding: var(--space-sm) 0;
+  margin: var(--space-xs) 0 var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+
+.browse-page .button[aria-disabled="true"] {
+  opacity: 0.65;
+  cursor: progress;
+}

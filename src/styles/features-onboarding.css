@@ -1,0 +1,187 @@
+.onboarding {
+  padding: 1.5rem var(--page-gutter) 1rem;
+  background: radial-gradient(ellipse at 80% 20%, #25313a 0%, #080e14 65%);
+}
+.onboarding-brand {
+  display: flex;
+  align-items: center;
+  font-size: var(--font-section);
+  font-weight: 700;
+}
+.onboarding-brand img {
+  width: 2.25rem;
+  margin-right: var(--space-sm);
+}
+.onboarding-brand > span {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  letter-spacing: 0.12rem;
+  font-weight: 400;
+}
+.welcome-panel {
+  max-width: 42rem;
+  margin: 3rem auto 2rem;
+  text-align: center;
+}
+.onboarding-symbol {
+  display: inline-flex;
+  padding: 1.25rem;
+  background: #eac38b14;
+  border: var(--border-thin) solid #eac38b50;
+  border-radius: 1rem;
+  color: var(--accent);
+  margin-bottom: 1.5rem;
+}
+.welcome-panel .eyebrow {
+  justify-content: center;
+  color: var(--accent);
+}
+.welcome-panel h1 {
+  font-size: var(--font-detail);
+  margin-bottom: 1rem;
+}
+.welcome-panel > p {
+  max-width: 34rem;
+  margin: 1rem auto;
+  color: var(--text-secondary);
+}
+.setup-benefits {
+  display: flex;
+  justify-content: space-between;
+  padding: 1.5rem 0;
+  margin: 1rem 0;
+  border-top: var(--border-thin) solid #ffffff18;
+  border-bottom: var(--border-thin) solid #ffffff18;
+  font-size: var(--font-small);
+}
+.onboarding .primary {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.onboarding-credit {
+  text-align: center;
+  color: #a3b3c2;
+  font-size: var(--font-caption);
+  margin-top: 1.5rem;
+}
+.connect-panel {
+  max-width: 65rem;
+  margin: 1rem auto 0;
+}
+.connect-panel .eyebrow {
+  color: var(--accent);
+  margin: 0.75rem 0;
+}
+.connect-panel h1 {
+  font-size: var(--font-heading);
+}
+.onboarding-columns {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 1.5rem;
+}
+.setup-guide {
+  width: 50%;
+  padding-right: 3rem;
+}
+.setup-guide ol {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+.setup-guide li {
+  padding-left: 0.5rem;
+  margin-bottom: 1.5rem;
+  color: var(--accent);
+}
+.setup-guide strong {
+  font-size: var(--font-body);
+  color: #f4f6f8;
+}
+.setup-guide p {
+  font-size: var(--font-small);
+  color: var(--text-secondary);
+  margin-top: 0.5rem;
+}
+.setup-guide a {
+  display: inline-block;
+  color: var(--accent);
+  font-size: var(--font-small);
+  margin-top: 0.5rem;
+}
+.setup-form {
+  width: 50%;
+  padding: 1.5rem;
+  border: var(--border-thin) solid #ffffff20;
+  border-radius: 0.75rem;
+  background: #101b27;
+}
+.setup-form > svg {
+  color: var(--accent);
+  margin-bottom: 0.75rem;
+}
+.setup-form h2 {
+  margin-bottom: 1rem;
+}
+.setup-form label {
+  display: block;
+  font-size: var(--font-small);
+  margin-bottom: 0.5rem;
+}
+.setup-form .text-button {
+  font-size: var(--font-small);
+}
+.setup-form .primary {
+  width: 100%;
+  margin: 1rem 0 0.5rem;
+}
+.setup-form .fine-print {
+  color: var(--text-secondary);
+}
+.setup-error {
+  font-size: var(--font-small);
+  margin-top: 0.75rem;
+}
+
+.setup-benefits > span {
+  flex: 1;
+}
+.setup-benefits > span + span {
+  margin-left: 1.5rem;
+}
+
+.continue-shelf .section-heading {
+  gap: 1rem;
+}
+.continue-shelf .section-heading h2 {
+  margin-right: auto;
+}
+.continue-shelf .section-heading [role="status"] {
+  max-width: 23rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.continue-item {
+  flex: 0 0 23%;
+  min-width: 0;
+}
+.continue-item .wide.media-card {
+  width: 100%;
+}
+.continue-remove {
+  margin-top: 0.625rem;
+  width: 100%;
+}
+.continue-empty {
+  color: var(--text-secondary);
+  padding: 0.75rem 0;
+}
+.episode-item {
+  flex: 0 0 20%;
+  min-width: 0;
+  margin-right: var(--space-lg);
+}
+.episode-item .episode-card {
+  width: 100%;
+}

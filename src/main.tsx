@@ -6,7 +6,16 @@ import { FatalRecovery } from "./app/FatalRecovery";
 import { PhoneRemoteProvider } from "./features/phone/PhoneRemoteProvider";
 import "./styles/tokens.css";
 import "./styles/base.css";
-import "./styles/features.css";
+import "./styles/features-shell.css";
+import "./styles/features-details.css";
+import "./styles/features-search.css";
+import "./styles/features-settings.css";
+import "./styles/features-overlays.css";
+import "./styles/features-playback.css";
+import "./styles/features-refinements.css";
+import "./styles/features-onboarding.css";
+import "./styles/features-recovery.css";
+import "./styles/features-player-states.css";
 import "./styles/controls.css";
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
