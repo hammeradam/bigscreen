@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Database, KeyRound, Monitor, ArrowUpRight } from "lucide-react";
-import { isDirectHost, launchDirectEdition } from "../platform/runtime";
-import { validateToken } from "../lib/connection";
-import type { Preferences } from "../types";
-import { PhoneConnectButton } from "../features/phone/PhoneConnectButton";
-import { Button } from "./UI";
+import { isDirectHost, launchDirectEdition } from "../../platform/runtime";
+import { validateToken } from "../../lib/connection";
+import type { Preferences } from "../../types";
+import { PhoneConnectButton } from "../phone/PhoneConnectButton";
+import { Button } from "../../components/UI";
 export function Settings({
   preferences,
   save,

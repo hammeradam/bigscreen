@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ExternalLink, RotateCw, Play } from "lucide-react";
-import type { Episode, Media } from "../types";
-import { directProviderEvent, isDirectHost } from "../platform/runtime";
-import { launchCursorPlayer } from "../lib/cursorPlayer";
-import { rememberPlayerDetails } from "../lib/playerReturn";
-import { focusById } from "../lib/remote";
-import { Button } from "./UI";
+import type { Episode, Media } from "../../types";
+import { directProviderEvent, isDirectHost } from "../../platform/runtime";
+import { launchCursorPlayer } from "../../lib/cursorPlayer";
+import { rememberPlayerDetails } from "../../lib/playerReturn";
+import { focusById } from "../../lib/remote";
+import { Button } from "../../components/UI";
 
 export function WebPlayer(props: Parameters<typeof LegacyWebPlayer>[0]) {
   return isDirectHost() ? (

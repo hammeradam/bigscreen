@@ -1,13 +1,21 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { detailsQuery, seasonQuery } from "../features/catalog/queries";
-import { useSeriesContinuation } from "../features/catalog/useSeriesContinuation";
+import { detailsQuery, seasonQuery } from "./queries";
+import { useSeriesContinuation } from "./useSeriesContinuation";
 import { ArrowLeft, BookmarkPlus, Check, Star, Clock } from "lucide-react";
-import type { Media, Episode, Progress } from "../types";
-import { mediaKey, playbackKey } from "../types";
-import { isWatched, latestProgress } from "../lib/progress";
-import { CatalogClient, image } from "../lib/tmdb";
-import { Artwork, Button, Card, Empty, Loading, PlayIcon, Shelf } from "./UI";
+import type { Media, Episode, Progress } from "../../types";
+import { mediaKey, playbackKey } from "../../types";
+import { isWatched, latestProgress } from "../../lib/progress";
+import { CatalogClient, image } from "../../lib/tmdb";
+import {
+  Artwork,
+  Button,
+  Card,
+  Empty,
+  Loading,
+  PlayIcon,
+  Shelf,
+} from "../../components/UI";
 export function Details({
   media,
   initialSeason,
@@ -21,6 +29,7 @@ export function Details({
   progress,
   external,
   markWatched,
+  onSeasonChange,
 }: {
   media: Media;
   initialSeason?: number;
@@ -34,6 +43,7 @@ export function Details({
   progress: Progress[];
   external?: boolean;
   markWatched: (media: Media, episode?: Episode) => Promise<void>;
+  onSeasonChange?: (season: number) => void;
 }) {
   const detailResult = useQuery(detailsQuery(client, media));
   const details = detailResult.data ?? media;
@@ -196,7 +206,10 @@ export function Details({
                     key={s.number}
                     id={`season-${s.number}`}
                     className={season === s.number ? "selected" : ""}
-                    onClick={() => setSeason(s.number)}
+                    onClick={() => {
+                      setSeason(s.number);
+                      onSeasonChange?.(s.number);
+                    }}
                   >
                     {s.name}
                   </Button>

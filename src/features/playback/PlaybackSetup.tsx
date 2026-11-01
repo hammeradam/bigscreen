@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { Preferences } from "../types";
-import { isDirectHost } from "../platform/runtime";
-import { Button, Modal } from "./UI";
+import type { Preferences } from "../../types";
+import { isDirectHost } from "../../platform/runtime";
+import { Button, Modal } from "../../components/UI";
 export function PlaybackSetup({
   current,
   cancel,

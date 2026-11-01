@@ -9,6 +9,7 @@ export interface ViewMemory {
     symbols: boolean;
     keyboard: boolean;
   };
+  details?: { season?: number };
 }
 const scrollContainers =
   ".scroll-page, .shelf-track, .search-results, .filter-row, .season-switch, .episode-track";

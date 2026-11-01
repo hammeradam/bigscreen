@@ -208,3 +208,79 @@ test("TV details keep remote focus and do not play an empty season", async ({
   );
   await expect(page.locator('[data-focus="details-play"]')).toBeDisabled();
 });
+
+test("selected season survives recommendations and web-player Back", async ({
+  page,
+}) => {
+  const show = catalog.find((m) => m.type === "tv" && m.id === 100088)!;
+  await page.route(`https://api.themoviedb.org/3/tv/${show.id}?**`, (route) =>
+    route.fulfill({
+      json: {
+        id: show.id,
+        name: show.title,
+        seasons: [1, 2, 3].map((number) => ({
+          season_number: number,
+          name: `Season ${number}`,
+          episode_count: 1,
+        })),
+        recommendations: {
+          results: [
+            {
+              id: 1396,
+              title: "Breaking Bad",
+              media_type: "tv",
+              poster_path: null,
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.route(
+    `https://api.themoviedb.org/3/tv/${show.id}/season/*?**`,
+    (route) => {
+      const season = Number(
+        new URL(route.request().url()).pathname.split("/").pop(),
+      );
+      return route.fulfill({
+        json: {
+          episodes: [
+            {
+              id: season * 100 + 1,
+              episode_number: 1,
+              season_number: season,
+              name: `Season ${season} episode`,
+              air_date: "2020-01-01",
+            },
+          ],
+        },
+      });
+    },
+  );
+  await page.route("https://vidsrc.buzz/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<h1>Provider fixture</h1>",
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator('[data-focus="settings-provider-vidsrc"]').click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+  await page
+    .getByRole("button", { name: `Details for ${show.title}`, exact: true })
+    .click();
+  await page.locator('[data-focus="season-2"]').click();
+  await expect(page.locator('[data-focus="season-2"]')).toHaveClass(/selected/);
+  await page.locator('[data-focus="similar-tv:1396"]').click();
+  await expect(
+    page.getByRole("heading", { name: "Breaking Bad", exact: true }),
+  ).toBeVisible();
+  await page.locator('[data-focus="details-back"]').click();
+  await expect(page.locator('[data-focus="season-2"]')).toHaveClass(/selected/);
+  await page.locator('[data-focus="details-play"]').click();
+  await expect(page.locator(".embed-content iframe")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-focus="season-2"]')).toHaveClass(/selected/);
+});

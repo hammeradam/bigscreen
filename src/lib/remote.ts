@@ -36,27 +36,41 @@ export function nextFocus(
   }
   return winner;
 }
-export function focusById(id?: string, options?: FocusOptions) {
-  const elements = Array.from(
-    document.querySelectorAll<HTMLElement>("[data-focus]"),
-  );
-  const target =
-    elements.find((el) => el.dataset.focus === id) ||
-    elements.find((el) => !el.matches(":disabled"));
-  target?.focus(options);
+export function focusScope(): ParentNode {
+  return document.querySelector<HTMLElement>("[data-focus-scope]") || document;
 }
-export function moveFocus(direction: Direction) {
-  const modal = document.querySelector<HTMLElement>("[data-focus-scope]");
-  const scope: HTMLElement | Document = modal || document;
-  const elements = Array.from(
-    scope.querySelectorAll<HTMLElement>("[data-focus]"),
-  ).filter(
+export function focusableElements(scope: ParentNode = focusScope()) {
+  return Array.from(scope.querySelectorAll<HTMLElement>("[data-focus]")).filter(
     (el) =>
       !el.matches(":disabled") &&
       el.offsetWidth &&
       el.offsetHeight &&
       getComputedStyle(el).visibility !== "hidden",
   );
+}
+export function focusById(id?: string, options?: FocusOptions) {
+  const scope = focusScope();
+  const elements = focusableElements(scope);
+  const target = elements.find((el) => el.dataset.focus === id);
+  if (target) {
+    target.focus(options);
+    return;
+  }
+  // A control that exists but is currently disabled/hidden must not steal
+  // focus from a deliberate selection; only an absent target falls back.
+  if (
+    id &&
+    Array.from(scope.querySelectorAll<HTMLElement>("[data-focus]")).some(
+      (el) => el.dataset.focus === id,
+    )
+  )
+    return;
+  elements[0]?.focus(options);
+}
+export function moveFocus(direction: Direction) {
+  const modal = document.querySelector<HTMLElement>("[data-focus-scope]");
+  const scope: ParentNode = modal || document;
+  const elements = focusableElements(scope);
   const active = document.activeElement as HTMLElement;
   const current = elements.find((el) => el === active);
   if (!current) {

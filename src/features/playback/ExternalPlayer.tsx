@@ -1,5 +1,5 @@
-import type { Episode, Media } from "../types";
-import { constructCinezoUrl } from "../lib/cinezo";
+import type { Episode, Media } from "../../types";
+import { constructCinezoUrl } from "../../lib/cinezo";
 import { WebPlayer } from "./WebPlayer";
 
 export function ExternalPlayer(props: {

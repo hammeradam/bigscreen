@@ -10,12 +10,18 @@ import {
   VolumeX,
   Settings2,
 } from "lucide-react";
-import type { Episode, Media, Preferences, Progress, Source } from "../types";
-import { playbackKey } from "../types";
-import { storage } from "../lib/storage";
-import { clock, resumePosition } from "../lib/media";
-import { focusById } from "../lib/remote";
-import { Button, Modal } from "./UI";
+import type {
+  Episode,
+  Media,
+  Preferences,
+  Progress,
+  Source,
+} from "../../types";
+import { playbackKey } from "../../types";
+import { storage } from "../../lib/storage";
+import { clock, resumePosition } from "../../lib/media";
+import { focusById } from "../../lib/remote";
+import { Button, Modal } from "../../components/UI";
 export function Player({
   media,
   episode,

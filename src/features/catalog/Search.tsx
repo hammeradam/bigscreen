@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { searchQuery } from "../features/catalog/queries";
+import { searchQuery } from "./queries";
 import { Search as SearchIcon, Delete, ArrowLeft, X } from "lucide-react";
-import type { ViewMemory } from "../lib/viewMemory";
-import type { Media } from "../types";
-import { CatalogClient } from "../lib/tmdb";
-import { focusById } from "../lib/remote";
-import { Button, Card, Empty, Loading } from "./UI";
+import type { ViewMemory } from "../../lib/viewMemory";
+import type { Media } from "../../types";
+import { CatalogClient } from "../../lib/tmdb";
+import { focusById } from "../../lib/remote";
+import { Button, Card, Empty, Loading } from "../../components/UI";
 export function Search({
   client,
   open,

@@ -1,5 +1,5 @@
-import type { Episode, Media } from "../types";
-import { vidsrcUrl } from "../lib/providers";
+import type { Episode, Media } from "../../types";
+import { vidsrcUrl } from "../../lib/providers";
 import { WebPlayer } from "./WebPlayer";
 
 export function EmbeddedPlayer(props: {

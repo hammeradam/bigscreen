@@ -4,13 +4,13 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { browseQuery, genresQuery } from "../features/catalog/queries";
+import { browseQuery, genresQuery } from "./queries";
 import { ArrowRight } from "lucide-react";
-import type { ViewMemory } from "../lib/viewMemory";
-import { mediaKey, type Media, type MediaType } from "../types";
-import { CatalogClient, type DiscoverSort } from "../lib/tmdb";
-import { focusById } from "../lib/remote";
-import { Button, Card, Empty, Loading } from "./UI";
+import type { ViewMemory } from "../../lib/viewMemory";
+import { mediaKey, type Media, type MediaType } from "../../types";
+import { CatalogClient, type DiscoverSort } from "../../lib/tmdb";
+import { focusById } from "../../lib/remote";
+import { Button, Card, Empty, Loading } from "../../components/UI";
 
 const sorts: [DiscoverSort, string][] = [
   ["popular", "Popular"],

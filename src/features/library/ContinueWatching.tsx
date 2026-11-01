@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { Progress } from "../types";
-import { focusById } from "../lib/remote";
-import { Button, Card } from "./UI";
+import type { Progress } from "../../types";
+import { focusById } from "../../lib/remote";
+import { Button, Card } from "../../components/UI";
 
 export function ContinueWatching({
   items,

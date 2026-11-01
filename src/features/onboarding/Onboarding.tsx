@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Film, KeyRound } from "lucide-react";
-import { validateToken } from "../lib/connection";
-import { Button } from "./UI";
+import { validateToken } from "../../lib/connection";
+import { Button } from "../../components/UI";
 
 export function Onboarding({
   started,
