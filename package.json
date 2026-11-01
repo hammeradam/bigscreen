@@ -18,7 +18,12 @@
     "package:install": "/Users/hammeradam/tizen-studio/tools/ide/bin/tizen install -n dist/CineSphere.wgt -t QE65S90FATXXH",
     "build:cursor": "sh scripts/build-cursor.sh",
     "build:direct": "sh scripts/build-direct.sh",
-    "test:direct": "playwright test --config playwright.direct.config.ts"
+    "test:direct": "playwright test --config playwright.direct.config.ts",
+    "check:types": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
+    "check:format": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx,mjs,html}\" \"scripts/*.mjs\" \"*.{json,ts,mjs}\" \".github/**/*.yml\"",
+    "lint": "eslint . --max-warnings 0",
+    "test:native": "node scripts/check-native.mjs",
+    "check": "npm run check:types && npm run lint && npm run check:format && npm test && npm run build && npm run test:browser && npm run test:direct && npm run test:native"
   },
   "keywords": [],
   "author": "",
@@ -35,17 +40,26 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@babel/eslint-parser": "8.0.7",
+    "@babel/plugin-syntax-jsx": "8.0.1",
+    "@babel/plugin-syntax-typescript": "8.0.3",
     "@playwright/test": "^1.64.1",
+    "@tanstack/eslint-plugin-query": "5.105.0",
     "@types/node": "^26.6.5",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^6.1.2",
+    "eslint": "10.14.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "fake-indexeddb": "^6.2.6",
     "prettier": "^3.9.10",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
     "vitest": "^5.0.5"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "minimatch": "11.0.3"
+  }
 }

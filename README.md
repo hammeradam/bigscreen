@@ -131,10 +131,11 @@ Run the commands from this repository on the configured Mac. The TV must be on, 
 ## Checks
 
 ```sh
-npm test
 npx playwright install chromium
-npm run test:browser
+npm run check
 ```
+
+`check` runs TypeScript, React Hooks/Query lint, formatting, unit tests, the production build, browser suites sequentially, and both native test executables. It does not sign, install, or contact a TV. Native checks and Direct browser tests use `DOTNET_BIN` when set, then the local `.local/dotnet6/dotnet` SDK if present, otherwise `dotnet` on PATH. CI installs .NET SDK 6.0.428 directly. Individual commands are `check:types`, `lint`, `check:format`, `test`, `test:browser`, `test:direct`, and `test:native`.
 
 Unit checks cover directional navigation, media URL validation and IndexedDB persistence. Browser checks cover remote navigation, list persistence after reload, search, modal containment, settings, mocked authenticated TMDB access, episodes and playback/progress using a local CC0 MP4 fixture. The browser suite uses isolated storage and no real TMDB credentials. It also verifies the production IIFE under the widget content security policy and cancellation of the next-episode countdown.
 

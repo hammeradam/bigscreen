@@ -58,6 +58,7 @@ type Route = (
     }
   | { page: "details"; media: Media; focus?: string; initialSeason?: number }
 ) & { memory?: ViewMemory };
+type CatalogFailureDetail = { error: CatalogError; client: object };
 type Playback = {
   provider: "native" | "cinezo";
   media: Media;
@@ -130,10 +131,14 @@ export default function App() {
   const [tabRevision, setTabRevision] = useState(0);
   const route = history[history.length - 1];
   const homeLoading = route.page === "home" && loading;
-  const client = useMemo(
-    () => new CatalogClient(preferences),
-    [preferences.token, preferences.language, catalogRevision],
-  );
+  const client = useMemo(() => {
+    // Explicit recovery starts a fresh client even with unchanged credentials.
+    void catalogRevision;
+    return new CatalogClient({
+      token: preferences.token,
+      language: preferences.language,
+    });
+  }, [preferences.token, preferences.language, catalogRevision]);
   const viewMemory = useMemo<ViewMemory>(
     () => (route.memory?.client === client ? route.memory : { client }),
     [route, client],
@@ -182,9 +187,7 @@ export default function App() {
   };
   useEffect(() => {
     const failed = (event: Event) => {
-      const detail = (
-        event as CustomEvent<{ error: CatalogError; client: object }>
-      ).detail;
+      const detail = (event as CustomEvent<CatalogFailureDetail>).detail;
       if (detail.client === client) setConnectionFailure(detail.error);
     };
     const succeeded = (event: Event) => {
@@ -321,7 +324,7 @@ export default function App() {
     sourceDialog,
     setup,
     exit,
-    client.live,
+    client,
     onboardingStarted,
     homeLoading,
     viewMemory,

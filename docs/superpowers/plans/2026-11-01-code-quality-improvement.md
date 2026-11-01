@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, TypeScript, Vite; planned additions: `@tanstack/react-query`, `@tanstack/react-query-persist-client`, `@tanstack/react-store` and `zod`; Vitest/fake IndexedDB, Playwright, C#/.NET 6, Tizen NUI, existing shell/Python packaging. Baseline toolchain: Node 26.5.0 and .NET SDK 6.0.428. Library versions are pinned after the compatibility proof in Task 0; none has been installed or tested in this review.
 
-**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution started on branch `codex/code-quality-improvements`. Task 0 passes desktop/probe/package checks but awaits physical-runtime acceptance; Task 2 is implemented and verified. Tasks 1 and 3–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
+**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution started on branch `codex/code-quality-improvements`. Task 0 passes desktop/probe/package checks but awaits physical-runtime acceptance; Task 2 is implemented and verified. Task 1 is implemented and verified; Tasks 3–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
 
 ## Global Constraints
 
@@ -106,10 +106,10 @@ Feature-local styles live next to their owning view. Keep public helper facades 
 
 **Interfaces:** Produce `npm run check:types`, `check:format`, `lint`, `test:native`, and aggregate `npm run check`. `check` runs types, lint, format, unit/build, browser, Direct and native checks; browser suites run sequentially. Native script accepts `DOTNET_BIN`, falling back to the configured local SDK or `dotnet` on PATH; it never installs on a TV.
 
-- [ ] Record the dirty-tree baseline, current commands and tool versions; confirm 25 unit, 89 browser, six Direct, 354 Direct-native and 29 legacy-native checks before changing behavior. Make a selective checkpoint with the user's existing work intact.
-- [ ] Add the commands and a small TypeScript/React Hooks lint configuration plus the compatible TanStack Query ESLint plugin. Enable unused-code checks that already pass. Resolve existing reports explicitly; do not blanket-disable rules. Fix the observed formatting issue in `viewing-flows.spec.ts`.
-- [ ] Run desktop CI without signing certificates: Node checks, browser suites and plain .NET test executables. Keep Tizen packaging/device acceptance as a separately documented SDK/manual job; hosted CI must not depend on this Mac's ignored `.local` directory.
-- [ ] Verify `npm run check` fails on an intentional temporary type/format defect and passes after restoring it. Confirm no command signs, installs or contacts a TV. Commit the tooling baseline separately.
+- [x] Record the dirty-tree baseline, current commands and tool versions; confirm 25 unit, 89 browser, six Direct, 354 Direct-native and 29 legacy-native checks before changing behavior. Make a selective checkpoint with the user's existing work intact.
+- [x] Add the commands and a small TypeScript/React Hooks lint configuration plus the compatible TanStack Query ESLint plugin. Enable unused-code checks that already pass. Resolve existing reports explicitly; do not blanket-disable rules. Fix the observed formatting issue in `viewing-flows.spec.ts`.
+- [x] Run desktop CI without signing certificates: Node checks, browser suites and plain .NET test executables. Keep Tizen packaging/device acceptance as a separately documented SDK/manual job; hosted CI must not depend on this Mac's ignored `.local` directory.
+- [x] Verify `npm run check` fails on an intentional temporary type/format defect and passes after restoring it. Confirm no command signs, installs or contacts a TV. Commit the tooling baseline separately.
 
 ### Task 2: Make fatal recovery independent of the failing application
 

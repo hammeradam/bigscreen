@@ -71,7 +71,7 @@ export function Details({
     return () => {
       active = false;
     };
-  }, [client, media, initialSeason, attempt]);
+  }, [client, media, initialSeason, latest?.episode?.season, attempt]);
   useEffect(() => {
     if (media.type !== "tv") return;
     let active = true;

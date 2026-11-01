@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import { Smartphone } from "lucide-react";
@@ -40,14 +40,15 @@ export function PhoneRemote({
     enabled &&
     (open ||
       Boolean(status?.pending && status.pending.id !== dismissedPending));
-  const close = () => {
+  const pendingId = status?.pending?.id;
+  const close = useCallback(() => {
     setOpen(false);
-    if (status?.pending) {
-      const id = status.pending.id;
+    if (pendingId) {
+      const id = pendingId;
       setDismissedPending(id);
       void directRequest("/tv/reject", { id }).catch(() => {});
     }
-  };
+  }, [pendingId]);
   useEffect(() => {
     if (!visible) return;
     const back = (event: KeyboardEvent) => {
@@ -59,7 +60,7 @@ export function PhoneRemote({
     };
     document.addEventListener("keydown", back, true);
     return () => document.removeEventListener("keydown", back, true);
-  }, [visible, status?.pending?.id]);
+  }, [visible, close]);
   useEffect(() => {
     if (!direct) return;
     const suspend = () => {

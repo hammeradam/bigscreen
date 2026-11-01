@@ -62,7 +62,7 @@ export interface DiscoverOptions {
 }
 
 export class CatalogClient {
-  constructor(private preferences: Preferences) {}
+  constructor(private preferences: Pick<Preferences, "token" | "language">) {}
   get live() {
     return !!this.preferences.token.trim();
   }

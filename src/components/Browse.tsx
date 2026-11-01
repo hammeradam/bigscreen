@@ -163,7 +163,9 @@ function BrowseResults({
   const [busy, setBusy] = useState(!initial.current?.page);
   const [error, setError] = useState("");
   const pendingFocus = useRef<string>();
+  const lastData = useRef(data);
   useLayoutEffect(() => {
+    lastData.current = data;
     memory.browseResults = { genre, sort, data };
   }, [memory, genre, sort, data]);
   useEffect(() => {
@@ -173,15 +175,17 @@ function BrowseResults({
     }
     let active = true;
     setBusy(true);
+    const previousItems = lastData.current.items;
     client
       .discover(type, requestedPage, { genre, sort })
       .then((result) => {
         if (!active) return;
         const focused = (document.activeElement as HTMLElement)?.dataset.focus;
         const added = result.items.filter(
-          (item) => !data.items.some((old) => mediaKey(old) === mediaKey(item)),
+          (item) =>
+            !previousItems.some((old) => mediaKey(old) === mediaKey(item)),
         );
-        const items = [...data.items, ...added];
+        const items = [...previousItems, ...added];
         if (focused === "browse-more" || focused === "browse-retry") {
           const target = added[0] || items[items.length - 1];
           pendingFocus.current = target

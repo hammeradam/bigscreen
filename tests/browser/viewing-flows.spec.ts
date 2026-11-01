@@ -118,7 +118,8 @@ test("series restores the last season and continues into the next season", async
     const { storage } = await import("/src/lib/" + "storage.ts");
     const entries = await storage.progress();
     const current = entries.find(
-      (entry: import("../../src/types").Progress) => entry.key === "tv:100088:2:1",
+      (entry: import("../../src/types").Progress) =>
+        entry.key === "tv:100088:2:1",
     )!;
     await storage.setProgress({ ...current, watched: true });
   });
