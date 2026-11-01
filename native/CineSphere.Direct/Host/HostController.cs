@@ -45,7 +45,17 @@ public sealed class HostController : IDisposable
         cursorMotion = new CursorMotion(clock);
         Publish();
     }
-    private void Trace(HostStage stage, long id = 0) => diagnostics(new(DateTimeOffset.UtcNow, stage, mode, generation, id));
+    private void Trace(HostStage stage, long id = 0, string? detail = null) => diagnostics(new(DateTimeOffset.UtcNow, stage, mode, generation, id, detail));
+    // Only controlled key identities reach diagnostics; anything else is dropped.
+    private static string? KeyDetail(string? key)
+    {
+        if (key == null || key.Length > 24)
+            return null;
+        foreach (var c in key)
+            if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')))
+                return null;
+        return key;
+    }
     private void Publish() => remote.PublishHostHealth(new(mode.ToString(), generation, active, pendingEvaluations, deferred.Count, hardwareVideo, videoPending));
     private void Advance(HostMode next, string? url)
     {
@@ -67,28 +77,45 @@ public sealed class HostController : IDisposable
         providerUrl = url;
         Publish();
     }
-    private void Evaluate(string script, Action<string?> complete)
+    private void Evaluate(string script, Action<string?>? complete = null)
     {
         var captured = generation;
         var id = ++operation;
-        pendingEvaluations++;
+        if (complete != null)
+            pendingEvaluations++;
         Trace(HostStage.EvaluateStart, id);
         Publish();
         try
         {
-            surface.Evaluate(script, result =>
+            if (complete == null)
             {
-                if (disposed || captured != generation)
-                    return;
-                pendingEvaluations = Math.Max(0, pendingEvaluations - 1);
-                Trace(HostStage.EvaluateComplete, id);
-                complete(result);
-                Publish();
-            });
+                // Tizen.NUI keeps only the latest result callback delegate and
+                // marshals it to a raw native function pointer. Under repeated
+                // input that boundary has aborted the process, so evaluations
+                // that need no result use the callback-free overload.
+                surface.Evaluate(script);
+            }
+            else
+            {
+                surface.Evaluate(script, result =>
+                {
+                    if (disposed || captured != generation)
+                        return;
+                    pendingEvaluations = Math.Max(0, pendingEvaluations - 1);
+                    Trace(HostStage.EvaluateComplete, id);
+                    complete(result);
+                    Publish();
+                });
+            }
+            // Reaching this point means the native call returned without aborting;
+            // a missing marker localizes the fault inside it.
+            Trace(HostStage.EvaluateDispatched, id);
+            Publish();
         }
         catch
         {
-            pendingEvaluations = Math.Max(0, pendingEvaluations - 1);
+            if (complete != null)
+                pendingEvaluations = Math.Max(0, pendingEvaluations - 1);
             Trace(HostStage.EvaluateFailed, id);
             Publish();
             throw;
@@ -144,19 +171,17 @@ public sealed class HostController : IDisposable
     private void DispatchKey(string key, int code)
     {
         var sequence = remote.RecordKeyReceived();
-        Trace(HostStage.FocusStart, sequence);
+        Trace(HostStage.FocusStart, sequence, KeyDetail(key));
         surface.FocusApp();
+        Trace(HostStage.FocusReady, sequence, KeyDetail(key));
         Evaluate("(()=>{(document.activeElement||document).dispatchEvent(new KeyboardEvent('keydown'," + JsonSerializer.Serialize(new
         {
             key,
             keyCode = code,
             bubbles = true,
             cancelable = true
-        }) + "));const e=document.activeElement;const s=getComputedStyle(e);return JSON.stringify({key:" + JsonSerializer.Serialize(key) + ",active:e.dataset.focus,hasFocus:document.hasFocus(),matches:e.matches(':focus'),outline:s.outline,rect:e.getBoundingClientRect().toJSON()})})()", result =>
-        {
-            remote.RecordKeyAcknowledged(sequence);
-            remote.ReportNativeInput(result ?? "");
-        });
+        }) + "))})()");
+        remote.RecordKeyAcknowledged(sequence);
     }
     private bool ObsoletePage(string url) => url == AppUrl || url == ReturnUrl || url == "about:blank" || (retiredUrls.Contains(url) && url != providerUrl);
     public void PageLoaded(string url)
@@ -304,7 +329,7 @@ public sealed class HostController : IDisposable
     {
         if (disposed || !active || !ProviderMode)
             return;
-        Trace(HostStage.ProviderInput);
+        Trace(HostStage.ProviderInput, 0, KeyDetail(command.Type == "key" ? command.Key : null));
         WakePointer();
         if (!physicalKey || command.Type != "key" || command.Key?.StartsWith("Arrow") != true)
             cursorMotion.Reset();
