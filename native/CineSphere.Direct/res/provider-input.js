@@ -33,6 +33,7 @@
     const options = {
       bubbles: true,
       cancelable: true,
+      composed: true,
       view: doc.defaultView,
       clientX: x,
       clientY: y,

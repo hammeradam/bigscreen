@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, TypeScript, Vite; installed libraries: `@tanstack/react-query`, `@tanstack/react-query-persist-client`, `@tanstack/react-store` and `zod`; Vitest/fake IndexedDB, Playwright, C#/.NET 6, Tizen NUI, existing shell/Python packaging. Baseline toolchain: Node 26.5.0 and .NET SDK 6.0.428. Pinned Query packages: 5.105.0; Store: 0.11.2; Zod: 4.6.7. Desktop, production-IIFE and package builds are verified; physical/runtime acceptance remains open.
 
-**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution is on `codex/code-quality-improvements`. Tasks 1–7 are implemented and desktop-verified; Task 0 and Task 7 physical/runtime acceptance and Tasks 8–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
+**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution is on `codex/code-quality-improvements`. Tasks 1–9 are implemented and desktop-verified; Task 0 and Tasks 7–8 physical/runtime acceptance plus Tasks 10–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
 
 ## Global Constraints
 
@@ -192,11 +192,11 @@ Feature-local styles live next to their owning view. Keep public helper facades 
 
 **Interfaces:** `directRequest<T>(path, body?, { signal?, timeoutMs? })`, default **5,000 ms**. Version-2 state includes `hostRevision`; accepted commands carry that revision, an ID and server acceptance time. Host transitions/suspension increment the revision; ordinary React route changes do not. `ProviderLaunchRequest` carries `launchId`, URL and expected host revision; cancellation names the same launch ID. `PhoneRemoteProvider` owns the controller once; button and dialog consume feature-scoped context rather than a DOM slot/portal.
 
-- [ ] Convert the two-Back audit probe into desired behavior: two queued Back commands execute two committed navigation transitions. Add Enter→Back batching, a hung request timing out and polling recovering, stop/restart during a request, and no duplicate command execution.
-- [ ] Add native tests for delayed app Enter across provider transition, delayed provider Back across return, abandoned provider launch and callback completion after a new launch. Reject a command with the wrong host revision, or accepted more than **two seconds** earlier, at enqueue/dequeue as applicable. Use the injected server clock, not the phone's clock. A cancelled launch ID must not be accepted later or replayed after a stall.
-- [ ] Extract transport/controller/presentation. Dispatch state-changing app keys through current domain actions in sequence with explicit React commit acknowledgement, not synchronous replay or arbitrary sleeps. Abort session-owned requests on suspension/disposal. Implement revision/cancel handling on both clients and server together; old protocol clients get a controlled reconnect response rather than executing stale commands. Keep command delivery out of Query retries/caching; this protocol owns its deadlines and ordering. Task 10 later moves navigation actions into Store without changing this ordering contract.
-- [ ] Separate session/routing state from HTTP/asset transport; observe the accept task, bound response writes to **five seconds**, and cancel active work on shutdown. Refresh the LAN address snapshot when pairing starts without changing the stable loopback origin. Test missing/changed LAN addresses and a client that stops reading.
-- [ ] Run native checks and all Direct/provider browser tests; verify first-run pairing, Settings pairing and controls after leaving Settings. Review the protocol and controller-presentation extraction as separate commits in this vertical slice.
+- [x] Convert the two-Back audit probe into desired behavior: two queued Back commands execute two committed navigation transitions. Add Enter→Back batching, a hung request timing out and polling recovering, stop/restart during a request, and no duplicate command execution.
+- [x] Add native tests for delayed app Enter across provider transition, delayed provider Back across return, abandoned provider launch and callback completion after a new launch. Reject a command with the wrong host revision, or accepted more than **two seconds** earlier, at enqueue/dequeue as applicable. Use the injected server clock, not the phone's clock. A cancelled launch ID must not be accepted later or replayed after a stall.
+- [x] Extract transport/controller/presentation. Dispatch state-changing app keys through current domain actions in sequence with explicit React commit acknowledgement, not synchronous replay or arbitrary sleeps. Abort session-owned requests on suspension/disposal. Implement revision/cancel handling on both clients and server together; old protocol clients get a controlled reconnect response rather than executing stale commands. Keep command delivery out of Query retries/caching; this protocol owns its deadlines and ordering. Task 10 later moves navigation actions into Store without changing this ordering contract.
+- [x] Separate session/routing state from HTTP/asset transport; observe the accept task, bound response writes to **five seconds**, and cancel active work on shutdown. Refresh the LAN address snapshot when pairing starts without changing the stable loopback origin. Test missing/changed LAN addresses and a client that stops reading.
+- [x] Run native checks and all Direct/provider browser tests; verify first-run pairing, Settings pairing and controls after leaving Settings. Review the protocol and controller-presentation extraction as separate commits in this vertical slice.
 
 ### Task 9: Correct supported shadow-root hover propagation
 
@@ -204,9 +204,9 @@ Feature-local styles live next to their owning view. Keep public helper facades 
 
 **Interfaces:** The existing helper signature and explicit cross-origin refusal stay unchanged. Supported pointer/mouse move events must reach an enclosing open-shadow host exactly once.
 
-- [ ] Turn the audit fixture into a desired-behavior regression: hit-test a button inside an open shadow root, dispatch a move, and assert host pointer/mouse listeners each receive one event. Confirm it fails because movement events stop at the shadow boundary.
-- [ ] Set the intended composed-event options without changing pointer timing, position, click behavior or native scheduling.
-- [ ] Run `npx playwright test tests/browser/provider-input.spec.ts`, native checks and the Direct build. Commit this isolated fix separately from protocol or cursor work.
+- [x] Turn the audit fixture into a desired-behavior regression: hit-test a button inside an open shadow root, dispatch a move, and assert host pointer/mouse listeners each receive one event. Confirm it fails because movement events stop at the shadow boundary.
+- [x] Set the intended composed-event options without changing pointer timing, position, click behavior or native scheduling.
+- [x] Run `npx playwright test tests/browser/provider-input.spec.ts`, native checks and the Direct build. Commit this isolated fix separately from protocol or cursor work.
 
 ## Phase 4 — Organize views and keep long sessions responsive
 

@@ -59,6 +59,46 @@ test("native cursor movement reveals player controls through mousemove", async (
   );
 });
 
+test("native cursor movement crosses an open shadow root exactly once", async ({
+  page,
+}) => {
+  await page.setContent(
+    '<div id="host" style="position:fixed;left:100px;top:100px;width:200px;height:100px"></div>',
+  );
+  await page.evaluate(() => {
+    const host = document.getElementById("host")!;
+    const root = host.attachShadow({ mode: "open" });
+    const button = document.createElement("button");
+    button.textContent = "Play";
+    button.style.cssText =
+      "position:absolute;left:100px;top:100px;width:200px;height:100px";
+    root.append(button);
+    const events = { pointer: 0, mouse: 0, innerPointer: 0, innerMouse: 0 };
+    host.addEventListener("pointermove", () => events.pointer++);
+    host.addEventListener("mousemove", () => events.mouse++);
+    button.addEventListener("pointermove", () => events.innerPointer++);
+    button.addEventListener("mousemove", () => events.innerMouse++);
+    (window as unknown as { shadowEvents: typeof events }).shadowEvents =
+      events;
+  });
+  const source = (await readFile(file, "utf8")).trim().replace(/;$/, "");
+  const result = await page.evaluate(
+    ({ source }) =>
+      Function("return " + source)()(300, 250, innerWidth, innerHeight, "move"),
+    { source },
+  );
+  expect(result).toBe("Cursor moved");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { shadowEvents: Record<string, number> })
+            .shadowEvents,
+      ),
+    )
+    .toEqual({ pointer: 1, mouse: 1, innerPointer: 1, innerMouse: 1 });
+});
+
 test("native cursor supplies coordinates for custom seek controls", async ({
   page,
 }) => {
