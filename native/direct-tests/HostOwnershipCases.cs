@@ -1,5 +1,6 @@
 using CineSphere.Direct;
 using CineSphere.Direct.Host;
+using CineSphere.Direct.Remote;
 
 internal static class HostOwnershipCases
 {
@@ -36,7 +37,9 @@ internal static class HostOwnershipCases
         f.Host.Dispose();
 
         f = new HostCases.Fixture();
-        f.Remote.Launches.Enqueue(a); f.Remote.Launches.Enqueue(b); f.Remote.Launches.Enqueue(a);
+        f.Remote.Launches.Enqueue(new ProviderLaunchRequest { LaunchId = "launch-a", Url = a });
+        f.Remote.Launches.Enqueue(new ProviderLaunchRequest { LaunchId = "launch-b", Url = b });
+        f.Remote.Launches.Enqueue(new ProviderLaunchRequest { LaunchId = "launch-a-2", Url = a });
         for (int i = 0; i < 20; i++) f.Remote.Commands.Enqueue(new RemoteCommand { Type = "pointer", Dx = 1 });
         f.Host.Drain();
         Verify(f.Remote.Launches.Count == 2, "one pump tick admits at most one provider launch");

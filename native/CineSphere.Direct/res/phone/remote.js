@@ -50,12 +50,22 @@
         cache: "no-store",
       });
       if (!response.ok) {
+        let body = null;
+        try {
+          body = await response.json();
+        } catch {}
+        const reconnect = Boolean(body && body.reconnect);
         const failure = new Error(
-          response.status === 401 || response.status === 403
-            ? "Pairing ended. Scan a new QR code on the TV."
-            : "Request failed. Check the TV connection.",
+          reconnect
+            ? "This phone session is out of date. Scan a new QR code on the TV."
+            : response.status === 401 || response.status === 403
+              ? "Pairing ended. Scan a new QR code on the TV."
+              : response.status === 409
+                ? "The TV changed screens. Try again."
+                : "Request failed. Check the TV connection.",
         );
         failure.status = response.status;
+        failure.reconnect = reconnect;
         throw failure;
       }
       return response.status === 204 ? {} : await response.json();
@@ -133,7 +143,11 @@
     error(failure.message);
     status("Disconnected — no actions will be replayed");
     $("reconnect").hidden = !token;
-    if (failure.status === 401 || failure.status === 403) {
+    if (
+      failure.status === 401 ||
+      failure.status === 403 ||
+      failure.reconnect
+    ) {
       saveToken("");
       $("reconnect").hidden = true;
       $("controls").hidden = true;
@@ -244,13 +258,22 @@
     }
     const epoch = actionEpoch;
     commandBusy = true;
-    void request("/api/command", value)
+    const body = { ...value, hostRevision: state?.hostRevision ?? 0 };
+    void request("/api/command", body)
       .then(() => {
         queued?.resolve(epoch === actionEpoch && connected);
       })
       .catch((failure) => {
         queued?.resolve(false);
-        if (epoch === actionEpoch) disconnected(failure);
+        if (epoch !== actionEpoch) return;
+        if (failure.status === 409 && !failure.reconnect) {
+          // The host committed a different screen. Never replay the command.
+          clearCommands();
+          error(failure.message);
+          void pollState(generation);
+          return;
+        }
+        disconnected(failure);
       })
       .finally(() => {
         commandBusy = false;

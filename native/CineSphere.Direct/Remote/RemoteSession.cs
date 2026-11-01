@@ -1,0 +1,346 @@
+using System;
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Text.Json;
+using CineSphere.Cursor;
+using CineSphere.Direct.Host;
+
+namespace CineSphere.Direct.Remote;
+
+// Owns pairing, routing state and command queues. HTTP, assets and deadlines
+// belong to RemoteServer; no provider page receives this state directly.
+public sealed class RemoteSession : IDisposable
+{
+    private readonly object gate = new();
+    private readonly Func<DateTimeOffset> clock;
+    private readonly Func<string> origin;
+    private readonly Action refreshAddresses;
+    private readonly Queue<RemoteCommand> appCommands = new(), nativeCommands = new();
+    private readonly Queue<ProviderLaunchRequest> launches = new();
+    private readonly HashSet<string> cancelledLaunches = new(StringComparer.Ordinal);
+    private readonly Queue<string> cancelledOrder = new();
+    private bool active = true, disposed, exitRequested;
+    private string mode = "app", title = "CineSphere", phoneName = "";
+    private string? challenge, sessionToken;
+    private DateTimeOffset expiresAt;
+    private Pending? pending;
+    private object[] fields = Array.Empty<object>();
+    private HashSet<string> fieldIds = new();
+    private object? playback;
+    private long sequence;
+    private string nativeInput = "", providerPage = "";
+    private DateTimeOffset? nativeTickAt, appHeartbeatAt, keyAt, keyAckAt;
+    private long keysReceived, lastAcknowledgedKey;
+    private HostHealth? hostHealth;
+
+    private sealed class Pending
+    {
+        public string Id = "", Name = "", Code = "", Token = "", Status = "pending";
+        public DateTimeOffset Expires;
+    }
+
+    public RemoteSession(Func<DateTimeOffset>? clock = null, Func<string>? origin = null, Action? refreshAddresses = null)
+    {
+        this.clock = clock ?? (() => DateTimeOffset.UtcNow);
+        this.origin = origin ?? (() => "http://127.0.0.1:9376");
+        this.refreshAddresses = refreshAddresses ?? (() => { });
+    }
+    public long HostRevision { get { lock (gate) return hostHealth?.Generation ?? 0; } }
+    public void PublishHostHealth(HostHealth value)
+    {
+        lock (gate)
+        {
+            long previous = hostHealth?.Generation ?? long.MinValue;
+            if (previous != value.Generation)
+            {
+                // A command accepted for an older host transition must never
+                // be replayed into the new screen.
+                appCommands.Clear();
+                nativeCommands.Clear();
+                launches.Clear();
+            }
+            hostHealth = value;
+        }
+    }
+    public object HealthSnapshot()
+    {
+        lock (gate) return new
+        {
+            active,
+            host = hostHealth,
+            nativeTickAgeMs = AgeMs(nativeTickAt),
+            appHeartbeatAgeMs = AgeMs(appHeartbeatAt),
+            lastKeyAgeMs = AgeMs(keyAt),
+            lastKeyAckAgeMs = AgeMs(keyAckAt),
+            keysReceived,
+            lastAcknowledgedKey
+        };
+    }
+    public void RecordNativeTick() { lock (gate) nativeTickAt = clock(); }
+    public long RecordKeyReceived() { lock (gate) { keyAt = clock(); return ++keysReceived; } }
+    public void RecordKeyAcknowledged(long sequence)
+    {
+        lock (gate)
+        {
+            keyAckAt = clock();
+            lastAcknowledgedKey = Math.Max(lastAcknowledgedKey, sequence);
+        }
+    }
+    public void ReportNativeInput(string value) { lock (gate) nativeInput = RemoteProtocol.Limit(value, 512); }
+    public void ReportProviderPage(string value) { lock (gate) providerPage = RemoteProtocol.Limit(value, 1024); }
+    public void SetActive(bool value)
+    {
+        lock (gate)
+        {
+            active = value;
+            if (!value) { Revoke(); mode = "app"; title = "CineSphere"; }
+        }
+    }
+    public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); } }
+    public void UpdateProviderState(string value)
+    {
+        lock (gate)
+        {
+            mode = "provider";
+            challenge = null;
+            if (pending?.Status == "pending") pending.Status = "rejected";
+            title = RemoteProtocol.Limit(value, 200);
+            appCommands.Clear();
+            fields = Array.Empty<object>();
+            fieldIds.Clear();
+            playback = null;
+        }
+    }
+    public bool TryDequeueExit() { lock (gate) { bool requested = exitRequested; exitRequested = false; return requested; } }
+    public bool TryDequeueNative(out RemoteCommand command)
+    {
+        lock (gate)
+        {
+            while (nativeCommands.Count > 0)
+            {
+                var next = nativeCommands.Dequeue();
+                if (!RemoteProtocol.IsFresh(next.HostRevision, next.AcceptedAt, Revision(), clock())) continue;
+                command = next;
+                return true;
+            }
+            command = null!;
+            return false;
+        }
+    }
+    public bool TryDequeueProviderLaunch(out ProviderLaunchRequest launch)
+    {
+        lock (gate)
+        {
+            while (launches.Count > 0)
+            {
+                var next = launches.Dequeue();
+                if (cancelledLaunches.Contains(next.LaunchId)) continue;
+                if (!RemoteProtocol.IsFresh(next.HostRevision, next.AcceptedAt, Revision(), clock())) continue;
+                launch = next;
+                return true;
+            }
+            launch = null!;
+            return false;
+        }
+    }
+    public bool IsLaunchCancelled(string launchId) { lock (gate) return cancelledLaunches.Contains(launchId); }
+    public object Route(string verb, string path, JsonElement body, string? authorization)
+    {
+        lock (gate)
+        {
+            if (disposed) throw new RemoteRequestError(503);
+            Expire();
+            return path.StartsWith("/tv/", StringComparison.Ordinal)
+                ? RouteTv(verb, path, body)
+                : RouteApi(verb, path, body, authorization);
+        }
+    }
+    private object RouteTv(string verb, string path, JsonElement body)
+    {
+        if (verb == "GET" && path == "/tv/status") return Status();
+        if (verb == "GET" && path == "/tv/commands")
+        {
+            var commands = TakeAppCommands();
+            return new { commands, paired = sessionToken != null && active, hostRevision = Revision(), protocolVersion = RemoteProtocol.Version };
+        }
+        if (verb != "POST") throw new RemoteRequestError(404);
+        if (path == "/tv/pairing")
+        {
+            if (!active || mode != "app") throw new RemoteRequestError(409);
+            refreshAddresses();
+            Revoke();
+            pending = null;
+            challenge = Secret();
+            expiresAt = clock().AddMinutes(2);
+            return Status();
+        }
+        if (path is "/tv/approve" or "/tv/reject")
+        {
+            if (!active || pending == null || pending.Status != "pending" || RemoteProtocol.Str(body, "id") != pending.Id) throw new RemoteRequestError(409);
+            pending.Status = path == "/tv/approve" ? "approved" : "rejected";
+            if (pending.Status == "approved") { sessionToken = Secret(); phoneName = pending.Name; }
+            challenge = null;
+            return Status();
+        }
+        if (path == "/tv/exit") { exitRequested = true; return new { accepted = true }; }
+        if (path == "/tv/disconnect") { Revoke(); return Status(); }
+        if (path == "/tv/state") { UpdateAppState(body); return new { accepted = true }; }
+        if (path == "/tv/provider") return EnqueueLaunch(body);
+        if (path == "/tv/provider/cancel") return CancelLaunch(body);
+        throw new RemoteRequestError(404);
+    }
+    private object RouteApi(string verb, string path, JsonElement body, string? authorization)
+    {
+        if (verb == "POST" && path == "/api/pair")
+        {
+            if (!active || mode != "app" || challenge == null || RemoteProtocol.Str(body, "code") != challenge) throw new RemoteRequestError(401);
+            if (pending?.Status == "pending") throw new RemoteRequestError(409);
+            string name = RemoteProtocol.Str(body, "name").Trim();
+            if (name.Length == 0 || name.Length > 80) throw new RemoteRequestError(400);
+            pending = new Pending { Id = Secret(), Token = Secret(), Name = name, Code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString(), Expires = expiresAt };
+            return new { requestId = pending.Id, requestToken = pending.Token, confirmationCode = pending.Code };
+        }
+        if (verb == "GET" && path.StartsWith("/api/pair/", StringComparison.Ordinal))
+        {
+            if (pending == null || path.Substring(10) != pending.Id || !Bearer(authorization, pending.Token)) throw new RemoteRequestError(401);
+            // A disconnected or replaced approved session never yields a new token.
+            return new { status = pending.Status, token = pending.Status == "approved" ? sessionToken : null };
+        }
+        if (!active || sessionToken == null || !Bearer(authorization, sessionToken)) throw new RemoteRequestError(401);
+        if (verb == "GET" && path == "/api/state") return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback };
+        if (verb == "POST" && path == "/api/disconnect") { Revoke(); return new { accepted = true }; }
+        if (verb == "POST" && path == "/api/command")
+        {
+            if (!RemoteProtocol.HasRevision(body)) throw RemoteProtocol.Reconnect();
+            long revision = RemoteProtocol.Revision(body);
+            if (revision != Revision()) throw RemoteProtocol.StaleRevision(Revision());
+            RemoteCommand command = body.Deserialize<RemoteCommand>(RemoteProtocol.JsonOptions) ?? throw new RemoteRequestError(400);
+            RemoteProtocol.ValidateCommand(command, mode, fieldIds);
+            var queue = mode == "provider" ? nativeCommands : appCommands;
+            if (queue.Count >= RemoteProtocol.QueueLimit) throw new RemoteRequestError(429);
+            command.Id = ++sequence;
+            command.HostRevision = Revision();
+            command.AcceptedAt = clock().ToUnixTimeMilliseconds();
+            queue.Enqueue(command);
+            return new { id = command.Id, accepted = true, hostRevision = command.HostRevision, acceptedAt = command.AcceptedAt };
+        }
+        throw new RemoteRequestError(404);
+    }
+    private RemoteCommand[] TakeAppCommands()
+    {
+        var result = new List<RemoteCommand>();
+        while (appCommands.Count > 0)
+        {
+            var command = appCommands.Dequeue();
+            if (RemoteProtocol.IsFresh(command.HostRevision, command.AcceptedAt, Revision(), clock()))
+                result.Add(command);
+        }
+        return result.ToArray();
+    }
+    private object EnqueueLaunch(JsonElement body)
+    {
+        if (!active) throw new RemoteRequestError(400);
+        if (!RemoteProtocol.HasRevision(body)) throw RemoteProtocol.Reconnect();
+        long revision = RemoteProtocol.Revision(body);
+        if (revision != Revision()) throw RemoteProtocol.StaleRevision(Revision());
+        string launchId = RemoteProtocol.Str(body, "launchId");
+        if (!RemoteProtocol.ValidLaunchId(launchId)) throw new RemoteRequestError(400);
+        if (cancelledLaunches.Contains(launchId)) throw new RemoteRequestError(409, new { error = "cancelled", launchId });
+        string url = RemoteProtocol.Str(body, "url");
+        if (!CursorPolicy.Allowed(url)) throw new RemoteRequestError(400);
+        if (launches.Count >= RemoteProtocol.LaunchLimit) throw new RemoteRequestError(429);
+        var launch = new ProviderLaunchRequest
+        {
+            LaunchId = launchId,
+            Url = url,
+            HostRevision = revision,
+            AcceptedAt = clock().ToUnixTimeMilliseconds()
+        };
+        launches.Enqueue(launch);
+        return new { accepted = true, launchId, hostRevision = revision, acceptedAt = launch.AcceptedAt };
+    }
+    private object CancelLaunch(JsonElement body)
+    {
+        string launchId = RemoteProtocol.Str(body, "launchId");
+        if (!RemoteProtocol.ValidLaunchId(launchId)) throw new RemoteRequestError(400);
+        if (cancelledLaunches.Add(launchId))
+        {
+            cancelledOrder.Enqueue(launchId);
+            while (cancelledOrder.Count > 32) cancelledLaunches.Remove(cancelledOrder.Dequeue());
+        }
+        var kept = new List<ProviderLaunchRequest>();
+        while (launches.Count > 0)
+        {
+            var launch = launches.Dequeue();
+            if (launch.LaunchId != launchId) kept.Add(launch);
+        }
+        foreach (var launch in kept) launches.Enqueue(launch);
+        return new { cancelled = true, launchId, hostRevision = Revision() };
+    }
+    private void Revoke()
+    {
+        sessionToken = challenge = null;
+        phoneName = "";
+        if (pending != null) pending.Status = "rejected";
+        appCommands.Clear();
+        nativeCommands.Clear();
+        launches.Clear();
+        exitRequested = false;
+    }
+    private void Expire()
+    {
+        if (challenge != null && clock() >= expiresAt) challenge = null;
+        if (pending?.Status == "pending" && clock() >= pending.Expires) pending.Status = "expired";
+    }
+    private object Status() => new
+    {
+        protocolVersion = RemoteProtocol.Version,
+        hostRevision = Revision(),
+        pairing = challenge == null ? null : new { url = origin() + "/#pair=" + challenge, expiresAt = expiresAt.ToUnixTimeMilliseconds() },
+        pending = pending?.Status == "pending" ? new { id = pending.Id, name = pending.Name, code = pending.Code } : null,
+        paired = sessionToken != null,
+        nativeInput,
+        providerPage,
+        health = HealthSnapshot(),
+        phoneName,
+        mode
+    };
+    private void UpdateAppState(JsonElement body)
+    {
+        string nextTitle = RemoteProtocol.Limit(RemoteProtocol.Str(body, "title"), 200);
+        var nextFields = new List<object>();
+        var ids = new HashSet<string>();
+        if (body.TryGetProperty("fields", out var values))
+        {
+            if (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() > 64) throw new RemoteRequestError(400);
+            foreach (var field in values.EnumerateArray())
+            {
+                string id = RemoteProtocol.Str(field, "id"), label = RemoteProtocol.Str(field, "label"), type = RemoteProtocol.Str(field, "type");
+                if (id.Length == 0 || id.Length > 100 || label.Length > 200 || !ids.Add(id)) throw new RemoteRequestError(400);
+                if (type is not ("text" or "password" or "email" or "url" or "search" or "number" or "tel")) type = "text";
+                nextFields.Add(new { id, label, type });
+            }
+        }
+        object? nextPlayback = null;
+        if (body.TryGetProperty("playback", out var p) && p.ValueKind == JsonValueKind.Object)
+            nextPlayback = new { playing = RemoteProtocol.Bool(p, "playing"), time = RemoteProtocol.Number(p, "time"), duration = RemoteProtocol.Number(p, "duration"), muted = RemoteProtocol.Bool(p, "muted") };
+        // A delayed app heartbeat must not switch the native provider back into app mode.
+        if (mode == "app")
+        {
+            appHeartbeatAt = clock();
+            title = nextTitle;
+            fields = nextFields.ToArray();
+            fieldIds = ids;
+            playback = nextPlayback;
+        }
+    }
+    private long Revision() => hostHealth?.Generation ?? 0;
+    private long? AgeMs(DateTimeOffset? at) => at.HasValue ? Math.Max(0, (long)(clock() - at.Value).TotalMilliseconds) : null;
+    private static bool Bearer(string? authorization, string token)
+    {
+        string supplied = authorization ?? "";
+        return CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(supplied), System.Text.Encoding.UTF8.GetBytes("Bearer " + token));
+    }
+    private static string Secret() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+    public void Dispose() { lock (gate) { disposed = true; Revoke(); } }
+}

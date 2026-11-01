@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CineSphere.Direct;
+using CineSphere.Direct.Remote;
 if (args.FirstOrDefault() == "--serve")
 {
     using var host = new RemoteServer(args[1], args[2], args.Length > 3 ? int.Parse(args[3]) : 9376);
@@ -16,8 +18,14 @@ server.Start();
 using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
 int checks = 0;
 void Check(bool ok, string label) { if (!ok) throw new Exception(label); checks++; }
-async Task<HttpResponseMessage> Send(string path, object? body = null, string? token = null, bool tv = false, string? origin = null)
+async Task<HttpResponseMessage> Send(string path, object? body = null, string? token = null, bool tv = false, string? origin = null, bool revision = true)
 {
+    if (path == "/api/command" && revision && body != null)
+    {
+        var node = JsonSerializer.SerializeToNode(body)!.AsObject();
+        if (!node.ContainsKey("hostRevision")) node["hostRevision"] = server.HostRevision;
+        body = node;
+    }
     var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, path);
     if (body != null) request.Content = JsonContent.Create(body);
     if (token != null) request.Headers.Authorization = new("Bearer", token);
@@ -31,6 +39,7 @@ try
     HostCases.Run(Check);
     HostOwnershipCases.Run(Check);
     await JournalCases.Run(Check);
+    await ProtocolCases.Run(Check);
     var journalDirectory = Path.Combine(directory, "diagnostics");
     using (var journal = new CrashJournal(journalDirectory, server.HealthSnapshot))
     {
@@ -145,13 +154,13 @@ try
     Check((await Send("/api/command", new { type = "unknown" }, token)).StatusCode == HttpStatusCode.BadRequest, "unknown commands rejected");
     Check((await Send("/api/command", new { type = "pointer", dx = 1, dy = 1 }, token)).StatusCode == HttpStatusCode.BadRequest, "app rejects native pointer");
     Check((await Send("/api/command", new { type = "text", fieldId = "missing", text = "x" }, token)).StatusCode == HttpStatusCode.BadRequest, "stale field rejected");
-    Check((await Send("/tv/provider", new { url = "https://example.com/" }, tv: true)).StatusCode == HttpStatusCode.BadRequest, "provider launch allowlist");
+    Check((await Send("/tv/provider", new { launchId = "launch-bad", url = "https://example.com/", hostRevision = server.HostRevision }, tv: true)).StatusCode == HttpStatusCode.BadRequest, "provider launch allowlist");
     Check((await Send("/tv/state", new { title = "Settings", playback = new { playing = true, time = "malformed", duration = 10, muted = false } }, tv: true)).StatusCode == HttpStatusCode.BadRequest, "malformed playback numbers rejected");
     var command = await Json(await Send("/api/command", new { type = "text", fieldId = "secret", text = "hello" }, token));
     var commands = await Json(await Send("/tv/commands", tv: true)); Check(commands.GetProperty("commands").GetArrayLength() == 1, "app command queued");
     Check((await Json(await Send("/tv/commands", tv: true))).GetProperty("commands").GetArrayLength() == 0, "app commands drained once");
-    await Json(await Send("/tv/provider", new { url = "https://vidsrc.buzz/embed/movie/1" }, tv: true));
-    Check(server.TryDequeueProviderLaunch(out var url) && url.EndsWith("movie/1"), "provider launch queued");
+    await Json(await Send("/tv/provider", new { launchId = "launch-movie-1", url = "https://vidsrc.buzz/embed/movie/1", hostRevision = server.HostRevision }, tv: true));
+    Check(server.TryDequeueProviderLaunch(out var launch) && launch.Url.EndsWith("movie/1") && launch.LaunchId == "launch-movie-1", "provider launch queued");
     server.UpdateProviderState("Provider");
     await Json(await Send("/tv/state", new { title = "Delayed app heartbeat" }, tv: true));
     Check((await Json(await Send("/api/state", token: token))).GetProperty("title").GetString() == "Provider", "app heartbeat preserves provider title");

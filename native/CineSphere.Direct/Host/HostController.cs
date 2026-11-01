@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using CineSphere.Cursor;
+using CineSphere.Direct.Remote;
 
 namespace CineSphere.Direct.Host;
 
@@ -218,8 +219,8 @@ public sealed class HostController : IDisposable
             chrome.Exit();
             return;
         }
-        if (remote.TryDequeueProviderLaunch(out var url))
-            OpenProvider(url);
+        if (remote.TryDequeueProviderLaunch(out var launch) && !remote.IsLaunchCancelled(launch.LaunchId))
+            OpenProvider(launch.Url);
         for (int count = 0; count < 8 && remote.TryDequeueNative(out var command); count++)
             NativeCommand(command);
         Publish();

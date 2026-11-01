@@ -1,5 +1,6 @@
 using CineSphere.Direct;
 using CineSphere.Direct.Host;
+using CineSphere.Direct.Remote;
 
 internal static class HostCases
 {
@@ -87,7 +88,7 @@ internal static class HostCases
     internal sealed class Remote : IHostRemote
     {
         private readonly List<string> log;
-        public readonly Queue<string> Launches = new();
+        public readonly Queue<ProviderLaunchRequest> Launches = new();
         public readonly Queue<RemoteCommand> Commands = new();
         public readonly List<string> Inputs = new(), Pages = new();
         public HostHealth? Health;
@@ -104,6 +105,7 @@ internal static class HostCases
         public void UpdateProviderState(string value) => log.Add("provider");
         public bool TryDequeueExit() => false;
         public bool TryDequeueNative(out RemoteCommand command) { if (Commands.TryDequeue(out var value)) { command = value; return true; } command = null!; return false; }
-        public bool TryDequeueProviderLaunch(out string url) { if (Launches.TryDequeue(out var value)) { url = value; return true; } url = ""; return false; }
+        public bool TryDequeueProviderLaunch(out ProviderLaunchRequest launch) { if (Launches.TryDequeue(out var value)) { launch = value; return true; } launch = null!; return false; }
+        public bool IsLaunchCancelled(string launchId) => false;
     }
 }

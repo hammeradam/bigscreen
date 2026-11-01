@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+
+namespace CineSphere.Direct.Remote;
+
+public sealed class RemoteCommand
+{
+    public long Id { get; set; }
+    public string Type { get; set; } = "";
+    public string? Key { get; set; }
+    public string? FieldId { get; set; }
+    public string? Text { get; set; }
+    public double Delta { get; set; }
+    public double Dx { get; set; }
+    public double Dy { get; set; }
+    public long HostRevision { get; set; }
+    public long AcceptedAt { get; set; }
+}
+
+public sealed class ProviderLaunchRequest
+{
+    public string LaunchId { get; set; } = "";
+    public string Url { get; set; } = "";
+    public long HostRevision { get; set; }
+    public long AcceptedAt { get; set; }
+}
+
+public sealed class RemoteRequestError : Exception
+{
+    public readonly int Status;
+    public readonly object? Payload;
+    public RemoteRequestError(int status, object? payload = null) { Status = status; Payload = payload; }
+}
+
+public static class RemoteProtocol
+{
+    public const int Version = 2;
+    public const int QueueLimit = 128;
+    public const int LaunchLimit = 4;
+    public const long CommandLifetimeMs = 2000;
+    public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public static RemoteRequestError Reconnect() => new(409, new
+    {
+        error = "reconnect",
+        reconnect = true,
+        protocolVersion = Version
+    });
+    public static RemoteRequestError StaleRevision(long hostRevision) => new(409, new
+    {
+        error = "host-revision",
+        reconnect = false,
+        hostRevision
+    });
+    public static bool IsFresh(long revision, long acceptedAt, long currentRevision, DateTimeOffset now) =>
+        revision == currentRevision && now.ToUnixTimeMilliseconds() - acceptedAt <= CommandLifetimeMs;
+    public static void ValidateCommand(RemoteCommand command, string mode, HashSet<string> fieldIds)
+    {
+        bool key = command.Type == "key" && command.Key is "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown" or "Enter" or "Escape";
+        bool valid = mode == "provider"
+            ? key || command.Type == "click" || (command.Type == "pointer" && double.IsFinite(command.Dx) && double.IsFinite(command.Dy) && Math.Abs(command.Dx) <= 200 && Math.Abs(command.Dy) <= 200)
+            : key || command.Type is "play" or "pause" or "mute" || (command.Type == "seek" && double.IsFinite(command.Delta) && Math.Abs(command.Delta) <= 60) || (command.Type == "text" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length <= 8192);
+        if (!valid) throw new RemoteRequestError(400);
+        // Drop irrelevant client properties, so secrets cannot hitchhike on navigation commands.
+        if (command.Type != "text") { command.Text = null; command.FieldId = null; }
+        if (command.Type != "key") command.Key = null;
+    }
+    public static bool HasRevision(JsonElement body) => body.ValueKind == JsonValueKind.Object && body.TryGetProperty("hostRevision", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _);
+    public static long Revision(JsonElement body) => body.GetProperty("hostRevision").GetInt64();
+    public static bool ValidLaunchId(string value) => value.Length is > 0 and <= 100 && value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_');
+    public static string Str(JsonElement body, string name) => body.ValueKind == JsonValueKind.Object && body.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+    public static bool Bool(JsonElement body, string name) => body.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+    public static double Number(JsonElement body, string name)
+    {
+        if (!body.TryGetProperty(name, out var value)) return 0;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetDouble(out double result) || !double.IsFinite(result) || result < 0) throw new RemoteRequestError(400);
+        return result;
+    }
+    public static string Limit(string text, int length) => text.Length > length ? text.Substring(0, length) : text;
+}

@@ -1,4 +1,5 @@
 using System;
+using CineSphere.Direct.Remote;
 
 namespace CineSphere.Direct.Host;
 
@@ -38,5 +39,6 @@ public interface IHostRemote
     void UpdateProviderState(string value);
     bool TryDequeueExit();
     bool TryDequeueNative(out RemoteCommand command);
-    bool TryDequeueProviderLaunch(out string url);
+    bool TryDequeueProviderLaunch(out ProviderLaunchRequest launch);
+    bool IsLaunchCancelled(string launchId);
 }
