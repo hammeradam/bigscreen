@@ -1,0 +1,50 @@
+export const directProtocolVersion = 2;
+export type RemoteField = { id: string; label: string; type: string };
+export type DirectPairing = { url: string; expiresAt: string | number };
+export type DirectPending = { id: string; name: string; code: string };
+export type DirectStatus = {
+  protocolVersion?: number;
+  hostRevision?: number;
+  pairing: DirectPairing | null;
+  pending: DirectPending | null;
+  paired: boolean;
+  phoneName?: string;
+  mode: string;
+  title?: string;
+  fields?: RemoteField[];
+  playback?: {
+    playing: boolean;
+    time: number;
+    duration: number;
+    muted: boolean;
+  } | null;
+};
+export type RemoteCommand = {
+  id: number;
+  type: string;
+  key?: string;
+  fieldId?: string;
+  text?: string;
+  delta?: number;
+};
+export type AcceptedCommand = {
+  id: number;
+  accepted: true;
+  hostRevision: number;
+  acceptedAt: number;
+};
+export type DirectCommands = {
+  commands: RemoteCommand[];
+  paired: boolean;
+  hostRevision?: number;
+};
+export type ProviderLaunchRequest = {
+  launchId: string;
+  url: string;
+  hostRevision: number;
+};
+export function createLaunchId() {
+  return `launch-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 10)}`;
+}

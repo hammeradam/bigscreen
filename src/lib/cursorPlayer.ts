@@ -1,10 +1,11 @@
-import {
-  directProviderEvent,
-  directRequest,
-  isDirectHost,
-} from "./directRemote";
+import { directRequest } from "../platform/directTransport";
+import { createLaunchId, type DirectStatus } from "../platform/directProtocol";
+import { directProviderEvent, isDirectHost } from "../platform/runtime";
 export const cursorPlayerId = "org.cinesphere.cursor";
-export async function launchCursorPlayer(url: string): Promise<void> {
+export async function launchCursorPlayer(
+  url: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<void> {
   const parsed = new URL(url);
   if (
     parsed.protocol !== "https:" ||
@@ -15,7 +16,22 @@ export async function launchCursorPlayer(url: string): Promise<void> {
     throw new Error("This player address cannot use cursor controls.");
   if (isDirectHost()) {
     window.dispatchEvent(new Event(directProviderEvent));
-    await directRequest("/tv/provider", { url });
+    const launchId = createLaunchId();
+    const cancel = () =>
+      void directRequest(
+        "/tv/provider/cancel",
+        { launchId },
+        { timeoutMs: 2000 },
+      ).catch(() => {});
+    options.signal?.addEventListener("abort", cancel);
+    const status = await directRequest<DirectStatus>("/tv/status", undefined, {
+      signal: options.signal,
+    });
+    await directRequest(
+      "/tv/provider",
+      { launchId, url, hostRevision: status.hostRevision ?? 0 },
+      { signal: options.signal },
+    );
     return;
   }
   const platform = window.tizen;

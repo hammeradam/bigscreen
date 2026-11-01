@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ExternalLink, RotateCw, Play } from "lucide-react";
 import type { Episode, Media } from "../types";
-import { directProviderEvent, isDirectHost } from "../lib/directRemote";
+import { directProviderEvent, isDirectHost } from "../platform/runtime";
 import { launchCursorPlayer } from "../lib/cursorPlayer";
 import { rememberPlayerDetails } from "../lib/playerReturn";
 import { focusById } from "../lib/remote";
@@ -27,16 +27,20 @@ function DirectCursorPlayer({
     let active = true;
     setError("");
     rememberPlayerDetails(media, episode);
-    void launchCursorPlayer(url).catch((reason: unknown) => {
-      if (active)
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "The player could not open.",
-        );
-    });
+    const request = new AbortController();
+    void launchCursorPlayer(url, { signal: request.signal }).catch(
+      (reason: unknown) => {
+        if (active && !request.signal.aborted)
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "The player could not open.",
+          );
+      },
+    );
     return () => {
       active = false;
+      request.abort();
     };
   }, [url, media, episode, attempt]);
   useEffect(() => {

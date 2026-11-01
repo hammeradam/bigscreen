@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { homeQuery, seasonQuery } from "./features/catalog/queries";
 import {
@@ -37,8 +46,12 @@ import {
   PlayIcon,
   Shelf,
 } from "./components/UI";
-import { directRequest, isDirectHost } from "./lib/directRemote";
-import { PhoneRemote } from "./components/PhoneRemote";
+import { directRequest } from "./platform/directTransport";
+import { isDirectHost } from "./platform/runtime";
+import type { RemoteCommand } from "./platform/directProtocol";
+import { applyRemoteCommand } from "./features/phone/controller";
+import { usePhoneRemote } from "./features/phone/PhoneRemoteProvider";
+import { PhoneConnectButton } from "./features/phone/PhoneConnectButton";
 import { Onboarding } from "./components/Onboarding";
 import { PlaybackSetup } from "./components/PlaybackSetup";
 import { ContinueWatching } from "./components/ContinueWatching";
@@ -93,9 +106,15 @@ export default function App() {
   const [catalogRevision, setCatalogRevision] = useState(0);
   const [catalogScope, setCatalogScope] = useState("boot");
   const [onboardingStarted, setOnboardingStarted] = useState(false);
+  const onboardingRef = useRef(onboardingStarted);
+  const updateOnboardingStarted = (value: boolean) => {
+    onboardingRef.current = value;
+    setOnboardingStarted(value);
+  };
+  useLayoutEffect(() => {
+    onboardingRef.current = onboardingStarted;
+  }, [onboardingStarted]);
   const [ready, setReady] = useState(false);
-  const [phoneButtonContainer, setPhoneButtonContainer] =
-    useState<HTMLDivElement | null>(null);
   const [history, setHistory] = useState<Route[]>(() => {
     const previous = consumePlayerDetails();
     return previous
@@ -109,9 +128,48 @@ export default function App() {
         ]
       : [{ page: "home" }];
   });
+  const historyRef = useRef(history);
+  const updateHistory = (next: Route[] | ((current: Route[]) => Route[])) => {
+    const value = typeof next === "function" ? next(historyRef.current) : next;
+    historyRef.current = value;
+    setHistory(value);
+  };
+  useLayoutEffect(() => {
+    historyRef.current = history;
+  }, [history]);
+  const [, commitVersion] = useReducer((value: number) => value + 1, 0);
+  const commitWaiters = useRef<Array<() => void>>([]);
+  useLayoutEffect(() => {
+    const waiters = commitWaiters.current;
+    commitWaiters.current = [];
+    for (const resolve of waiters) resolve();
+  });
+  const commit = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        commitWaiters.current.push(resolve);
+        flushSync(() => commitVersion());
+      }),
+    [],
+  );
+  const dispatchRemote = useCallback(
+    async (command: RemoteCommand) => {
+      applyRemoteCommand(command);
+      await commit();
+    },
+    [commit],
+  );
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [exit, setExit] = useState(false);
+  const exitRef = useRef(exit);
+  const updateExit = (value: boolean) => {
+    exitRef.current = value;
+    setExit(value);
+  };
+  useLayoutEffect(() => {
+    exitRef.current = exit;
+  }, [exit]);
   const report = useCallback((message: string) => setError(message), []);
   const library = useLibrary();
   const { saved, progress, load, updateProgress } = library;
@@ -149,6 +207,14 @@ export default function App() {
   const [nextPlayback, setNextPlayback] = useState<Playback>();
   const [tabRevision, setTabRevision] = useState(0);
   const route = history[history.length - 1];
+  const { registerDispatch, setEnabled: setPhoneEnabled } = usePhoneRemote();
+  useLayoutEffect(
+    () => registerDispatch(dispatchRemote),
+    [registerDispatch, dispatchRemote],
+  );
+  useLayoutEffect(() => {
+    setPhoneEnabled(!playback && !embedded);
+  }, [setPhoneEnabled, playback, embedded]);
   const client = useMemo(() => {
     // Explicit recovery starts a fresh client even with unchanged credentials.
     void catalogRevision;
@@ -339,8 +405,13 @@ export default function App() {
   const navigate = (next: Route) => {
     controller.cancelPending();
     viewMemory.scroll = captureScroll();
-    const current = { ...route, focus: remember(), memory: viewMemory };
-    setHistory([...history.slice(0, -1), current, next]);
+    const currentHistory = historyRef.current;
+    const current = {
+      ...currentHistory[currentHistory.length - 1],
+      focus: remember(),
+      memory: viewMemory,
+    };
+    updateHistory([...currentHistory.slice(0, -1), current, next]);
   };
   const tab = (page: Route["page"]) => {
     if (page === "details") return;
@@ -351,36 +422,38 @@ export default function App() {
         ["browse", "search"].includes(String(query.queryKey[3])),
     });
     setTabRevision((revision) => revision + 1);
-    setHistory([{ page }]);
+    updateHistory([{ page }]);
   };
   const back = () => {
     const active = controller.store.state;
+    const currentHistory = historyRef.current;
+    const currentRoute = currentHistory[currentHistory.length - 1];
     controller.cancelPending();
     if (["setup", "source-edit", "web", "native"].includes(active.kind)) return;
-    if (exit) {
-      setExit(false);
+    if (exitRef.current) {
+      updateExit(false);
       return;
     }
-    if (!client.live && onboardingStarted) {
-      setOnboardingStarted(false);
+    if (!client.live && onboardingRef.current) {
+      updateOnboardingStarted(false);
       return;
     }
     if (
-      route.page === "search" &&
+      currentRoute.page === "search" &&
       document.querySelector('[data-keyboard-open="true"]')
     ) {
       window.dispatchEvent(new Event("close-keyboard"));
       return;
     }
-    if (history.length > 1) {
-      setHistory(history.slice(0, -1));
+    if (currentHistory.length > 1) {
+      updateHistory(currentHistory.slice(0, -1));
       return;
     }
-    if (route.page !== "home") {
-      setHistory([{ page: "home" }]);
+    if (currentRoute.page !== "home") {
+      updateHistory([{ page: "home" }]);
       return;
     }
-    setExit(true);
+    updateExit(true);
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -477,8 +550,8 @@ export default function App() {
       setCatalogScope(scope);
       setPreferences(next);
       if (!next.token.trim()) {
-        setOnboardingStarted(false);
-        setHistory([{ page: "home" }]);
+        updateOnboardingStarted(false);
+        updateHistory([{ page: "home" }]);
       }
       return true;
     } catch {
@@ -514,11 +587,7 @@ export default function App() {
     <div
       className={`app ${preferences.largeText ? "large-text" : ""} ${preferences.reducedMotion ? "reduce-motion" : ""}`}
     >
-      <PhoneRemote
-        enabled={!playback && !embedded}
-        showButton={!client.live || !!phoneButtonContainer}
-        buttonContainer={phoneButtonContainer}
-      />
+      {!client.live && <PhoneConnectButton />}
       {client.live && !playback && !embedded && (
         <header className="topbar">
           <button
@@ -578,14 +647,14 @@ export default function App() {
       {!client.live ? (
         <Onboarding
           started={onboardingStarted}
-          start={setOnboardingStarted}
+          start={updateOnboardingStarted}
           connect={async (token) => {
             const saved = await savePreferences({
               ...preferences,
               token,
               playbackSetupComplete: false,
             });
-            if (saved) setHistory([{ page: "home" }]);
+            if (saved) updateHistory([{ page: "home" }]);
             return saved;
           }}
         />
@@ -792,11 +861,7 @@ export default function App() {
           memory={viewMemory}
         />
       ) : route.page === "settings" ? (
-        <Settings
-          phoneButtonRef={setPhoneButtonContainer}
-          preferences={preferences}
-          save={savePreferences}
-        />
+        <Settings preferences={preferences} save={savePreferences} />
       ) : route.page === "list" ? (
         <main className="page scroll-page">
           <div className="eyebrow">SAVED FOR A GOOD EVENING</div>
@@ -859,7 +924,7 @@ export default function App() {
         <Modal
           label="Leave CineSphere"
           initial="exit-stay"
-          onClose={() => setExit(false)}
+          onClose={() => updateExit(false)}
         >
           <h2>Stay for another story?</h2>
           <p>
@@ -871,7 +936,7 @@ export default function App() {
             <Button
               id="exit-stay"
               className="primary"
-              onClick={() => setExit(false)}
+              onClick={() => updateExit(false)}
             >
               Keep browsing
             </Button>
@@ -892,7 +957,7 @@ export default function App() {
                     report(
                       "The TV could not close the app. Use your remote’s Home button.",
                     );
-                    setExit(false);
+                    updateExit(false);
                   }
                 }}
               >

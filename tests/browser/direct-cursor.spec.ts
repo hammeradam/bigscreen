@@ -44,6 +44,70 @@ for (const provider of ["cinezo", "vidsrc"] as const) {
   });
 }
 
+test("Back cancels a provider launch that has not opened yet", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    document.addEventListener("DOMContentLoaded", () => {
+      const meta = document.createElement("meta");
+      meta.name = "cinesphere-direct";
+      document.head.append(meta);
+    }),
+  );
+  let releaseLaunch: (() => void) | undefined;
+  const launchGate = new Promise<void>((resolve) => {
+    releaseLaunch = resolve;
+  });
+  let started: (() => void) | undefined;
+  const launchStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const launches: Array<{ launchId: string }> = [];
+  const cancellations: string[] = [];
+  const host = {
+    protocolVersion: 2,
+    hostRevision: 4,
+    pairing: null,
+    pending: null,
+    paired: false,
+    mode: "app",
+  };
+  await page.route("**/tv/status", (route) => route.fulfill({ json: host }));
+  await page.route("**/tv/commands", (route) =>
+    route.fulfill({
+      json: { commands: [], paired: false, hostRevision: host.hostRevision },
+    }),
+  );
+  await page.route("**/tv/provider", async (route) => {
+    launches.push(route.request().postDataJSON());
+    started?.();
+    await launchGate;
+    try {
+      await route.fulfill({ json: { accepted: true } });
+    } catch {
+      /* The page aborted the launch before the host accepted it. */
+    }
+  });
+  await page.route("**/tv/provider/cancel", (route) => {
+    cancellations.push(route.request().postDataJSON().launchId);
+    releaseLaunch?.();
+    return route.fulfill({ json: { cancelled: true } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator('[data-focus="settings-provider-vidsrc"]').click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.locator('[data-focus="hero-details"]').click();
+  await page.locator('[data-focus="details-play"]').click();
+  await launchStarted;
+  await page
+    .getByRole("button", { name: "Back to details", exact: true })
+    .click();
+  await expect.poll(() => cancellations.length).toBe(1);
+  expect(cancellations[0]).toBe(launches[0].launchId);
+  await expect(page.locator('[data-focus="details-play"]')).toBeVisible();
+});
+
 test("Direct cursor launch failure offers retry and Back without starting a preview", async ({
   page,
 }) => {

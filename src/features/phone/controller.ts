@@ -1,26 +1,109 @@
-export const isDirectHost = () =>
-  Boolean(document.querySelector('meta[name="cinesphere-direct"]'));
-export const directProviderEvent = "cinesphere-direct-provider";
-export async function directRequest<T>(
-  path: string,
-  body?: unknown,
-  signal?: AbortSignal,
-): Promise<T> {
-  const response = await fetch(path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: {
-      "X-CineSphere-TV": "1",
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+import type {
+  DirectCommands,
+  DirectStatus,
+  RemoteCommand,
+  RemoteField,
+} from "../../platform/directProtocol";
+
+export type PhoneControllerState = {
+  status?: DirectStatus;
+  error?: string;
+};
+export type PhoneControllerPorts = {
+  status: (signal: AbortSignal) => Promise<DirectStatus>;
+  commands: (signal: AbortSignal) => Promise<DirectCommands>;
+  report: (body: unknown, signal: AbortSignal) => Promise<unknown>;
+  dispatch: (command: RemoteCommand) => Promise<void>;
+  visible: () => boolean;
+  onChange: (state: PhoneControllerState) => void;
+  pollIntervalMs?: number;
+};
+export function createPhoneController(ports: PhoneControllerPorts) {
+  const pollIntervalMs = ports.pollIntervalMs ?? 450;
+  let state: PhoneControllerState = {};
+  let running = false;
+  let epoch = 0;
+  let lastCommand = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let request: AbortController | undefined;
+  const publish = (patch: Partial<PhoneControllerState>) => {
+    state = { ...state, ...patch };
+    ports.onChange(state);
+  };
+  const schedule = (delay = pollIntervalMs) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void cycle(), delay);
+  };
+  const report = (error: unknown) => {
+    if ((error as { name?: string })?.name === "AbortError") return;
+    publish({
+      error:
+        error instanceof Error
+          ? error.message
+          : "Direct connection unavailable. Try again.",
+    });
+  };
+  const cycle = async () => {
+    if (!running) return;
+    const current = epoch;
+    request?.abort();
+    const active = new AbortController();
+    request = active;
+    try {
+      const status = await ports.status(active.signal);
+      if (!running || current !== epoch) return;
+      publish({ status, error: "" });
+      const response = await ports.commands(active.signal);
+      if (!running || current !== epoch) return;
+      for (const command of response.commands) {
+        if (!Number.isSafeInteger(command.id) || command.id <= lastCommand)
+          continue;
+        // Advance before applying so a failed command is never replayed.
+        lastCommand = command.id;
+        if (ports.visible() && response.paired) await ports.dispatch(command);
+        if (!running || current !== epoch) return;
+      }
+      await ports.report(remoteState(), active.signal);
+    } catch (error) {
+      if (!running || current !== epoch) return;
+      report(error);
+    } finally {
+      if (request === active) request = undefined;
+    }
+    if (running && current === epoch) schedule();
+  };
+  return {
+    start() {
+      if (running) return;
+      running = true;
+      void cycle();
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    cache: "no-store",
-    signal,
-  });
-  if (!response.ok)
-    throw new Error("Direct connection unavailable. Try again.");
-  return response.status === 204 ? (undefined as T) : response.json();
+    stop() {
+      running = false;
+      epoch++;
+      request?.abort();
+      clearTimeout(timer);
+    },
+    suspend() {
+      epoch++;
+      request?.abort();
+      publish({ status: undefined, error: "" });
+      if (running) schedule();
+    },
+    async refresh() {
+      const current = epoch;
+      try {
+        const status = await ports.status(new AbortController().signal);
+        if (running && current === epoch) publish({ status, error: "" });
+      } catch (error) {
+        if (running && current === epoch) report(error);
+      }
+    },
+    state: () => state,
+  };
 }
-export type RemoteField = { id: string; label: string; type: string };
+export type PhoneController = ReturnType<typeof createPhoneController>;
+
 type TextField = HTMLInputElement | HTMLTextAreaElement;
 const generatedFieldIds = new WeakMap<TextField, string>();
 let nextFieldId = 0;
@@ -65,14 +148,6 @@ export function remoteFields(): Array<{
       };
     });
 }
-export type RemoteCommand = {
-  id: number;
-  type: string;
-  key?: string;
-  fieldId?: string;
-  text?: string;
-  delta?: number;
-};
 export function applyRemoteCommand(command: RemoteCommand) {
   if (command.type === "key") {
     const keys: Record<string, [string, number]> = {
@@ -151,35 +226,4 @@ export function remoteState() {
         }
       : null,
   };
-}
-export async function launchDirectEdition() {
-  const platform = window.tizen;
-  const Control = platform?.ApplicationControl;
-  const application = platform?.application;
-  if (!application?.launchAppControl || !Control)
-    throw new Error(
-      "Install CineSphere Direct on your Tizen 9 or newer TV to connect a phone.",
-    );
-  const control = new Control(
-    "http://tizen.org/appcontrol/operation/view",
-    "cinesphere-direct://home",
-    null,
-    null,
-    null,
-    "GROUP",
-  );
-  await new Promise<void>((resolve, reject) =>
-    application.launchAppControl!(
-      control,
-      "org.cinesphere.direct",
-      resolve,
-      () =>
-        reject(
-          new Error(
-            "CineSphere Direct could not open. Install the Direct edition on this TV.",
-          ),
-        ),
-      { onsuccess: () => {}, onfailure: () => {} },
-    ),
-  );
 }
