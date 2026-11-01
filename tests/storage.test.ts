@@ -97,3 +97,45 @@ it("ignores unsafe or mismatched stored sources without resetting other records"
   expect(await storage.source("movie:3")).toBeUndefined();
   expect((await storage.saved()).map(mediaKey)).toContain(mediaKey(catalog[0]));
 });
+
+it("rotates catalog identity only for connection changes and clears only disposable metadata", async () => {
+  await storage.setPreferences({ ...defaults, token: "first" });
+  const first = await storage.catalogScope();
+  await storage.setCache("old-metadata", { title: "discard" }, 60000);
+  await storage.setPreferences({
+    ...defaults,
+    token: "first",
+    largeText: true,
+  });
+  expect(await storage.catalogScope()).toBe(first);
+  await storage.setPreferences({ ...defaults, token: "second" });
+  expect(await storage.catalogScope()).not.toBe(first);
+  expect(await storage.cache("old-metadata")).toBeUndefined();
+  expect((await storage.saved()).map(mediaKey)).toContain(mediaKey(catalog[0]));
+});
+it("prunes disposable cache and retries a quota-blocked durable write once", async () => {
+  await storage.setCache("disposable", { large: "metadata" }, 60000);
+  const original = IDBObjectStore.prototype.put;
+  let attempts = 0;
+  IDBObjectStore.prototype.put = function (
+    ...args: Parameters<typeof original>
+  ) {
+    if (this.name === "saved" && attempts++ === 0)
+      throw new DOMException("Quota", "QuotaExceededError");
+    return original.apply(this, args);
+  };
+  try {
+    await storage.save(catalog[0]);
+  } finally {
+    IDBObjectStore.prototype.put = original;
+  }
+  expect(attempts).toBe(2);
+  expect(await storage.cache("disposable")).toBeUndefined();
+  expect((await storage.saved()).map(mediaKey)).toContain(mediaKey(catalog[0]));
+});
+it("rejects an old-scope snapshot that completes after a credential change", async () => {
+  const old = await storage.catalogScope();
+  await storage.setPreferences({ ...defaults, token: "new-connection" });
+  await storage.setCatalogSnapshot(old, { stale: true }, 60000);
+  expect(await storage.cache("catalog-query-client")).toBeUndefined();
+});

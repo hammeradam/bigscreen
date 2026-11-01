@@ -147,6 +147,9 @@ test("settings persist and live TMDB catalog uses a bearer token", async ({
   page,
 }) => {
   await page.route("https://api.themoviedb.org/3/**", async (route) => {
+    // Reload may fetch with the existing connection before the user replaces it.
+    if (route.request().headers().authorization === "Bearer fixture-token")
+      return route.fallback();
     expect(route.request().headers().authorization).toBe("Bearer test-token");
     if (route.request().url().endsWith("/authentication"))
       return route.fulfill({ json: { success: true } });

@@ -1,12 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CatalogClient } from "../src/lib/tmdb";
-import { storage } from "../src/lib/storage";
 import { defaults } from "../src/types";
 
 beforeEach(() => {
   vi.stubGlobal("window", { setTimeout, clearTimeout, dispatchEvent: vi.fn() });
-  vi.spyOn(storage, "cache").mockResolvedValue(undefined);
-  vi.spyOn(storage, "setCache").mockResolvedValue();
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -99,7 +96,7 @@ it("requires a connection instead of providing a fixed catalog", async () => {
   expect(fetcher).not.toHaveBeenCalled();
 });
 
-it("rejects malformed successful pages before caching or announcing success", async () => {
+it("rejects malformed successful pages before announcing success", async () => {
   vi.stubGlobal(
     "fetch",
     vi
@@ -111,30 +108,10 @@ it("rejects malformed successful pages before caching or announcing success", as
   await expect(
     new CatalogClient({ ...defaults, token: "test" }).discover("movie"),
   ).rejects.toThrow();
-  expect(storage.setCache).not.toHaveBeenCalled();
   const events = vi
     .mocked(window.dispatchEvent)
     .mock.calls.map(([event]) => event.type);
   expect(events).not.toContain("catalog-success");
-});
-it("discards malformed cached pages and decodes the network replacement", async () => {
-  vi.mocked(storage.cache).mockResolvedValue({
-    value: { results: null },
-    expires: Date.now() + 10000,
-  });
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn()
-      .mockResolvedValue(
-        new Response(JSON.stringify({ results: [], total_pages: 1 })),
-      ),
-  );
-  const result = await new CatalogClient({
-    ...defaults,
-    token: "test",
-  }).discover("movie");
-  expect(result).toEqual({ items: [], more: false });
 });
 it("normalizes invalid optional numbers before exposing a title", async () => {
   vi.stubGlobal(

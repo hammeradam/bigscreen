@@ -29,6 +29,7 @@ export function Search({
   }, [query]);
   const result = useQuery({
     ...searchQuery(client, query.trim()),
+    refetchOnMount: !initial.current,
     enabled: !!query.trim() && query.trim() === debounced,
   });
   const loading =

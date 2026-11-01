@@ -1,7 +1,5 @@
-import { CatalogError, announceFailure } from "./catalogRecovery";
+import { catalogRequest } from "../data/catalogTransport";
 import type { Media, MediaType, Episode, Preferences } from "../types";
-import { storage } from "./storage";
-const base = "https://api.themoviedb.org/3";
 export const image = (path?: string | null, size = "w500") =>
   path ? `https://image.tmdb.org/t/p/${size}${path}` : undefined;
 import {
@@ -93,86 +91,15 @@ export class CatalogClient {
     params: Record<string, string> = {},
     options: CatalogRequest = {},
   ): Promise<T> {
-    if (!this.live)
-      throw new Error("Connect your TMDB account to browse the catalog.");
-    if (options.signal?.aborted)
-      throw new DOMException("Cancelled", "AbortError");
-    const query = new URLSearchParams({
-      language: this.preferences.language,
-      ...params,
-    });
-    const key = `${path}?${query}`;
-    let cached: { value: T; expires: number } | undefined;
-    try {
-      const entry = await storage.cache(key);
-      if (entry)
-        cached = { value: decode(entry.value), expires: entry.expires };
-    } catch {
-      /* Catalog can still load if cache is unavailable. */
-    }
-    if (cached && cached.expires > Date.now()) return cached.value;
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    options.signal?.addEventListener("abort", abort, { once: true });
-    if (options.signal?.aborted) controller.abort();
-    const timer = window.setTimeout(abort, 15000);
-    try {
-      const response = await fetch(`${base}${path}?${query}`, {
-        headers: {
-          Authorization: `Bearer ${this.preferences.token.trim()}`,
-          Accept: "application/json",
-        },
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        const kind =
-          response.status === 401 || response.status === 403
-            ? "credentials"
-            : response.status === 429
-              ? "rate-limit"
-              : "service";
-        throw new CatalogError(
-          kind,
-          kind === "credentials"
-            ? "TMDB did not accept this read access token. Update it in Settings."
-            : kind === "rate-limit"
-              ? "TMDB is receiving too many requests. Wait a moment, then try again."
-              : "TMDB is temporarily unavailable. Please try again shortly.",
-        );
-      }
-      let result: T;
-      try {
-        const raw: unknown = await response.json();
-        result = decode(raw);
-      } catch {
-        throw new CatalogError(
-          "service",
-          "TMDB returned unreadable catalog information. Please try again.",
-        );
-      }
-      window.dispatchEvent(
-        new CustomEvent("catalog-success", { detail: { client: this, path } }),
-      );
-      void storage.setCache(key, result, 30 * 60 * 1000).catch(() => {});
-      return result;
-    } catch (error) {
-      if (options.signal?.aborted) throw error;
-      const failure =
-        error instanceof CatalogError
-          ? error
-          : new CatalogError(
-              "network",
-              "Couldn’t reach TMDB. Check your internet connection and try again.",
-            );
-      failure.path = path;
-      announceFailure(failure, this);
-      if (cached && failure.kind !== "credentials") return cached.value;
-      throw failure;
-    } finally {
-      window.clearTimeout(timer);
-      options.signal?.removeEventListener("abort", abort);
-    }
+    return catalogRequest(
+      { ...this.preferences, owner: this },
+      path,
+      decode,
+      params,
+      options.signal,
+    );
   }
+
   async home(
     options: CatalogRequest = {},
   ): Promise<{ movies: Media[]; tv: Media[] }> {

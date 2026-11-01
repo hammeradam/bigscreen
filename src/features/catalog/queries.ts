@@ -29,6 +29,7 @@ export const homeQuery = (client: CatalogClient) =>
   });
 export const searchQuery = (client: CatalogClient, query: string) =>
   queryOptions({
+    gcTime: Infinity,
     queryKey: catalogKeys.search(client, query),
     queryFn: ({ signal }) => client.search(query, { signal }),
   });
@@ -64,4 +65,5 @@ export const browseQuery = (
     getNextPageParam: (last, _pages, page) =>
       last.more ? page + 1 : undefined,
     gcTime: Infinity,
+    refetchOnMount: false,
   });

@@ -91,6 +91,7 @@ export default function App() {
   const [connectionFailure, setConnectionFailure] = useState<CatalogError>();
   const [offline, setOffline] = useState(!navigator.onLine);
   const [catalogRevision, setCatalogRevision] = useState(0);
+  const [catalogScope, setCatalogScope] = useState("boot");
   const [onboardingStarted, setOnboardingStarted] = useState(false);
   const [ready, setReady] = useState(false);
   const [phoneButtonContainer, setPhoneButtonContainer] =
@@ -151,17 +152,17 @@ export default function App() {
   const client = useMemo(() => {
     // Explicit recovery starts a fresh client even with unchanged credentials.
     void catalogRevision;
-    return new CatalogClient({
-      token: preferences.token,
-      language: preferences.language,
-    });
-  }, [preferences.token, preferences.language, catalogRevision]);
+    return new CatalogClient(
+      { token: preferences.token, language: preferences.language },
+      catalogScope,
+    );
+  }, [preferences.token, preferences.language, catalogRevision, catalogScope]);
   const homeResult = useQuery({
     ...homeQuery(client),
     enabled: ready && client.live,
   });
   const home = homeResult.data ?? emptyHome;
-  const loading = homeResult.isFetching && !homeResult.data;
+  const loading = homeResult.isPending && client.live;
   const catalogError = !homeResult.data
     ? (homeResult.error?.message ?? "")
     : "";
@@ -254,9 +255,10 @@ export default function App() {
   const savedKeys = useMemo(() => new Set(saved.map(mediaKey)), [saved]);
   useEffect(() => {
     registerRemote();
-    Promise.all([storage.preferences(), load()])
-      .then(([prefs]) => {
+    Promise.all([storage.preferences(), load(), storage.catalogScope()])
+      .then(([prefs, _library, scope]) => {
         setPreferences(prefs);
+        setCatalogScope(scope);
       })
       .catch(() =>
         report(
@@ -345,7 +347,8 @@ export default function App() {
     controller.cancelPending();
     queryClient.removeQueries({
       predicate: (query) =>
-        query.queryKey[0] === "catalog" && query.queryKey[3] === "browse",
+        query.queryKey[0] === "catalog" &&
+        ["browse", "search"].includes(String(query.queryKey[3])),
     });
     setTabRevision((revision) => revision + 1);
     setHistory([{ page }]);
@@ -466,6 +469,12 @@ export default function App() {
   const savePreferences = async (next: Preferences) => {
     try {
       await storage.setPreferences(next);
+      const scope = await storage.catalogScope();
+      if (scope !== catalogScope) {
+        await queryClient.cancelQueries({ queryKey: ["catalog"] });
+        queryClient.removeQueries({ queryKey: ["catalog"] });
+      }
+      setCatalogScope(scope);
       setPreferences(next);
       if (!next.token.trim()) {
         setOnboardingStarted(false);
