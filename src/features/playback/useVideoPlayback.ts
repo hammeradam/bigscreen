@@ -173,6 +173,5 @@ export function useVideoPlayback({
     setEnded,
     seek,
     toggle,
-    persist,
   };
 }

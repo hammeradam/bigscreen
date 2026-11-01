@@ -5,6 +5,7 @@ import { focusById } from "../../lib/remote";
 import { isNavigationKey } from "../../lib/keys";
 import { Button } from "../../components/UI";
 import type { WebPlayerProps } from "./webPlayerProps";
+/** Browser-only iframe fallback for local preview and tests. */
 export function BrowserPreviewWebPlayer({
   media,
   provider,
