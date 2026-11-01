@@ -1,0 +1,109 @@
+using CineSphere.Direct;
+using CineSphere.Direct.Host;
+
+internal static class HostCases
+{
+    public static void Run(Action<bool, string> check)
+    {
+        var f = new Fixture();
+        f.Host.Initialize();
+        check(f.Log.SequenceEqual(new[] { "load:" + HostController.AppUrl, "hide-banner", "focus-app" }), "host startup preserves load/banner/focus order");
+        f.Log.Clear();
+        f.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1");
+        check(f.Log.SequenceEqual(new[] { "pause-app", "resize", "show", "hide-banner", "pointer:True", "opacity:1", "place:960,540", "move", "provider", "load:https://vidsrc.buzz/embed/movie/1" }), "provider transition preserves one-surface pointer/focus/load order");
+        f.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");
+        f.Host.Drain();
+        check(f.Log.Count(s => s == "hardware") == 1, "hardware video is enabled only on the deferred pump");
+        check(f.Log.Last() == "load:https://vidsrc.buzz/embed/movie/1", "hardware enable is followed by provider reload");
+        f.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");
+        f.Host.Drain();
+        check(f.Log.Count(s => s == "hardware") == 1, "hardware video is not repeatedly enabled");
+        f.Host.HandleKey("Enter", 13, true);
+        f.Host.HandleKey("Enter", 13, true);
+        check(f.Surface.Callbacks.Count(x => x.Script.StartsWith("helper")) == 1, "held OK is latched to one click");
+        f.Host.HandleKey("Enter", 13, false);
+        f.Host.HandleKey("Enter", 13, true);
+        check(f.Surface.Callbacks.Count(x => x.Script.StartsWith("helper")) == 2, "OK release allows the next click");
+        f.Host.Pause();
+        check(f.Host.State.Mode == HostMode.ProviderSuspended && !f.Host.State.Active, "pause suspends the current provider");
+        f.Host.Resume();
+        check(f.Host.State.Mode == HostMode.App && f.Host.State.Active, "resume returns from the provider to the app");
+        check(f.Log.Last() == "load:" + HostController.ReturnUrl, "resume preserves the full-page player return path");
+        f.Host.Dispose();
+    }
+
+    internal sealed class Fixture
+    {
+        public readonly List<string> Log = new();
+        public readonly Surface Surface;
+        public readonly Scheduler Scheduler = new();
+        public readonly Remote Remote;
+        public readonly HostController Host;
+        public Fixture()
+        {
+            Surface = new Surface(Log);
+            Remote = new Remote(Log);
+            Host = new HostController(Surface, Surface, Remote, Scheduler, "helper", _ => { }, () => 1000);
+        }
+    }
+    internal sealed class Surface : IWebSurface, IHostChrome
+    {
+        private readonly List<string> log;
+        public readonly List<(string Script, Action<string?> Complete)> Callbacks = new();
+        public int Width => 1920;
+        public int Height => 1080;
+        public float PointerOpacity { get; private set; }
+        public Surface(List<string> log) { this.log = log; }
+        public void Resize() => log.Add("resize");
+        public void Show() => log.Add("show");
+        public void FocusApp() => log.Add("focus-app");
+        public void Load(string url) => log.Add("load:" + url);
+        public void EnableHardwareVideo() => log.Add("hardware");
+        public void ShowPointer(bool visible) => log.Add("pointer:" + visible);
+        public void SetPointerOpacity(float value) { PointerOpacity = value; log.Add("opacity:" + value); }
+        public void PlacePointer(int x, int y) => log.Add($"place:{x},{y}");
+        public void ShowBanner(string message) => log.Add("banner:" + message);
+        public void HideBanner() => log.Add("hide-banner");
+        public void Exit() => log.Add("exit");
+        public void Evaluate(string script, Action<string?>? complete = null)
+        {
+            log.Add(script.Contains("direct-provider-opening") ? "pause-app" : script.Contains("KeyboardEvent") ? "key" : script.StartsWith("helper") ? "move" : "inspect");
+            if (complete != null) Callbacks.Add((script, complete));
+        }
+    }
+    internal sealed class Scheduler : IUiScheduler
+    {
+        public readonly List<Ticket> Tickets = new();
+        public IDisposable Schedule(TimeSpan delay, Action action) { var ticket = new Ticket(action); Tickets.Add(ticket); return ticket; }
+        public sealed class Ticket : IDisposable
+        {
+            private readonly Action action;
+            public bool Cancelled;
+            public Ticket(Action action) { this.action = action; }
+            public void Fire(bool force = false) { if (force || !Cancelled) action(); }
+            public void Dispose() => Cancelled = true;
+        }
+    }
+    internal sealed class Remote : IHostRemote
+    {
+        private readonly List<string> log;
+        public readonly Queue<string> Launches = new();
+        public readonly Queue<RemoteCommand> Commands = new();
+        public readonly List<string> Inputs = new(), Pages = new();
+        public HostHealth? Health;
+        private long sequence;
+        public Remote(List<string> log) { this.log = log; }
+        public void RecordNativeTick() { }
+        public long RecordKeyReceived() => ++sequence;
+        public void RecordKeyAcknowledged(long id) { }
+        public void ReportNativeInput(string value) => Inputs.Add(value);
+        public void ReportProviderPage(string value) => Pages.Add(value);
+        public void PublishHostHealth(HostHealth value) => Health = value;
+        public void SetActive(bool value) { }
+        public void SetAppMode() => log.Add("app");
+        public void UpdateProviderState(string value) => log.Add("provider");
+        public bool TryDequeueExit() => false;
+        public bool TryDequeueNative(out RemoteCommand command) { if (Commands.TryDequeue(out var value)) { command = value; return true; } command = null!; return false; }
+        public bool TryDequeueProviderLaunch(out string url) { if (Launches.TryDequeue(out var value)) { url = value; return true; } url = ""; return false; }
+    }
+}

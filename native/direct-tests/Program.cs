@@ -28,6 +28,7 @@ async Task<HttpResponseMessage> Send(string path, object? body = null, string? t
 async Task<JsonElement> Json(HttpResponseMessage response) { Check(response.IsSuccessStatusCode, "HTTP success: " + await response.Content.ReadAsStringAsync()); return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone(); }
 try
 {
+    HostCases.Run(Check);
     var journalDirectory = Path.Combine(directory, "diagnostics");
     using (var journal = new CrashJournal(journalDirectory, server.HealthSnapshot))
     {

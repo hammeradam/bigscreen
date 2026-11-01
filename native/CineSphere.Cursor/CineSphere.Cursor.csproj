@@ -7,4 +7,5 @@
     <RollForward>LatestMajor</RollForward>
     <Nullable>disable</Nullable>
   </PropertyGroup>
+<ItemGroup><Compile Include="../shared/CursorPolicy.cs" Link="CursorPolicy.cs"/><Compile Include="../shared/PressLatch.cs" Link="PressLatch.cs"/></ItemGroup>
 </Project>

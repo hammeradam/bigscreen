@@ -12,16 +12,3 @@ public static class CursorPolicy
     public static (int X, int Y) Clamp(int x, int y, int width, int height, int bar) =>
         (Math.Clamp(x, 10, Math.Max(10, width - 10)), Math.Clamp(y, bar + 10, Math.Max(bar + 10, height - 10)));
 }
-
-public sealed class PressLatch
-{
-    private bool held;
-    public bool Accept(bool down)
-    {
-        if (!down) { held = false; return false; }
-        if (held) return false;
-        held = true;
-        return true;
-    }
-    public void Reset() => held = false;
-}

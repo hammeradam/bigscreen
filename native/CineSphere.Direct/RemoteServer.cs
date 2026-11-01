@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using CineSphere.Cursor;
+using CineSphere.Direct.Host;
 
 namespace CineSphere.Direct;
 
@@ -27,7 +28,7 @@ public sealed class RemoteCommand
 
 // A single process owns pairing, application commands, and native-provider commands.
 // No provider page is given access to this listener or to the bearer session.
-public sealed class RemoteServer : IDisposable
+public sealed class RemoteServer : IDisposable, IHostRemote
 {
     private const int BodyLimit = 65536, QueueLimit = 128;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -54,12 +55,15 @@ public sealed class RemoteServer : IDisposable
     private string nativeInput = "", providerPage = "";
     private DateTimeOffset? nativeTickAt, appHeartbeatAt, keyAt, keyAckAt;
     private long keysReceived, lastAcknowledgedKey;
+    private HostHealth? hostHealth;
+    public void PublishHostHealth(HostHealth value) { lock (gate) hostHealth = value; }
     public CrashJournal? Diagnostics { get; set; }
     public object HealthSnapshot()
     {
         lock (gate) return new
         {
             active,
+            host = hostHealth,
             nativeTickAgeMs = AgeMs(nativeTickAt),
             appHeartbeatAgeMs = AgeMs(appHeartbeatAt),
             lastKeyAgeMs = AgeMs(keyAt),

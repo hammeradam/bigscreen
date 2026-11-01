@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using CineSphere.Cursor;
+
+namespace CineSphere.Direct.Host;
+
+public sealed class HostController : IDisposable
+{
+    public const string AppUrl = "http://127.0.0.1:9376/app/index.html";
+    public const string ReturnUrl = AppUrl + "?playerReturn=1";
+    private readonly IWebSurface surface;
+    private readonly IHostChrome chrome;
+    private readonly IHostRemote remote;
+    private readonly IUiScheduler scheduler;
+    private readonly Action<HostTrace> diagnostics;
+    private readonly string clickScript;
+    private readonly PressLatch okPress = new();
+    private readonly CursorIdle cursorIdle;
+    private readonly CursorMotion cursorMotion;
+    private readonly List<IDisposable> deferred = new();
+    private HostMode mode = HostMode.App;
+    private long generation, operation;
+    private int pendingEvaluations, x, y;
+    private bool active = true, videoPending, hardwareVideo, disposed;
+    private string? providerUrl;
+    public HostState State => new(mode, generation, active, pendingEvaluations, deferred.Count);
+    private bool ProviderMode => mode != HostMode.App;
+    private bool Suspended => mode == HostMode.ProviderSuspended;
+
+    public HostController(IWebSurface surface, IHostChrome chrome, IHostRemote remote, IUiScheduler scheduler, string clickScript, Action<HostTrace> diagnostics, Func<long>? clock = null)
+    {
+        this.surface = surface;
+        this.chrome = chrome;
+        this.remote = remote;
+        this.scheduler = scheduler;
+        this.clickScript = clickScript;
+        this.diagnostics = diagnostics;
+        cursorIdle = new CursorIdle(clock);
+        cursorMotion = new CursorMotion(clock);
+        Publish();
+    }
+    private void Trace(HostStage stage, long id = 0) => diagnostics(new(DateTimeOffset.UtcNow, stage, mode, generation, id));
+    private void Publish() => remote.PublishHostHealth(new(mode.ToString(), generation, active, pendingEvaluations, deferred.Count, hardwareVideo, videoPending));
+    private void Advance(HostMode next, string? url)
+    {
+        generation++;
+        mode = next;
+        providerUrl = url;
+        Publish();
+    }
+    private void Evaluate(string script, Action<string?> complete)
+    {
+        var id = ++operation;
+        pendingEvaluations++;
+        Trace(HostStage.EvaluateStart, id);
+        Publish();
+        try
+        {
+            surface.Evaluate(script, result =>
+            {
+                pendingEvaluations = Math.Max(0, pendingEvaluations - 1);
+                Trace(HostStage.EvaluateComplete, id);
+                complete(result);
+                Publish();
+            });
+        }
+        catch
+        {
+            pendingEvaluations = Math.Max(0, pendingEvaluations - 1);
+            Trace(HostStage.EvaluateFailed, id);
+            Publish();
+            throw;
+        }
+    }
+    private void Later(int milliseconds, Action action)
+    {
+        IDisposable? ticket = null;
+        try
+        {
+            ticket = scheduler.Schedule(TimeSpan.FromMilliseconds(milliseconds), () =>
+            {
+                if (ticket != null) deferred.Remove(ticket);
+                action();
+                Publish();
+            });
+            deferred.Add(ticket);
+            Publish();
+        }
+        catch { Trace(HostStage.DeferredFailed); }
+    }
+    public void Initialize()
+    {
+        surface.Load(AppUrl);
+        chrome.HideBanner();
+        surface.FocusApp();
+    }
+    public void HandleKey(string key, int code, bool down)
+    {
+        if (key == "Enter") { if (!okPress.Accept(down)) return; }
+        else if (!down) { if (key.StartsWith("Arrow")) cursorMotion.Reset(); return; }
+        if (ProviderMode) NativeCommand(new RemoteCommand { Type = "key", Key = key }, true);
+        else DispatchKey(key, code);
+    }
+    private void DispatchKey(string key, int code)
+    {
+        var sequence = remote.RecordKeyReceived();
+        Trace(HostStage.FocusStart, sequence);
+        surface.FocusApp();
+        Evaluate("(()=>{(document.activeElement||document).dispatchEvent(new KeyboardEvent('keydown'," + JsonSerializer.Serialize(new { key, keyCode = code, bubbles = true, cancelable = true }) + "));const e=document.activeElement;const s=getComputedStyle(e);return JSON.stringify({key:" + JsonSerializer.Serialize(key) + ",active:e.dataset.focus,hasFocus:document.hasFocus(),matches:e.matches(':focus'),outline:s.outline,rect:e.getBoundingClientRect().toJSON()})})()", result =>
+        {
+            remote.RecordKeyAcknowledged(sequence);
+            remote.ReportNativeInput(result ?? "");
+        });
+    }
+    public void PageLoaded(string url)
+    {
+        if (!ProviderMode || Suspended) return;
+        Trace(HostStage.PageLoaded);
+        mode = HostMode.ProviderActive;
+        InspectProvider();
+        videoPending = true;
+        MovePointerInPage();
+        Publish();
+    }
+    public void PageError(string url, string message)
+    {
+        if (!ProviderMode || Suspended) return;
+        Trace(HostStage.PageError);
+        ShowProviderError(message + " · Back returns");
+        remote.ReportProviderPage(message);
+    }
+    private void InspectProvider()
+    {
+        if (!ProviderMode || Suspended) return;
+        Evaluate("JSON.stringify({title:document.title,text:(document.body?document.body.innerText:'').slice(0,180),width:innerWidth,height:innerHeight,frames:frames.length,video:(()=>{const v=document.querySelector('video');return v?{paused:v.paused,time:v.currentTime,ready:v.readyState,error:v.error?{code:v.error.code,message:v.error.message}:null}:null})()})", result => remote.ReportProviderPage(result ?? "No page result"));
+    }
+    public void Drain()
+    {
+        if (disposed) return;
+        remote.RecordNativeTick();
+        if (ProviderMode && chrome.PointerOpacity != (cursorIdle.Visible ? 1 : 0)) chrome.SetPointerOpacity(cursorIdle.Visible ? 1 : 0);
+        if (videoPending)
+        {
+            videoPending = false;
+            if (ProviderMode && !Suspended && !hardwareVideo)
+            {
+                try
+                {
+                    surface.EnableHardwareVideo();
+                    hardwareVideo = true;
+                    remote.ReportNativeInput("Hardware video output enabled");
+                    if (providerUrl != null) surface.Load(providerUrl);
+                }
+                catch (Exception ex)
+                {
+                    var message = "Video output unavailable: " + ex.GetType().Name + " · Back returns";
+                    ShowProviderError(message);
+                    remote.ReportNativeInput(message);
+                }
+            }
+        }
+        if (remote.TryDequeueExit()) { chrome.Exit(); return; }
+        while (remote.TryDequeueProviderLaunch(out var url)) OpenProvider(url);
+        while (remote.TryDequeueNative(out var command)) NativeCommand(command);
+        Publish();
+    }
+    public void OpenProvider(string url)
+    {
+        if (!CursorPolicy.Allowed(url)) return;
+        Trace(HostStage.ProviderOpen);
+        surface.Evaluate("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-provider-opening'));");
+        Advance(HostMode.ProviderLoading, url);
+        cursorMotion.Reset();
+        surface.Resize();
+        surface.Show();
+        chrome.HideBanner();
+        chrome.ShowPointer(true);
+        WakePointer();
+        x = chrome.Width / 2;
+        y = chrome.Height / 2;
+        PlacePointer();
+        remote.UpdateProviderState(new Uri(url).Host.Contains("vidsrc") ? "VidSrc player" : "Cinezo player");
+        surface.Load(url);
+    }
+    public void ReturnToApp()
+    {
+        Trace(HostStage.ReturnToApp);
+        surface.Load("about:blank");
+        chrome.ShowPointer(false);
+        chrome.HideBanner();
+        Advance(HostMode.App, null);
+        okPress.Reset();
+        cursorMotion.Reset();
+        remote.SetAppMode();
+        surface.Show();
+        surface.FocusApp();
+        surface.Resize();
+        surface.Load(ReturnUrl);
+    }
+    private void WakePointer() { cursorIdle.Touch(); chrome.SetPointerOpacity(1); }
+    public void ShowProviderError(string message)
+    {
+        Trace(HostStage.BannerShown);
+        chrome.ShowBanner(message);
+        Later(6000, () => { if (ProviderMode) chrome.HideBanner(); });
+    }
+    private void PlacePointer()
+    {
+        (x, y) = CursorPolicy.Clamp(x, y, chrome.Width, chrome.Height, 0);
+        chrome.PlacePointer(x, y);
+        MovePointerInPage();
+    }
+    private void MovePointerInPage()
+    {
+        if (!ProviderMode || Suspended) return;
+        var coordinates = JsonSerializer.Serialize(new object[] { x, y, chrome.Width, chrome.Height, "move" });
+        surface.Evaluate(clickScript + ".apply(null," + coordinates + ")");
+    }
+    public void NativeCommand(RemoteCommand command, bool physicalKey = false)
+    {
+        if (!ProviderMode) return;
+        Trace(HostStage.ProviderInput);
+        WakePointer();
+        if (!physicalKey || command.Type != "key" || command.Key?.StartsWith("Arrow") != true) cursorMotion.Reset();
+        if (command.Type == "key")
+        {
+            switch (command.Key)
+            {
+                case "Escape": ReturnToApp(); return;
+                case "ArrowLeft": case "ArrowRight": case "ArrowUp": case "ArrowDown":
+                    var delta = cursorMotion.Step(command.Key);
+                    x += delta.X; y += delta.Y; break;
+                case "Enter": Tap(); break;
+                case "MediaPlay": case "MediaPlayPause":
+                    if (providerUrl != null) { mode = HostMode.ProviderLoading; surface.Load(providerUrl); }
+                    break;
+            }
+        }
+        else if (command.Type == "pointer") { x += (int)Math.Clamp(command.Dx, -200, 200); y += (int)Math.Clamp(command.Dy, -200, 200); }
+        else if (command.Type == "click") Tap();
+        PlacePointer();
+        Publish();
+    }
+    private void Tap()
+    {
+        if (Suspended) { ShowProviderError("Playback stopped while hidden · Play reloads · Back returns"); return; }
+        var arguments = JsonSerializer.Serialize(new object[] { x, y, chrome.Width, chrome.Height });
+        Evaluate(clickScript + ".apply(null," + arguments + ")", result =>
+        {
+            if (!ProviderMode) return;
+            remote.ReportNativeInput(result ?? "No control response");
+            if (result?.Contains("Cross-origin frame") == true) ShowProviderError(result);
+            PlacePointer();
+        });
+        Later(500, InspectProvider);
+    }
+    public void Pause()
+    {
+        Trace(HostStage.Pause);
+        active = false;
+        okPress.Reset(); cursorMotion.Reset(); remote.SetActive(false);
+        surface.Evaluate("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-suspend'));");
+        if (ProviderMode) { surface.Load("about:blank"); mode = HostMode.ProviderSuspended; }
+        Publish();
+    }
+    public void Resume()
+    {
+        Trace(HostStage.Resume);
+        active = true;
+        remote.SetActive(true);
+        if (ProviderMode) ReturnToApp();
+        Publish();
+    }
+    public void Dispose()
+    {
+        if (disposed) return;
+        Trace(HostStage.Terminate);
+        disposed = true;
+        foreach (var ticket in deferred) ticket.Dispose();
+        deferred.Clear();
+        Publish();
+    }
+}

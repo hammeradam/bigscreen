@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net6.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
-  <ItemGroup><Compile Include="../CineSphere.Cursor/CursorPolicy.cs" Link="CursorPolicy.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../shared/CursorPolicy.cs" Link="CursorPolicy.cs" />
+    <Compile Include="../shared/PressLatch.cs" Link="PressLatch.cs" /></ItemGroup>
 </Project>
