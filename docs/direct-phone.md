@@ -13,9 +13,9 @@ npm ci
 npm run build:direct
 ```
 
-Elsewhere, set `DIRECT_DOTNET=/path/to/dotnet`. This builds the web app, runs the native HTTP integration checks, copies the web output into the native package, and writes `artifacts/CineSphere-Direct-0.1.0-dev.tpk` with the SDK's default development signature. It never installs on or contacts a TV. Re-sign with the Samsung certificate for the selected TV, then install with the Tizen tooling. The app ID is `org.cinesphere.direct`; the launcher name is **CineSphere Direct**. The regular WGT also offers **Open CineSphere Direct** in Settings.
+Elsewhere, set `DIRECT_DOTNET=/path/to/dotnet`. This builds the web app, runs the native HTTP integration checks, copies the web output into the native package, and writes `artifacts/CineSphere-Direct-0.1.0-dev.tpk` with the SDK's default development signature. It never installs on or contacts a TV. Re-sign with the Samsung certificate for the selected TV, then install with the Tizen tooling. The app ID is `org.cinesphere.direct`; the launcher name is **CineSphere Direct**. It is the only installable edition; the former WGT edition was removed on 2026-11-01.
 
-The Direct edition uses a separate local profile at `http://127.0.0.1:9376/app/index.html`. Existing WGT credentials, saved titles, sources and progress are not automatically migrated or deleted. You must connect TMDB again in Direct. The loopback origin/port remain stable across restarts to preserve its own IndexedDB data.
+The Direct edition uses a separate local profile at `http://127.0.0.1:9376/app/index.html`. Credentials, saved titles, sources and progress from any previous installation are not automatically migrated or deleted. You must connect TMDB again in Direct. The loopback origin/port remain stable across restarts to preserve its own IndexedDB data.
 
 ## Pair a phone
 

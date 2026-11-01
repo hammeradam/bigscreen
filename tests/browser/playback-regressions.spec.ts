@@ -3,36 +3,6 @@ import { test } from "./fixtures";
 import { readFile } from "node:fs/promises";
 import { catalog } from "../fixtures/catalog";
 
-test("default Cinezo player loads under the packaged content security policy", async ({
-  page,
-}) => {
-  const manifest = await readFile("public/config.xml", "utf8");
-  const policy = manifest.match(
-    /<tizen:content-security-policy>(.*?)<\/tizen:content-security-policy>/,
-  )![1];
-  await page.route("http://127.0.0.1:4173/", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      headers: { ...response.headers(), "Content-Security-Policy": policy },
-    });
-  });
-  await page.route("https://www.cinezo.st/**", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: "<h1>Player ready</h1>",
-    }),
-  );
-  await page.goto("http://127.0.0.1:4173/");
-  await page.locator('[data-focus="hero-details"]').click();
-  await page.locator('[data-focus="details-play"]').click();
-  await expect(
-    page
-      .frameLocator(".full-screen-iframe")
-      .getByRole("heading", { name: "Player ready" }),
-  ).toBeVisible();
-});
-
 test("Continue Watching uses the native source even when Cinezo is preferred", async ({
   page,
 }) => {

@@ -32,20 +32,20 @@ Open http://127.0.0.1:5173. Use arrow keys, Enter and Escape, or click. The inte
 - Directional focus, remote media-key registration, modal focus containment, one-level Back handling, focus restoration, root exit confirmation and pause/save when the app is hidden.
 - Larger supporting text, reduced-motion preference and TMDB attribution.
 
-## Tizen build
+## Build
 
 ```sh
 npm run build
-npm run package:tizen
+npm run build:direct
 ```
 
-The production build emits a classic deferred IIFE script, relative assets, `config.xml`, an app icon and the approved TMDB logo. The package command writes `artifacts/CineSphere-0.1.0-unsigned.wgt`; it does not sign, install, connect to a TV or change the TV Home behavior.
+`npm run build` produces the classic deferred IIFE web bundle in `dist/` that Direct hosts. `npm run build:direct` builds that bundle, runs the native integration checks, and writes `artifacts/CineSphere-Direct-0.1.0-dev.tpk` with the SDK's development signature. No command signs with the TV profile, installs, or contacts a TV.
 
-The initial target is **Tizen 6.5+**, with JavaScript/CSS compiled for Chromium 76 or later. This is a development baseline, not verified device compatibility. See [Tizen setup and device validation](docs/tizen.md) before installation.
+CineSphere Direct targets **Tizen 9+**; the web bundle is compiled for Chromium 76 or later. The former WGT edition was removed on 2026-11-01. The existing signed WGT artifact is retained only as a rollback and is no longer built.
 
 ## Update CineSphere Direct on the TV
 
-These steps update **CineSphere Direct** (`org.cinesphere.direct`), the native Tizen 9+ edition currently used on the Samsung **QE65S90FATXXH**. The regular `.wgt` app above is a separate installation; `npm run package` updates that edition instead. Direct has no automatic in-app updater.
+These steps update **CineSphere Direct** (`org.cinesphere.direct`), the native Tizen 9+ edition currently used on the Samsung **QE65S90FATXXH**. Direct is the only installable edition and has no automatic in-app updater.
 
 Run the commands from this repository on the configured Mac. The TV must be on, reachable on the local network and in Developer Mode with this Mac allowed. The existing `bigscreen` Samsung signing profile must include this TV. The local .NET 6/Tizen workload and npm dependencies must already be installed; see [Direct setup](docs/direct-phone.md).
 
@@ -137,7 +137,7 @@ npm run check
 
 `check` runs TypeScript, React Hooks/Query lint, formatting, unit tests, the production build, browser suites sequentially, and both native test executables. It does not sign, install, or contact a TV. Native checks and Direct browser tests use `DOTNET_BIN` when set, then the local `.local/dotnet6/dotnet` SDK if present, otherwise `dotnet` on PATH. CI installs .NET SDK 6.0.428 directly. Individual commands are `check:types`, `lint`, `check:format`, `test`, `test:browser`, `test:direct`, and `test:native`.
 
-Unit checks cover directional navigation, media URL validation and IndexedDB persistence. Browser checks cover remote navigation, list persistence after reload, search, modal containment, settings, mocked authenticated TMDB access, episodes and playback/progress using a local CC0 MP4 fixture. The browser suite uses isolated storage and no real TMDB credentials. It also verifies the production IIFE under the widget content security policy and cancellation of the next-episode countdown.
+Unit checks cover directional navigation, media URL validation and IndexedDB persistence. Browser checks cover remote navigation, list persistence after reload, search, modal containment, settings, mocked authenticated TMDB access, episodes and playback/progress using a local CC0 MP4 fixture. The browser suite uses isolated storage and no real TMDB credentials. It also verifies the production IIFE and cancellation of the next-episode countdown.
 
 ## Project map
 
@@ -149,7 +149,6 @@ Unit checks cover directional navigation, media URL validation and IndexedDB per
 - `src/lib/providers.ts`, `src/lib/cinezo.ts` and `src/components/WebPlayer.tsx`: provider URLs and the shared external-player boundary.
 - `src/components/Onboarding.tsx`, `src/lib/connection.ts`: guided setup and uncached token validation.
 - `tests/fixtures/catalog.ts`: test-only sample titles served through mocked TMDB endpoints; excluded from the app bundle.
-- `public/config.xml`: Tizen package manifest and network policy.
 - `output/cinesphere/`: original concept images and interaction notes.
 
 ## Limits and next steps

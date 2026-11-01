@@ -329,14 +329,21 @@ test("selecting a season keeps its focus and scroll position", async ({
   await page.locator(".details-page").evaluate((element) => {
     element.scrollTop = 240;
   });
-  await page.locator('[data-focus="season-2"]').click();
+  // Focus and click without Playwright auto-scrolling the control to the top.
+  await page.locator('[data-focus="season-2"]').evaluate((element) => {
+    (element as HTMLElement).focus();
+    (element as HTMLElement).click();
+  });
+  const scroll = await page
+    .locator(".details-page")
+    .evaluate((element) => element.scrollTop);
   await page.waitForTimeout(200);
   await expect(page.locator('[data-focus="season-2"]')).toBeFocused();
   // The new episode list may change layout, but the screen must not jump to
-  // the top (scrollTop 0) and re-focus the Back control.
+  // the top and re-focus the Back control.
   expect(
     await page
       .locator(".details-page")
       .evaluate((element) => element.scrollTop),
-  ).toBeGreaterThan(0);
+  ).toBe(scroll);
 });

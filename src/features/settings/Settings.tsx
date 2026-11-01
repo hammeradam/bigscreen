@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Database, KeyRound, Monitor, ArrowUpRight } from "lucide-react";
-import { isDirectHost, launchDirectEdition } from "../../platform/runtime";
+import { isDirectHost } from "../../platform/runtime";
 import { validateToken } from "../../lib/connection";
 import type { Preferences } from "../../types";
 import { PhoneConnectButton } from "../phone/PhoneConnectButton";
@@ -117,23 +117,9 @@ export function Settings({
             <div className="provider-setting">
               <h3>Phone remote</h3>
               <p>
-                Use CineSphere Direct on Tizen 9 or newer to connect a phone on
-                your trusted Wi-Fi. The Direct edition stores its own settings.
+                Open this screen inside CineSphere Direct on the TV to connect a
+                phone on your trusted Wi-Fi.
               </p>
-              <Button
-                id="settings-direct"
-                onClick={() => {
-                  void launchDirectEdition().catch((error) =>
-                    setNotice(
-                      error instanceof Error
-                        ? error.message
-                        : "Direct edition could not open.",
-                    ),
-                  );
-                }}
-              >
-                Open CineSphere Direct
-              </Button>
             </div>
           )}
           <div className="provider-setting">
