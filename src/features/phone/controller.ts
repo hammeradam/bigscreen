@@ -20,19 +20,11 @@ export type PhoneControllerPorts = {
   onChange: (state: PhoneControllerState) => void;
   pollIntervalMs?: number;
 };
-const samePairing = (
-  a: DirectStatus["pairing"],
-  b: DirectStatus["pairing"],
-) =>
-  a === b ||
-  (!!a && !!b && a.url === b.url && a.expiresAt === b.expiresAt);
+const samePairing = (a: DirectStatus["pairing"], b: DirectStatus["pairing"]) =>
+  a === b || (!!a && !!b && a.url === b.url && a.expiresAt === b.expiresAt);
 const samePending = (a: DirectStatus["pending"], b: DirectStatus["pending"]) =>
   a === b ||
-  (!!a &&
-    !!b &&
-    a.id === b.id &&
-    a.name === b.name &&
-    a.code === b.code);
+  (!!a && !!b && a.id === b.id && a.name === b.name && a.code === b.code);
 const sameFields = (a?: RemoteField[], b?: RemoteField[]) =>
   a === b ||
   (!!a &&
