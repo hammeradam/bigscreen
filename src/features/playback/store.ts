@@ -1,6 +1,7 @@
 import { createStore } from "@tanstack/react-store";
 import { playbackKey, type Preferences, type Source } from "../../types";
 import { validateMediaUrl } from "../../lib/media";
+import { messageOf } from "../../lib/errors";
 import { vidsrcUrl } from "../../lib/providers";
 import { providerCapabilities } from "./capabilities";
 import type { PlayableTarget, PlaybackState } from "./session";
@@ -81,9 +82,7 @@ export function createPlaybackController(ports: PlaybackPorts) {
       } catch (error) {
         cancelPending();
         ports.report(
-          error instanceof Error
-            ? error.message
-            : "The external player could not be opened.",
+          messageOf(error, "The external player could not be opened."),
         );
       }
     }

@@ -5,6 +5,8 @@ import { directProviderEvent, isDirectHost } from "../../platform/runtime";
 import { launchCursorPlayer } from "../../lib/cursorPlayer";
 import { rememberPlayerDetails } from "../../lib/playerReturn";
 import { focusById } from "../../lib/remote";
+import { isNavigationKey } from "../../lib/keys";
+import { messageOf } from "../../lib/errors";
 import { Button } from "../../components/UI";
 
 export function WebPlayer(props: Parameters<typeof LegacyWebPlayer>[0]) {
@@ -31,11 +33,7 @@ function DirectCursorPlayer({
     void launchCursorPlayer(url, { signal: request.signal }).catch(
       (reason: unknown) => {
         if (active && !request.signal.aborted)
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "The player could not open.",
-          );
+          setError(messageOf(reason, "The player could not open."));
       },
     );
     return () => {
@@ -130,16 +128,7 @@ function LegacyWebPlayer({
         focusById(`${prefix}-${watching ? "controls" : "enter"}`);
     };
     const reveal = (event: KeyboardEvent) => {
-      if (
-        !watching ||
-        !(
-          event.key === "Escape" ||
-          event.key === "Enter" ||
-          event.key.startsWith("Arrow") ||
-          [10009, 461, 413, 13, 37, 38, 39, 40].includes(event.keyCode)
-        )
-      )
-        return;
+      if (!watching || !isNavigationKey(event)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!event.repeat) setWatching(false);

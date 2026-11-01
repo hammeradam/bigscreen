@@ -4,6 +4,7 @@ import type { Media, MediaType } from "../../types";
 const prefix = (client: CatalogClient) =>
   ["catalog", client.scope, client.language] as const;
 export const catalogKeys = {
+  root: ["catalog"] as const,
   home: (client: CatalogClient) => [...prefix(client), "home"] as const,
   search: (client: CatalogClient, query: string) =>
     [...prefix(client), "search", query] as const,
@@ -22,6 +23,12 @@ export const catalogKeys = {
       options.sort ?? "popular",
     ] as const,
 };
+export function isCatalogTabQuery(query: { queryKey: readonly unknown[] }) {
+  return (
+    query.queryKey[0] === "catalog" &&
+    ["browse", "search"].includes(String(query.queryKey[3]))
+  );
+}
 export const homeQuery = (client: CatalogClient) =>
   queryOptions({
     queryKey: catalogKeys.home(client),

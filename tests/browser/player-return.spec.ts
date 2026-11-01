@@ -1,14 +1,9 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
+import { asDirectHost } from "./direct";
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() =>
-    document.addEventListener("DOMContentLoaded", () => {
-      const meta = document.createElement("meta");
-      meta.name = "cinesphere-direct";
-      document.head.append(meta);
-    }),
-  );
+  await asDirectHost(page);
   await page.route("**/tv/status", (route) =>
     route.fulfill({ json: { mode: "app", paired: false } }),
   );

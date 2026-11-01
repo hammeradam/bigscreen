@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Film, KeyRound } from "lucide-react";
 import { validateToken } from "../../lib/connection";
+import { messageOf } from "../../lib/errors";
 import { Button } from "../../components/UI";
 
 export function Onboarding({
@@ -39,11 +40,7 @@ export function Onboarding({
         );
     } catch (reason) {
       if (!controller.signal.aborted)
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "Connection failed. Please try again.",
-        );
+        setError(messageOf(reason, "Connection failed. Please try again."));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }

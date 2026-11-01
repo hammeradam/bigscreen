@@ -9,7 +9,11 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { homeQuery } from "./features/catalog/queries";
+import {
+  catalogKeys,
+  homeQuery,
+  isCatalogTabQuery,
+} from "./features/catalog/queries";
 import {
   Search as SearchIcon,
   Settings2,
@@ -34,6 +38,7 @@ import { isWatched } from "./lib/progress";
 import { storage } from "./lib/storage";
 import { CatalogClient } from "./lib/tmdb";
 import { focusById, moveFocus, registerRemote } from "./lib/remote";
+import { isBackKey, isTextEntry } from "./lib/keys";
 import { Button, Loading, Modal } from "./components/UI";
 import { Brand } from "./components/Brand";
 import { directRequest } from "./platform/directTransport";
@@ -255,11 +260,7 @@ export default function App() {
       ),
     cancelPlayback: () => controller.cancelPending(),
     resetCatalog: () =>
-      queryClient.removeQueries({
-        predicate: (query) =>
-          query.queryKey[0] === "catalog" &&
-          ["browse", "search"].includes(String(query.queryKey[3])),
-      }),
+      queryClient.removeQueries({ predicate: isCatalogTabQuery }),
     clientLive: () => client.live,
     currentMemory: (current) =>
       current === route
@@ -278,7 +279,7 @@ export default function App() {
   const recoverCatalog = () => {
     setConnectionFailure(undefined);
     setOffline(!navigator.onLine);
-    void queryClient.invalidateQueries({ queryKey: ["catalog"] });
+    void queryClient.invalidateQueries({ queryKey: catalogKeys.root });
     setCatalogRevision((value) => value + 1);
   };
   useEffect(() => {
@@ -298,7 +299,7 @@ export default function App() {
     const connected = () => {
       setOffline(false);
       setConnectionFailure(undefined);
-      void queryClient.invalidateQueries({ queryKey: ["catalog"] });
+      void queryClient.invalidateQueries({ queryKey: catalogKeys.root });
       setCatalogRevision((value) => value + 1);
     };
     window.addEventListener("catalog-failure", failed);
@@ -402,14 +403,12 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const code = e.keyCode;
-      const backKey =
-        e.key === "Escape" || code === 10009 || code === 461 || code === 413;
-      if (backKey) {
+      if (isBackKey(e)) {
         e.preventDefault();
         if (!e.repeat) back();
         return;
       }
-      const input = document.activeElement instanceof HTMLInputElement;
+      const input = isTextEntry(document.activeElement);
       const directions: Record<number, "left" | "right" | "up" | "down"> = {
         37: "left",
         38: "up",
@@ -452,8 +451,8 @@ export default function App() {
       await storage.setPreferences(next);
       const scope = await storage.catalogScope();
       if (scope !== catalogScope) {
-        await queryClient.cancelQueries({ queryKey: ["catalog"] });
-        queryClient.removeQueries({ queryKey: ["catalog"] });
+        await queryClient.cancelQueries({ queryKey: catalogKeys.root });
+        queryClient.removeQueries({ queryKey: catalogKeys.root });
       }
       setCatalogScope(scope);
       setPreferences(next);

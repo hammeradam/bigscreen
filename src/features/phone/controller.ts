@@ -4,6 +4,7 @@ import type {
   RemoteCommand,
   RemoteField,
 } from "../../platform/directProtocol";
+import { messageOf } from "../../lib/errors";
 
 export type PhoneControllerState = {
   status?: DirectStatus;
@@ -37,10 +38,7 @@ export function createPhoneController(ports: PhoneControllerPorts) {
   const report = (error: unknown) => {
     if ((error as { name?: string })?.name === "AbortError") return;
     publish({
-      error:
-        error instanceof Error
-          ? error.message
-          : "Direct connection unavailable. Try again.",
+      error: messageOf(error, "Direct connection unavailable. Try again."),
     });
   };
   const cycle = async () => {

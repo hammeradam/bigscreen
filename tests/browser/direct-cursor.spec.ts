@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
+import { asDirectHost } from "./direct";
 
 for (const provider of ["cinezo", "vidsrc"] as const) {
   test(`Direct Play opens ${provider} cursor mode automatically without other viewing modes`, async ({
@@ -47,13 +48,7 @@ for (const provider of ["cinezo", "vidsrc"] as const) {
 test("Back cancels a provider launch that has not opened yet", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    document.addEventListener("DOMContentLoaded", () => {
-      const meta = document.createElement("meta");
-      meta.name = "cinesphere-direct";
-      document.head.append(meta);
-    }),
-  );
+  await asDirectHost(page);
   let releaseLaunch: (() => void) | undefined;
   const launchGate = new Promise<void>((resolve) => {
     releaseLaunch = resolve;
@@ -111,13 +106,7 @@ test("Back cancels a provider launch that has not opened yet", async ({
 test("Direct cursor launch failure offers retry and Back without starting a preview", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    document.addEventListener("DOMContentLoaded", () => {
-      const meta = document.createElement("meta");
-      meta.name = "cinesphere-direct";
-      document.head.append(meta);
-    }),
-  );
+  await asDirectHost(page);
   let attempts = 0;
   await page.route("**/tv/provider", (route) => {
     attempts++;

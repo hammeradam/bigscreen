@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Database, KeyRound, Monitor, ArrowUpRight } from "lucide-react";
 import { isDirectHost } from "../../platform/runtime";
+import { messageOf } from "../../lib/errors";
 import { validateToken } from "../../lib/connection";
 import type { Preferences } from "../../types";
 import { PhoneConnectButton } from "../phone/PhoneConnectButton";
@@ -30,11 +31,7 @@ export function Settings({
       if (await save(p)) setNotice("Saved on this device.");
     } catch (error) {
       if (controller.signal.aborted) return;
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : "Connection failed. Please try again.",
-      );
+      setNotice(messageOf(error, "Connection failed. Please try again."));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }

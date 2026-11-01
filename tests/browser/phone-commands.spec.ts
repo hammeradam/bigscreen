@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
+import { asDirectHost as directHost } from "./direct";
 
 type KeyCommand = { id: number; type: "key"; key: string };
 type PhoneMocks = { batches: KeyCommand[][] };
@@ -13,15 +14,7 @@ const status = {
   hostRevision: 3,
   title: "CineSphere",
 };
-async function directHost(page: Page) {
-  await page.addInitScript(() =>
-    document.addEventListener("DOMContentLoaded", () => {
-      const meta = document.createElement("meta");
-      meta.name = "cinesphere-direct";
-      document.head.append(meta);
-    }),
-  );
-}
+
 async function mockPhone(page: Page): Promise<PhoneMocks> {
   const mocks: PhoneMocks = { batches: [] };
   await page.route("**/tv/status", (route) => route.fulfill({ json: status }));

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { directRequest } from "../../platform/directTransport";
+import { messageOf } from "../../lib/errors";
 import { directProviderEvent, isDirectHost } from "../../platform/runtime";
 import type {
   DirectCommands,
@@ -97,9 +98,7 @@ export function PhoneRemoteProvider({ children }: { children: ReactNode }) {
     };
   }, []);
   const message = useCallback((error: unknown) => {
-    setActionError(
-      error instanceof Error ? error.message : "Connection unavailable.",
-    );
+    setActionError(messageOf(error, "Connection unavailable."));
   }, []);
   const act = useCallback(
     async (path: string, body: unknown = {}) => {

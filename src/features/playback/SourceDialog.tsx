@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { messageOf } from "../../lib/errors";
 import type { Episode, Media, Source } from "../../types";
 import { playbackKey } from "../../types";
 import { storage } from "../../lib/storage";
@@ -48,10 +49,7 @@ export function SourceDialog({
       if (active.current) start(source, restart);
     } catch (e) {
       if (!active.current) return;
-      const message =
-        e instanceof Error
-          ? e.message
-          : "The playback source could not be saved.";
+      const message = messageOf(e, "The playback source could not be saved.");
       setError(message);
       report(message);
     } finally {

@@ -21,6 +21,7 @@ import { playbackKey } from "../../types";
 import { storage } from "../../lib/storage";
 import { clock, resumePosition } from "../../lib/media";
 import { focusById } from "../../lib/remote";
+import { isBackKey } from "../../lib/keys";
 import { Button, Modal } from "../../components/UI";
 export function Player({
   media,
@@ -83,8 +84,7 @@ export function Player({
   }, [controlsVisible, error, ended]);
   useEffect(() => {
     const wake = (event: KeyboardEvent) => {
-      if (event.key === "Escape" || [10009, 461, 413].includes(event.keyCode))
-        return;
+      if (isBackKey(event)) return;
       const navigation =
         event.key === "Enter" ||
         event.key.startsWith("Arrow") ||

@@ -1,6 +1,7 @@
 import type { Episode, Media, Preferences } from "../../types";
 import type { createPlaybackController } from "./store";
 import { toPlayableTarget } from "./session";
+import { messageOf } from "../../lib/errors";
 type Controller = ReturnType<typeof createPlaybackController>;
 export function usePlaybackActions(
   controller: Controller,
@@ -14,7 +15,7 @@ export function usePlaybackActions(
     try {
       await action();
     } catch (error) {
-      report(error instanceof Error ? error.message : fallback);
+      report(messageOf(error, fallback));
     }
   };
   const configureNative = (media: Media, episode?: Episode) =>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Button, Modal } from "../../components/UI";
+import { isBackKey } from "../../lib/keys";
 import { usePhoneRemote } from "./PhoneRemoteProvider";
 import "./PhoneRemote.css";
 export function PhonePairingDialog({
@@ -42,8 +43,7 @@ export function PhonePairingDialog({
   useEffect(() => {
     if (!visible) return;
     const back = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" && ![10009, 461, 413].includes(event.keyCode))
-        return;
+      if (!isBackKey(event)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!event.repeat) closeDialog();
