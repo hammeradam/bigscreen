@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, TypeScript, Vite; planned additions: `@tanstack/react-query`, `@tanstack/react-query-persist-client`, `@tanstack/react-store` and `zod`; Vitest/fake IndexedDB, Playwright, C#/.NET 6, Tizen NUI, existing shell/Python packaging. Baseline toolchain: Node 26.5.0 and .NET SDK 6.0.428. Library versions are pinned after the compatibility proof in Task 0; none has been installed or tested in this review.
 
-**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution started on branch `codex/code-quality-improvements`. Task 0 passes desktop/probe/package checks but awaits physical-runtime acceptance; Task 2 is implemented and verified. Task 1 is implemented and verified; Tasks 3–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
+**Spec:** [2026-11-01 whole-app code-quality review](../../reviews/2026-11-01-code-quality-review.md). Finding IDs below refer to that document. Execution started on branch `codex/code-quality-improvements`. Task 0 passes desktop/probe/package checks but awaits physical-runtime acceptance; Task 2 is implemented and verified. Tasks 1 and 3 are implemented and verified; Tasks 4–12 remain pending. See [the compatibility record](../../reviews/library-compatibility.md).
 
 ## Global Constraints
 
@@ -130,11 +130,11 @@ Feature-local styles live next to their owning view. Keep public helper facades 
 
 **Interfaces:** `PlayableTarget` is a movie target or a TV target with a required `Episode`; `toPlayableTarget(media, episode?)` validates that distinction. A feature-owned TanStack Store holds `PlaybackState`, a discriminated union of `idle`, `preparing`, `setup`, `source-edit`, `native` and `web`; only native state carries a real `Source`. Controller commands include `requestPlay(target, provider)`, `openSource(target)`, `cancelPending()`, `exit()` and `startSource(source, restart)`. Components use narrow selectors; tests construct isolated store/controller instances. Provider capabilities are a static typed record, not a plugin framework.
 
-- [ ] Turn the source-read audit probe into a regression: delay a real IndexedDB source-read callback, press Back, release it, and assert Home remains with no dialog/video. Also test two titles completing out of order, tab navigation during preparation and cancellation during setup persistence.
-- [ ] Run the failing cases. Preserve the existing source-**write** cancellation regression; it covers a different boundary.
-- [ ] Extract the controller and TanStack Store with a monotonically increasing request generation, invalidated synchronously on navigation/cancel/replacement. Actions read current store state rather than captured render snapshots. Consolidate independent `embedded`/`playback`/setup/source state; remove Cinezo's empty fake source. Extract `SourceDialog` without changing focus IDs or user copy; keep form drafts local and repository data in Query.
-- [ ] Keep URL construction/provider validation and capability selection in the playback boundary. Prepare a cancellable launch interface, but defer native queued-launch cancellation to Task 8 rather than claiming AbortController alone solves it.
-- [ ] Run viewing, return, source, provider and hide/autoplay regressions plus build/unit checks. Commit this state boundary before reorganizing other views.
+- [x] Turn the source-read audit probe into a regression: delay a real IndexedDB source-read callback, press Back, release it, and assert Home remains with no dialog/video. Also test two titles completing out of order, tab navigation during preparation and cancellation during setup persistence.
+- [x] Run the failing cases. Preserve the existing source-**write** cancellation regression; it covers a different boundary.
+- [x] Extract the controller and TanStack Store with a monotonically increasing request generation, invalidated synchronously on navigation/cancel/replacement. Actions read current store state rather than captured render snapshots. Consolidate independent `embedded`/`playback`/setup/source state; remove Cinezo's empty fake source. Extract `SourceDialog` without changing focus IDs or user copy; keep form drafts local and repository data in Query.
+- [x] Keep URL construction/provider validation and capability selection in the playback boundary. Define the cancellable native launch interface together with its revision/launch-ID transport in Task 8; do not add an unused interface here or claim that React unmounting alone cancels a queued host launch.
+- [x] Run viewing, return, source, provider and hide/autoplay regressions plus build/unit checks. Commit this state boundary before reorganizing other views.
 
 ### Task 4: Make library mutations keyed and idempotent
 

@@ -1,0 +1,31 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useSelector } from "@tanstack/react-store";
+import { createAppStores } from "../../app/store";
+import { storage } from "../../lib/storage";
+import { isWatched } from "../../lib/progress";
+import { playbackKey, type Preferences, type Progress } from "../../types";
+export function usePlaybackController(
+  preferences: Preferences,
+  progress: Progress[],
+  report: (message: string) => void,
+) {
+  const latest = useRef({ preferences, progress, report });
+  useLayoutEffect(() => {
+    latest.current = { preferences, progress, report };
+  }, [preferences, progress, report]);
+  const [{ playback: controller }] = useState(() =>
+    createAppStores({
+      source: (key) => storage.source(key),
+      preferences: () => latest.current.preferences,
+      restart: (target) =>
+        latest.current.progress.some(
+          (p) =>
+            p.key === playbackKey(target.media, target.episode) && isWatched(p),
+        ),
+      report: (message) => latest.current.report(message),
+    }),
+  );
+  useEffect(() => () => controller.cancelPending(), [controller]);
+  const session = useSelector(controller.store, (state) => state);
+  return { controller, session };
+}

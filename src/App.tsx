@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search as SearchIcon,
   Settings2,
@@ -25,7 +25,6 @@ import {
 import { CatalogError } from "./lib/catalogRecovery";
 import { isWatched } from "./lib/progress";
 import { storage } from "./lib/storage";
-import { validateMediaUrl } from "./lib/media";
 import { CatalogClient, image } from "./lib/tmdb";
 import { focusById, moveFocus, registerRemote } from "./lib/remote";
 import {
@@ -46,11 +45,13 @@ import { Browse } from "./components/Browse";
 import { Details } from "./components/Details";
 import { Search } from "./components/Search";
 import { Settings } from "./components/Settings";
-import { Player, SourceDialog } from "./components/Player";
+import { Player } from "./components/Player";
+import { SourceDialog } from "./features/playback/SourceDialog";
+import { toPlayableTarget } from "./features/playback/session";
+import { usePlaybackController } from "./features/playback/usePlaybackController";
 import { EmbeddedPlayer } from "./components/EmbeddedPlayer";
 import { ExternalPlayer } from "./components/ExternalPlayer";
 import { consumePlayerDetails } from "./lib/playerReturn";
-import { vidsrcUrl } from "./lib/providers";
 type Route = (
   | {
       page: "home" | "movies" | "tv" | "list" | "search" | "settings";
@@ -60,7 +61,7 @@ type Route = (
 ) & { memory?: ViewMemory };
 type CatalogFailureDetail = { error: CatalogError; client: object };
 type Playback = {
-  provider: "native" | "cinezo";
+  provider: "native";
   media: Media;
   episode?: Episode;
   source: Source;
@@ -87,8 +88,6 @@ export default function App() {
   const [connectionFailure, setConnectionFailure] = useState<CatalogError>();
   const [offline, setOffline] = useState(!navigator.onLine);
   const [catalogRevision, setCatalogRevision] = useState(0);
-  const setupSaving = useRef(false);
-  const [setup, setSetup] = useState<{ media: Media; episode?: Episode }>();
   const [progress, setProgress] = useState<Progress[]>([]);
   const [onboardingStarted, setOnboardingStarted] = useState(false);
   const [ready, setReady] = useState(false);
@@ -110,16 +109,38 @@ export default function App() {
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [exit, setExit] = useState(false);
-  const [sourceDialog, setSourceDialog] = useState<{
-    media: Media;
-    episode?: Episode;
-    existing?: Source;
-  }>();
-  const [playback, setPlayback] = useState<Playback>();
-  const [embedded, setEmbedded] = useState<{
-    media: Media;
-    episode?: Episode;
-  }>();
+  const report = useCallback((message: string) => setError(message), []);
+  const { controller, session } = usePlaybackController(
+    preferences,
+    progress,
+    report,
+  );
+  const setup = session.kind === "setup" ? session.target : undefined;
+  const sourceDialog = useMemo(
+    () =>
+      session.kind === "source-edit"
+        ? { ...session.target, existing: session.existing }
+        : undefined,
+    [session],
+  );
+  const embedded =
+    session.kind === "web" && session.provider === "vidsrc"
+      ? session.target
+      : undefined;
+  const playback = useMemo(
+    () =>
+      session.kind === "native"
+        ? {
+            ...session.target,
+            provider: session.provider,
+            source: session.source,
+            restart: session.restart,
+          }
+        : session.kind === "web" && session.provider === "cinezo"
+          ? { ...session.target, provider: session.provider }
+          : undefined,
+    [session],
+  );
   const [nextPlayback, setNextPlayback] = useState<Playback>();
   const [home, setHome] = useState<{ movies: Media[]; tv: Media[] }>({
     movies: [],
@@ -217,7 +238,6 @@ export default function App() {
   }, [client]);
   useEffect(() => setConnectionFailure(undefined), [preferences.token]);
   const savedKeys = useMemo(() => new Set(saved.map(mediaKey)), [saved]);
-  const report = useCallback((message: string) => setError(message), []);
   useEffect(() => {
     registerRemote();
     Promise.all([storage.preferences(), storage.saved(), storage.progress()])
@@ -331,39 +351,27 @@ export default function App() {
   ]);
   const remember = () => (document.activeElement as HTMLElement)?.dataset.focus;
   const navigate = (next: Route) => {
+    controller.cancelPending();
     viewMemory.scroll = captureScroll();
     const current = { ...route, focus: remember(), memory: viewMemory };
     setHistory([...history.slice(0, -1), current, next]);
   };
   const tab = (page: Route["page"]) => {
     if (page === "details") return;
+    controller.cancelPending();
     setTabRevision((revision) => revision + 1);
     setHistory([{ page }]);
   };
   const back = () => {
-    if (setup) {
-      if (setupSaving.current) return;
-      setSetup(undefined);
-      return;
-    }
-    if (sourceDialog) {
-      setSourceDialog(undefined);
-      return;
-    }
+    const active = controller.store.state;
+    controller.cancelPending();
+    if (["setup", "source-edit", "web", "native"].includes(active.kind)) return;
     if (exit) {
       setExit(false);
       return;
     }
     if (!client.live && onboardingStarted) {
       setOnboardingStarted(false);
-      return;
-    }
-    if (embedded) {
-      setEmbedded(undefined);
-      return;
-    }
-    if (playback) {
-      setPlayback(undefined);
       return;
     }
     if (
@@ -434,78 +442,43 @@ export default function App() {
   };
   const configureNative = async (media: Media, episode?: Episode) => {
     try {
-      const existing = await storage.source(playbackKey(media, episode));
-      setSourceDialog({ media, episode, existing });
-    } catch {
-      report("Playback settings could not be read from this device.");
+      await controller.openSource(toPlayableTarget(media, episode));
+    } catch (error) {
+      report(
+        error instanceof Error
+          ? error.message
+          : "The player could not be opened.",
+      );
     }
   };
   const resumeNative = async (media: Media, episode?: Episode) => {
     try {
-      const source = await storage.source(playbackKey(media, episode));
-      if (source) {
-        try {
-          validateMediaUrl(source.url);
-          if (source.subtitleUrl) validateMediaUrl(source.subtitleUrl);
-        } catch {
-          setSourceDialog({ media, episode, existing: source });
-          return;
-        }
-        setPlayback({
-          provider: "native",
-          media,
-          episode,
-          source,
-          restart: progress.some(
-            (entry) =>
-              entry.key === playbackKey(media, episode) && isWatched(entry),
-          ),
-        });
-      } else {
-        setSourceDialog({ media, episode });
-      }
-    } catch {
-      report("Playback settings could not be read from this device.");
+      await controller.requestPlay(
+        toPlayableTarget(media, episode),
+        "native",
+        true,
+      );
+    } catch (error) {
+      report(
+        error instanceof Error
+          ? error.message
+          : "The player could not be opened.",
+      );
     }
   };
   const play = async (
     media: Media,
     episode?: Episode,
     provider = preferences.playbackProvider,
-    prepared = false,
   ) => {
-    if (media.type === "tv" && !episode) {
-      report("Choose an episode before playing this series.");
-      return;
-    }
-    if (!prepared && preferences.playbackSetupComplete === false) {
-      setSetup({ media, episode });
-      return;
-    }
-    if (provider === "vidsrc") {
-      try {
-        vidsrcUrl(media, episode);
-        setEmbedded({ media, episode });
-      } catch (error) {
-        report(
-          error instanceof Error
-            ? error.message
-            : "The external player could not be opened.",
-        );
-      }
-      return;
-    } else if (provider === "cinezo") {
-      // For Cinezo player, go directly to the external player
-      setPlayback({
-        provider: "cinezo",
-        media,
-        episode,
-        source: { key: playbackKey(media, episode), url: "" }, // Empty URL as it's handled by Cinezo
-        restart: false,
-      });
-      return;
-    } else {
-      await resumeNative(media, episode);
+    try {
+      await controller.requestPlay(toPlayableTarget(media, episode), provider);
+    } catch (error) {
+      report(
+        error instanceof Error
+          ? error.message
+          : "The player could not be opened.",
+      );
     }
   };
   const savePreferences = async (next: Preferences) => {
@@ -651,7 +624,6 @@ export default function App() {
           back={back}
           native={() => {
             const current = embedded;
-            setEmbedded(undefined);
             void configureNative(current.media, current.episode);
           }}
         />
@@ -659,13 +631,12 @@ export default function App() {
         // Honor the player chosen for this playback session.
         playback.provider === "cinezo" ? (
           <ExternalPlayer
-            key={`${playback.source.key}-${playback.source.url}`}
+            key={playbackKey(playback.media, playback.episode)}
             media={playback.media}
             episode={playback.episode}
             back={back}
             native={() => {
               const current = playback;
-              setPlayback(undefined);
               void configureNative(current.media, current.episode);
             }}
           />
@@ -679,17 +650,17 @@ export default function App() {
             )}
             next={nextPlayback?.episode}
             onNext={() => {
-              if (nextPlayback) setPlayback(nextPlayback);
+              if (nextPlayback)
+                controller.startNext(
+                  toPlayableTarget(nextPlayback.media, nextPlayback.episode),
+                  nextPlayback.source,
+                  nextPlayback.restart,
+                );
             }}
             back={back}
             edit={() => {
               const current = playback;
-              setPlayback(undefined);
-              setSourceDialog({
-                media: current.media,
-                episode: current.episode,
-                existing: current.source,
-              });
+              void configureNative(current.media, current.episode);
             }}
             report={report}
             onProgress={updateProgress}
@@ -908,19 +879,11 @@ export default function App() {
       {sourceDialog && (
         <SourceDialog
           {...sourceDialog}
-          onClose={() => setSourceDialog(undefined)}
+          onClose={controller.exit}
           report={report}
-          start={(source, restart) => {
-            const { media, episode } = sourceDialog;
-            setSourceDialog(undefined);
-            setPlayback({
-              provider: "native",
-              media,
-              episode,
-              source,
-              restart,
-            });
-          }}
+          start={(source, restart) =>
+            controller.startSource(source, restart, session)
+          }
         />
       )}
       {exit && (
@@ -973,25 +936,16 @@ export default function App() {
       {setup && (
         <PlaybackSetup
           current={preferences.playbackProvider}
-          cancel={() => setSetup(undefined)}
-          complete={async (provider) => {
-            setupSaving.current = true;
-            try {
-              if (
-                await savePreferences({
-                  ...preferences,
-                  playbackProvider: provider,
-                  playbackSetupComplete: true,
-                })
-              ) {
-                const target = setup;
-                setSetup(undefined);
-                await play(target.media, target.episode, provider, true);
-              }
-            } finally {
-              setupSaving.current = false;
-            }
-          }}
+          cancel={controller.exit}
+          complete={(provider) =>
+            controller.completeSetup(provider, () =>
+              savePreferences({
+                ...preferences,
+                playbackProvider: provider,
+                playbackSetupComplete: true,
+              }),
+            )
+          }
         />
       )}
       {client.live &&

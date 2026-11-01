@@ -18,7 +18,7 @@ export function PlaybackSetup({
     <Modal
       label="Set up playback"
       initial={step === 1 ? `setup-${provider}` : "setup-open"}
-      onClose={busy ? () => {} : cancel}
+      onClose={cancel}
     >
       <h2>Set up playback</h2>
       <p>
@@ -92,7 +92,7 @@ export function PlaybackSetup({
           </div>
         </>
       )}
-      <Button id="setup-cancel" disabled={busy} onClick={cancel}>
+      <Button id="setup-cancel" onClick={cancel}>
         Cancel
       </Button>
     </Modal>
