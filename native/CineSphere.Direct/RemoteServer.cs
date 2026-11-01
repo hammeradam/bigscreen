@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -49,7 +50,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
         this.addressSource = addresses ?? DiscoverAddresses;
         this.responseTimeout = responseTimeout ?? TimeSpan.FromSeconds(5);
-        session = new RemoteSession(this.clock, () => $"http://{this.advertiseHost}:{this.port}", RefreshAddresses);
+        session = new RemoteSession(this.clock, () => $"http://{this.advertiseHost}:{this.port}");
         RefreshAddresses();
         listener.Prefixes.Add($"http://*:{port}/");
     }
@@ -64,9 +65,13 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         session.Dispose();
         shutdown.Cancel();
         listener.Close();
-        try { acceptTask?.Wait(TimeSpan.FromSeconds(1)); } catch { }
+        // One shutdown budget shared by the accept loop and active requests.
+        var deadline = Stopwatch.StartNew();
+        var budget = TimeSpan.FromSeconds(1);
+        TimeSpan Remaining() => budget > deadline.Elapsed ? budget - deadline.Elapsed : TimeSpan.Zero;
+        try { acceptTask?.Wait(Remaining()); } catch { }
         bool idleReached;
-        try { idleReached = idle.Wait(TimeSpan.FromSeconds(1)); } catch { idleReached = false; }
+        try { idleReached = idle.Wait(Remaining()); } catch { idleReached = false; }
         // A request that ignored shutdown keeps its synchronization primitives;
         // disposing them underneath its finally block would be worse.
         if (idleReached)
@@ -158,6 +163,9 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                     if (body.ValueKind != JsonValueKind.Object) throw new RemoteRequestError(400);
                 }
                 else if (request.HttpMethod != "GET") throw new RemoteRequestError(405);
+                // Discover LAN addresses before entering the session lock.
+                if (path == "/tv/pairing" && request.HttpMethod == "POST")
+                    RefreshAddresses();
                 object result = path == "/tv/diagnostics"
                     ? Diagnostics?.Snapshot() ?? new { available = false }
                     : session.Route(request.HttpMethod, path, body, request.Headers["Authorization"]);

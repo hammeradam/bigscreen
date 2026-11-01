@@ -176,10 +176,15 @@ export default function App() {
   const report = useCallback((message: string) => setError(message), []);
   const library = useLibrary();
   const { saved, progress, load, updateProgress } = library;
+  const navigationGeneration = useCallback(
+    () => navigation.store.state.generation,
+    [navigation],
+  );
   const { controller, session } = usePlaybackController(
     preferences,
     progress,
     report,
+    navigationGeneration,
   );
   const setup = session.kind === "setup" ? session.target : undefined;
   const sourceDialog = useMemo(
@@ -329,7 +334,12 @@ export default function App() {
       return () => clearTimeout(timer);
     }
   }, [toast]);
+  const focusState = useRef({ client, viewMemory });
+  useLayoutEffect(() => {
+    focusState.current = { client, viewMemory };
+  });
   useEffect(() => {
+    const { client: focusClient, viewMemory: focusMemory } = focusState.current;
     if (!ready || sourceDialog || exit || setup) return;
     const focusedAtSchedule = document.activeElement;
     const timer = setTimeout(() => {
@@ -345,7 +355,7 @@ export default function App() {
             ? "cursor-retry"
             : "cursor-back"
           : fallback;
-      if (!client.live)
+      if (!focusClient.live)
         focusById(onboardingStarted ? "onboarding-token" : "onboarding-start");
       else if (embedded) focusById(externalFocus("embed-enter"));
       else if (playback)
@@ -367,9 +377,9 @@ export default function App() {
         const viewport = document.querySelector<HTMLElement>(".scroll-page");
         if (viewport && !route.focus) viewport.scrollTop = 0;
         if (!homeLoading) {
-          const restore = viewMemory.scroll;
+          const restore = focusMemory.scroll;
           const focusRoute =
-            route.memory && route.memory.client !== client
+            route.memory && route.memory.client !== focusClient
               ? { ...route, focus: undefined }
               : route;
           focusById(initialFocus(focusRoute), { preventScroll: !!restore });
@@ -386,10 +396,8 @@ export default function App() {
     sourceDialog,
     setup,
     exit,
-    client,
     onboardingStarted,
     homeLoading,
-    viewMemory,
   ]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

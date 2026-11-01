@@ -10,11 +10,13 @@ export type PlaybackPorts = {
   preferences: () => Preferences;
   restart: (target: PlayableTarget) => boolean;
   report: (message: string) => void;
+  navigationGeneration?: () => number;
 };
 export function createPlaybackController(ports: PlaybackPorts) {
   const store = createStore<PlaybackState>({ kind: "idle" });
   let generation = 0;
   let setupSaving: number | undefined;
+  const navigation = () => ports.navigationGeneration?.() ?? 0;
   const transition = (state: PlaybackState) => {
     generation++;
     store.setState(() => state);
@@ -25,11 +27,15 @@ export function createPlaybackController(ports: PlaybackPorts) {
   };
   const readSource = async (target: PlayableTarget, edit: boolean) => {
     const operation = transition({ kind: "preparing", target });
+    const startedNavigation = navigation();
     try {
       const source = await ports.source(
         playbackKey(target.media, target.episode),
       );
-      if (operation !== generation) return;
+      if (operation !== generation || startedNavigation !== navigation()) {
+        if (operation === generation) transition({ kind: "idle" });
+        return;
+      }
       let valid = !!source;
       if (source) {
         try {
@@ -51,7 +57,10 @@ export function createPlaybackController(ports: PlaybackPorts) {
         });
       }
     } catch {
-      if (operation !== generation) return;
+      if (operation !== generation || startedNavigation !== navigation()) {
+        if (operation === generation) transition({ kind: "idle" });
+        return;
+      }
       cancelPending();
       ports.report("Playback settings could not be read from this device.");
     }
@@ -114,10 +123,15 @@ export function createPlaybackController(ports: PlaybackPorts) {
       const current = store.state;
       if (current.kind !== "setup" || setupSaving === generation) return;
       const operation = generation;
+      const startedNavigation = navigation();
       setupSaving = operation;
       try {
         const saved = await persist();
-        if (saved && operation === generation)
+        if (
+          saved &&
+          operation === generation &&
+          startedNavigation === navigation()
+        )
           await requestPlay(current.target, provider, true);
       } finally {
         if (setupSaving === operation) setupSaving = undefined;

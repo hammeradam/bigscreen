@@ -108,4 +108,24 @@ describe("playback ownership", () => {
       "Choose an episode",
     );
   });
+
+  it("drops a source read when navigation advances without a playback cancel", async () => {
+    const read = defer<Source | undefined>();
+    let navigation = 0;
+    const controller = createPlaybackController({
+      source: () => read.promise,
+      preferences: () => ({ ...defaults, playbackSetupComplete: true }),
+      restart: () => false,
+      report: () => {},
+      navigationGeneration: () => navigation,
+    });
+    const pending = controller.requestPlay(target, "native");
+    navigation++;
+    read.resolve({
+      key: `movie:${movie.id}`,
+      url: "https://media.test/movie.mp4",
+    });
+    await pending;
+    expect(controller.store.state.kind).toBe("idle");
+  });
 });

@@ -14,7 +14,6 @@ public sealed class RemoteSession : IDisposable
     private readonly object gate = new();
     private readonly Func<DateTimeOffset> clock;
     private readonly Func<string> origin;
-    private readonly Action refreshAddresses;
     private readonly Queue<RemoteCommand> appCommands = new(), nativeCommands = new();
     private readonly Queue<ProviderLaunchRequest> launches = new();
     private readonly HashSet<string> cancelledLaunches = new(StringComparer.Ordinal);
@@ -39,11 +38,10 @@ public sealed class RemoteSession : IDisposable
         public DateTimeOffset Expires;
     }
 
-    public RemoteSession(Func<DateTimeOffset>? clock = null, Func<string>? origin = null, Action? refreshAddresses = null)
+    public RemoteSession(Func<DateTimeOffset>? clock = null, Func<string>? origin = null)
     {
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
         this.origin = origin ?? (() => "http://127.0.0.1:9376");
-        this.refreshAddresses = refreshAddresses ?? (() => { });
     }
     public long HostRevision { get { lock (gate) return hostHealth?.Generation ?? 0; } }
     public void PublishHostHealth(HostHealth value)
@@ -167,7 +165,6 @@ public sealed class RemoteSession : IDisposable
         if (path == "/tv/pairing")
         {
             if (!active || mode != "app") throw new RemoteRequestError(409);
-            refreshAddresses();
             Revoke();
             pending = null;
             challenge = Secret();

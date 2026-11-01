@@ -102,7 +102,58 @@ internal static class ProtocolCases
             check((await Send("/tv/status", tv: true)).IsSuccessStatusCode, "the loopback origin remains usable after an address change");
         }
         finally { Directory.Delete(directory, true); }
+        await AddressRefreshDoesNotBlock(check);
         await ResponseWriteTimeout(check);
+    }
+
+    private static async Task AddressRefreshDoesNotBlock(Action<bool, string> check)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "protocol-address-" + Guid.NewGuid());
+        var app = Path.Combine(directory, "app");
+        var phone = Path.Combine(directory, "phone");
+        Directory.CreateDirectory(app);
+        Directory.CreateDirectory(phone);
+        File.WriteAllText(Path.Combine(app, "index.html"), "<html></html>");
+        File.WriteAllText(Path.Combine(phone, "index.html"), "<html></html>");
+        var port = 19000 + Random.Shared.Next(20000);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        int slow = 0;
+        using var server = new RemoteServer(app, phone, port, null, null, () =>
+        {
+            if (Volatile.Read(ref slow) == 1)
+            {
+                entered.Set();
+                release.Wait(TimeSpan.FromSeconds(5));
+            }
+            return new[] { IPAddress.Parse("10.0.0.7") };
+        });
+        server.Start();
+        try
+        {
+            Volatile.Write(ref slow, 1);
+            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(2) };
+            var pairingRequest = new HttpRequestMessage(HttpMethod.Post, "/tv/pairing") { Content = JsonContent.Create(new { }) };
+            pairingRequest.Headers.Add("X-CineSphere-TV", "1");
+            var pairing = client.SendAsync(pairingRequest);
+            check(entered.Wait(TimeSpan.FromSeconds(2)), "pairing address discovery starts");
+            bool routed;
+            try
+            {
+                var commandsRequest = new HttpRequestMessage(HttpMethod.Get, "/tv/commands");
+                commandsRequest.Headers.Add("X-CineSphere-TV", "1");
+                routed = (await client.SendAsync(commandsRequest)).IsSuccessStatusCode;
+            }
+            catch { routed = false; }
+            check(routed, "command routing is not blocked by address discovery");
+            release.Set();
+            await pairing;
+        }
+        finally
+        {
+            release.Set();
+            Directory.Delete(directory, true);
+        }
     }
 
     private static async Task ResponseWriteTimeout(Action<bool, string> check)
@@ -130,13 +181,13 @@ internal static class ProtocolCases
             statusRequest.Headers.Add("X-CineSphere-TV", "1");
             var elapsed = Stopwatch.StartNew();
             var response = await probe.SendAsync(statusRequest);
-            check(response.IsSuccessStatusCode && elapsed.ElapsedMilliseconds < 3000, "a client that stops reading cannot block later requests");
+            check(response.IsSuccessStatusCode && elapsed.ElapsedMilliseconds < 2500, "a client that stops reading cannot block later requests");
         }
         finally
         {
             var elapsed = Stopwatch.StartNew();
             server.Dispose();
-            check(elapsed.ElapsedMilliseconds < 5000, "shutdown cancels active transport work");
+            check(elapsed.ElapsedMilliseconds < 2500, "shutdown preserves its combined budget");
             Directory.Delete(directory, true);
         }
     }

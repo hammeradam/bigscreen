@@ -116,6 +116,9 @@ test("Back rejects a pending phone request instead of navigating behind the moda
   await page
     .getByRole("button", { name: "Connect phone", exact: true })
     .click();
+  await expect(
+    page.getByRole("img", { name: "Scan with your phone to request pairing" }),
+  ).toBeVisible();
   const status = await (
     await page.request.get("/tv/status", { headers })
   ).json();

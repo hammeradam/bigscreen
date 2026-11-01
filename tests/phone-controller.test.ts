@@ -198,4 +198,30 @@ describe("phone controller", () => {
     expect(attempts).toBe(1);
     controller.stop();
   });
+
+  it("drops a batch when the host revision moved between status and commands", async () => {
+    vi.useFakeTimers();
+    const dispatched: number[] = [];
+    let statusCalls = 0;
+    const { controller } = setup({
+      status: async () => ({
+        ...idle,
+        hostRevision: statusCalls++ === 0 ? 4 : 5,
+      }),
+      commands: async () => ({
+        commands: [command(11)],
+        paired: true,
+        hostRevision: 5,
+      }),
+      dispatch: async (item) => {
+        dispatched.push(item.id);
+      },
+    });
+    controller.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatched).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(dispatched).toEqual([11]);
+    controller.stop();
+  });
 });

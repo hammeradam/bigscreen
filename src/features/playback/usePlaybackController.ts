@@ -8,11 +8,22 @@ export function usePlaybackController(
   preferences: Preferences,
   progress: Progress[],
   report: (message: string) => void,
+  navigationGeneration: () => number = () => 0,
 ) {
-  const latest = useRef({ preferences, progress, report });
+  const latest = useRef({
+    preferences,
+    progress,
+    report,
+    navigationGeneration,
+  });
   useLayoutEffect(() => {
-    latest.current = { preferences, progress, report };
-  }, [preferences, progress, report]);
+    latest.current = {
+      preferences,
+      progress,
+      report,
+      navigationGeneration,
+    };
+  }, [preferences, progress, report, navigationGeneration]);
   const [{ playback: controller }] = useState(() =>
     createAppStores({
       source: (key) => storage.source(key),
@@ -23,6 +34,7 @@ export function usePlaybackController(
             p.key === playbackKey(target.media, target.episode) && isWatched(p),
         ),
       report: (message) => latest.current.report(message),
+      navigationGeneration: () => latest.current.navigationGeneration(),
     }),
   );
   useEffect(() => () => controller.cancelPending(), [controller]);

@@ -403,3 +403,16 @@ for (const scale of [1, 2]) {
     await expect(episodeArt.locator(".artwork-fallback")).toBeVisible();
   });
 }
+
+test("saving a settings preference does not jump focus to the token field", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.waitForTimeout(120);
+  const language = page.locator('[data-focus="settings-language"]');
+  await language.click();
+  await expect(language).toHaveText("Magyar");
+  await page.waitForTimeout(250);
+  await expect(page.locator('[data-focus="settings-token"]')).not.toBeFocused();
+});

@@ -55,15 +55,24 @@ export function createPhoneController(ports: PhoneControllerPorts) {
       publish({ status, error: "" });
       const response = await ports.commands(active.signal);
       if (!running || current !== epoch) return;
-      for (const command of response.commands) {
-        if (!Number.isSafeInteger(command.id) || command.id <= lastCommand)
-          continue;
-        // Advance before applying so a failed command is never replayed.
-        lastCommand = command.id;
-        if (ports.visible() && response.paired) await ports.dispatch(command);
-        if (!running || current !== epoch) return;
+      // If the host moved between the status and command requests, the batch
+      // was accepted for a screen that no longer exists. Drop it rather than
+      // acting on the new screen with stale intent.
+      const stale =
+        status.hostRevision !== undefined &&
+        response.hostRevision !== undefined &&
+        status.hostRevision !== response.hostRevision;
+      if (!stale) {
+        for (const command of response.commands) {
+          if (!Number.isSafeInteger(command.id) || command.id <= lastCommand)
+            continue;
+          // Advance before applying so a failed command is never replayed.
+          lastCommand = command.id;
+          if (ports.visible() && response.paired) await ports.dispatch(command);
+          if (!running || current !== epoch) return;
+        }
+        await ports.report(remoteState(), active.signal);
       }
-      await ports.report(remoteState(), active.signal);
     } catch (error) {
       if (!running || current !== epoch) return;
       report(error);
