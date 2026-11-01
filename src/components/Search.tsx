@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { searchQuery } from "../features/catalog/queries";
 import { Search as SearchIcon, Delete, ArrowLeft, X } from "lucide-react";
 import type { ViewMemory } from "../lib/viewMemory";
 import type { Media } from "../types";
@@ -17,59 +19,25 @@ export function Search({
   memory: ViewMemory;
 }) {
   const initial = useRef(memory.search);
-  const restorePending = useRef(!!initial.current?.ready);
   const [query, setQuery] = useState(initial.current?.query ?? "");
   const [symbols, setSymbols] = useState(initial.current?.symbols ?? false);
   const [keyboard, setKeyboard] = useState(initial.current?.keyboard ?? true);
-  const [results, setResults] = useState<Media[]>(
-    initial.current?.results ?? [],
-  );
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [retry, setRetry] = useState(0);
-  useLayoutEffect(() => {
-    memory.search = {
-      query,
-      symbols,
-      keyboard,
-      results,
-      ready: !loading && !error,
-    };
-  }, [memory, query, symbols, keyboard, results, loading, error]);
+  const [debounced, setDebounced] = useState(query.trim());
   useEffect(() => {
-    if (restorePending.current) {
-      restorePending.current = false;
-      return;
-    }
-    let active = true;
-    if (!query.trim()) {
-      setResults([]);
-      setError("");
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    const timer = setTimeout(() => {
-      client
-        .search(query.trim())
-        .then((items) => {
-          if (active) {
-            setResults(items);
-            setError("");
-          }
-        })
-        .catch((e) => {
-          if (active) setError(e.message);
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    }, 300);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [client, query, retry]);
+    const timer = setTimeout(() => setDebounced(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const result = useQuery({
+    ...searchQuery(client, query.trim()),
+    enabled: !!query.trim() && query.trim() === debounced,
+  });
+  const loading =
+    !!query.trim() && (query.trim() !== debounced || result.isPending);
+  const error = query.trim() === debounced ? (result.error?.message ?? "") : "";
+  const results = query.trim() ? (result.data ?? []) : [];
+  useLayoutEffect(() => {
+    memory.search = { query, symbols, keyboard };
+  }, [memory, query, symbols, keyboard]);
   useEffect(() => {
     const handler = () => {
       if (keyboard) {
@@ -187,7 +155,7 @@ export function Search({
             <Empty
               title="Search couldn’t load"
               action={
-                <Button id="search-retry" onClick={() => setRetry(retry + 1)}>
+                <Button id="search-retry" onClick={() => void result.refetch()}>
                   Try again
                 </Button>
               }

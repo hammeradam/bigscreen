@@ -1,8 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { browseQuery, genresQuery } from "../features/catalog/queries";
 import { ArrowRight } from "lucide-react";
-import type { ViewMemory, BrowseData } from "../lib/viewMemory";
+import type { ViewMemory } from "../lib/viewMemory";
 import { mediaKey, type Media, type MediaType } from "../types";
-import { CatalogClient, type DiscoverSort, type Genre } from "../lib/tmdb";
+import { CatalogClient, type DiscoverSort } from "../lib/tmdb";
 import { focusById } from "../lib/remote";
 import { Button, Card, Empty, Loading } from "./UI";
 
@@ -27,33 +33,16 @@ export function Browse({ type, client, open, saved, memory }: Props) {
   const [sort, setSort] = useState<DiscoverSort>(
     initial.current?.sort ?? "popular",
   );
-  const [genres, setGenres] = useState<Genre[]>(initial.current?.genres ?? []);
-  const [genreError, setGenreError] = useState(false);
-  const [genreAttempt, setGenreAttempt] = useState(0);
+  const genreResult = useQuery(genresQuery(client, type));
+  const genres = genreResult.data ?? [];
+  const genreError = !!genreResult.error;
   useLayoutEffect(() => {
-    memory.browse = { genre, sort, genres };
-  }, [memory, genre, sort, genres]);
-  useEffect(() => {
-    if (initial.current?.genres.length && genreAttempt === 0) return;
-    let active = true;
-    client
-      .genres(type)
-      .then((items) => {
-        if (!active) return;
-        const restore =
-          (document.activeElement as HTMLElement)?.dataset.focus ===
-          "genres-retry";
-        setGenres(items);
-        setGenreError(false);
-        if (restore) focusById("genre-All");
-      })
-      .catch(() => {
-        if (active) setGenreError(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [client, type, genreAttempt]);
+    memory.browse = { genre, sort };
+  }, [memory, genre, sort]);
+  const retryGenres = async () => {
+    const result = await genreResult.refetch();
+    if (!result.error) focusById("genre-All");
+  };
   return (
     <main className="page scroll-page browse-page">
       <div className="eyebrow">FIND YOUR NEXT FAVORITE</div>
@@ -115,17 +104,13 @@ export function Browse({ type, client, open, saved, memory }: Props) {
             <span>
               Genre choices couldn’t load. You can still browse all titles.
             </span>
-            <Button
-              id="genres-retry"
-              onClick={() => setGenreAttempt((value) => value + 1)}
-            >
+            <Button id="genres-retry" onClick={() => void retryGenres()}>
               Retry genres
             </Button>
           </div>
         )}
       </div>
       <BrowseResults
-        memory={memory}
         key={`${genre ?? "all"}-${sort}`}
         type={type}
         client={client}
@@ -145,81 +130,63 @@ function BrowseResults({
   saved,
   genre,
   sort,
-  memory,
-}: Props & { genre?: number; sort: DiscoverSort }) {
-  const initial = useRef(
-    memory.browseResults?.genre === genre && memory.browseResults?.sort === sort
-      ? memory.browseResults.data
-      : undefined,
-  );
-  const restorePending = useRef(!!initial.current?.page);
-  const [data, setData] = useState<BrowseData>(
-    initial.current ?? { items: [], page: 0, more: false },
-  );
-  const [requestedPage, setRequestedPage] = useState(
-    initial.current?.page || 1,
-  );
-  const [attempt, setAttempt] = useState(0);
-  const [busy, setBusy] = useState(!initial.current?.page);
-  const [error, setError] = useState("");
-  const pendingFocus = useRef<string>();
-  const lastData = useRef(data);
-  useLayoutEffect(() => {
-    lastData.current = data;
-    memory.browseResults = { genre, sort, data };
-  }, [memory, genre, sort, data]);
-  useEffect(() => {
-    if (restorePending.current) {
-      restorePending.current = false;
+}: Omit<Props, "memory"> & { genre?: number; sort: DiscoverSort }) {
+  const queryClient = useQueryClient();
+  const options = browseQuery(client, type, { genre, sort });
+  const result = useInfiniteQuery(options);
+  const items = useMemo(() => {
+    const seen = new Set<string>();
+    return (result.data?.pages.flatMap((page) => page.items) ?? []).filter(
+      (item) => {
+        const key = mediaKey(item);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      },
+    );
+  }, [result.data]);
+  const busy = result.isFetching;
+  const error = result.error?.message ?? "";
+  const data = {
+    items,
+    page: result.data?.pages.length ?? 0,
+    more: !!result.hasNextPage,
+  };
+  const pendingFocus = useRef<number>();
+  const more = () => {
+    if (
+      !result.hasNextPage ||
+      result.isFetching ||
+      queryClient.getQueryState(options.queryKey)?.fetchStatus === "fetching"
+    )
       return;
-    }
-    let active = true;
-    setBusy(true);
-    const previousItems = lastData.current.items;
-    client
-      .discover(type, requestedPage, { genre, sort })
-      .then((result) => {
-        if (!active) return;
-        const focused = (document.activeElement as HTMLElement)?.dataset.focus;
-        const added = result.items.filter(
-          (item) =>
-            !previousItems.some((old) => mediaKey(old) === mediaKey(item)),
-        );
-        const items = [...previousItems, ...added];
-        if (focused === "browse-more" || focused === "browse-retry") {
-          const target = added[0] || items[items.length - 1];
-          pendingFocus.current = target
-            ? `browse-${mediaKey(target)}`
-            : "genre-All";
-        }
-        setData({ items, page: requestedPage, more: result.more });
-        setError("");
-      })
-      .catch((reason: unknown) => {
-        if (!active) return;
-        const focused = (document.activeElement as HTMLElement)?.dataset.focus;
-        if (focused === "browse-more" || focused === "browse-retry")
-          pendingFocus.current = "browse-retry";
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "Titles couldn’t load. Please try again.",
-        );
-      })
-      .finally(() => {
-        if (active) setBusy(false);
-      });
-    return () => {
-      active = false;
-    };
-    // data is the last successful page; updating it must not re-fetch a page.
-  }, [client, type, genre, sort, requestedPage, attempt]);
+    const focus = (document.activeElement as HTMLElement)?.dataset.focus;
+    if (focus === "browse-more" || focus === "browse-retry")
+      pendingFocus.current = items.length;
+    void result.fetchNextPage();
+  };
+  const retry = () => {
+    if (busy) return;
+    if (
+      (document.activeElement as HTMLElement)?.dataset.focus === "browse-retry"
+    )
+      pendingFocus.current = items.length;
+    if (result.data) void result.fetchNextPage();
+    else void result.refetch();
+  };
   useEffect(() => {
-    if (!busy && pendingFocus.current) {
-      focusById(pendingFocus.current);
+    if (!busy && pendingFocus.current !== undefined) {
+      const target = items[pendingFocus.current] ?? items[items.length - 1];
+      focusById(
+        error
+          ? "browse-retry"
+          : target
+            ? `browse-${mediaKey(target)}`
+            : "genre-All",
+      );
       pendingFocus.current = undefined;
     }
-  }, [busy]);
+  }, [busy, error, items]);
   return (
     <section aria-label="Browse results" aria-busy={busy}>
       <div className="browse-summary" role="status">
@@ -232,7 +199,7 @@ function BrowseResults({
       <div
         className="catalog-grid"
         onFocus={(event) => {
-          if (busy || error || !data.more || requestedPage > data.page) return;
+          if (busy || error || !data.more) return;
           const grid = event.currentTarget;
           const index = Array.from(grid.children).indexOf(event.target);
           if (index < 0) return;
@@ -243,8 +210,7 @@ function BrowseResults({
             0,
             Math.ceil(data.items.length / columns) - 2,
           );
-          if (Math.floor(index / columns) >= penultimateRow)
-            setRequestedPage(data.page + 1);
+          if (Math.floor(index / columns) >= penultimateRow) more();
         }}
       >
         {data.items.map((media) => (
@@ -264,7 +230,7 @@ function BrowseResults({
             id="browse-retry"
             aria-disabled={busy}
             onClick={() => {
-              if (!busy) setAttempt((value) => value + 1);
+              retry();
             }}
           >
             {busy ? "Retrying…" : "Try again"}
@@ -278,7 +244,7 @@ function BrowseResults({
           className="load-more"
           aria-disabled={busy}
           onClick={() => {
-            if (!busy) setRequestedPage(data.page + 1);
+            more();
           }}
         >
           {busy ? "Loading more…" : "More titles"} <ArrowRight size={22} />

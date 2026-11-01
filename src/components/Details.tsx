@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { detailsQuery, seasonQuery } from "../features/catalog/queries";
+import { useSeriesContinuation } from "../features/catalog/useSeriesContinuation";
 import { ArrowLeft, BookmarkPlus, Check, Star, Clock } from "lucide-react";
 import type { Media, Episode, Progress } from "../types";
 import { mediaKey, playbackKey } from "../types";
@@ -32,111 +35,36 @@ export function Details({
   external?: boolean;
   markWatched: (media: Media, episode?: Episode) => Promise<void>;
 }) {
-  const [details, setDetails] = useState(media);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const detailResult = useQuery(detailsQuery(client, media));
+  const details = detailResult.data ?? media;
+  const busy = detailResult.isPending;
+  const error = detailResult.error?.message ?? "";
   const latest = latestProgress(media, progress);
   const [season, setSeason] = useState(
     initialSeason || latest?.episode?.season || 1,
   );
-  const [continuation, setContinuation] = useState<Episode>();
-  const [continuationBusy, setContinuationBusy] = useState(media.type === "tv");
-  const [episodes, setEpisodes] = useState<Episode[]>([]);
-  const [episodeBusy, setEpisodeBusy] = useState(false);
-  const [episodeError, setEpisodeError] = useState("");
   useEffect(() => {
-    let active = true;
-    setBusy(true);
-    client
-      .details(media)
-      .then((d) => {
-        if (active) {
-          setDetails(d);
-          setError("");
-          setSeason(
-            initialSeason ||
-              latest?.episode?.season ||
-              d.seasons?.[0]?.number ||
-              1,
-          );
-        }
-      })
-      .catch((e) => {
-        if (active) setError(e.message);
-      })
-      .finally(() => {
-        if (active) setBusy(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [client, media, initialSeason, latest?.episode?.season, attempt]);
-  useEffect(() => {
-    if (media.type !== "tv") return;
-    let active = true;
-    setEpisodeBusy(true);
-    client
-      .episodes(media, season)
-      .then((e) => {
-        if (active) {
-          setEpisodes(e);
-          setEpisodeError("");
-        }
-      })
-      .catch((e) => {
-        if (active) setEpisodeError(e.message);
-      })
-      .finally(() => {
-        if (active) setEpisodeBusy(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [client, media, season, attempt]);
-  useEffect(() => {
-    if (media.type !== "tv" || busy) return;
-    let active = true;
-    setContinuationBusy(true);
-    void (async () => {
-      if (latest?.episode && !isWatched(latest)) return latest.episode;
-      const seasons = details.seasons || [{ number: 1 }];
-      for (const candidate of seasons) {
-        if (!active) return;
-        if (latest?.episode && candidate.number < latest.episode.season)
-          continue;
-        const list = await client.episodes(media, candidate.number);
-        // Cleanup must stop the scan itself, not just its final state update.
-        if (!active) return;
-        const next = list.find(
-          (episode) =>
-            (!latest?.episode ||
-              candidate.number > latest.episode.season ||
-              episode.number > latest.episode.number) &&
-            !progress.some(
-              (entry) =>
-                entry.key === playbackKey(media, episode) && isWatched(entry),
-            ) &&
-            (!episode.airDate ||
-              episode.airDate <= new Date().toISOString().slice(0, 10)),
-        );
-        if (next) return next;
-      }
-      return undefined;
-    })()
-      .then((next) => {
-        if (active) setContinuation(next);
-      })
-      .catch(() => {
-        if (active) setContinuation(undefined);
-      })
-      .finally(() => {
-        if (active) setContinuationBusy(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [client, media, busy, details.seasons, latest, progress]);
+    if (
+      details.seasons?.length &&
+      !details.seasons.some((s) => s.number === season)
+    )
+      setSeason(details.seasons[0].number);
+  }, [details.seasons, season]);
+  const episodeResult = useQuery({
+    ...seasonQuery(client, media, season),
+    enabled: media.type === "tv",
+  });
+  const episodes = episodeResult.data ?? [];
+  const episodeBusy = episodeResult.isPending;
+  const episodeError = episodeResult.error?.message ?? "";
+  const continuationResult = useSeriesContinuation(
+    client,
+    details,
+    progress,
+    !busy,
+  );
+  const continuation = continuationResult.episode;
+  const continuationBusy = continuationResult.busy;
   const isSaved = saved.has(mediaKey(media));
   return (
     <main className="details-page scroll-page">
@@ -247,7 +175,7 @@ export function Details({
               {error}
               <Button
                 id="details-retry"
-                onClick={() => setAttempt(attempt + 1)}
+                onClick={() => void detailResult.refetch()}
               >
                 Try again
               </Button>
@@ -283,7 +211,7 @@ export function Details({
                 action={
                   <Button
                     id="episode-retry"
-                    onClick={() => setAttempt(attempt + 1)}
+                    onClick={() => void episodeResult.refetch()}
                   >
                     Try again
                   </Button>

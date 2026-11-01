@@ -72,8 +72,18 @@ export interface DiscoverOptions {
   sort?: DiscoverSort;
 }
 
+let nextClient = 0;
+export interface CatalogRequest {
+  signal?: AbortSignal;
+}
 export class CatalogClient {
-  constructor(private preferences: Pick<Preferences, "token" | "language">) {}
+  constructor(
+    private preferences: Pick<Preferences, "token" | "language">,
+    readonly scope = `session-${++nextClient}`,
+  ) {}
+  get language() {
+    return this.preferences.language;
+  }
   get live() {
     return !!this.preferences.token.trim();
   }
@@ -81,9 +91,12 @@ export class CatalogClient {
     path: string,
     decode: (value: unknown) => T,
     params: Record<string, string> = {},
+    options: CatalogRequest = {},
   ): Promise<T> {
     if (!this.live)
       throw new Error("Connect your TMDB account to browse the catalog.");
+    if (options.signal?.aborted)
+      throw new DOMException("Cancelled", "AbortError");
     const query = new URLSearchParams({
       language: this.preferences.language,
       ...params,
@@ -99,7 +112,10 @@ export class CatalogClient {
     }
     if (cached && cached.expires > Date.now()) return cached.value;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 15000);
+    const abort = () => controller.abort();
+    options.signal?.addEventListener("abort", abort, { once: true });
+    if (options.signal?.aborted) controller.abort();
+    const timer = window.setTimeout(abort, 15000);
     try {
       const response = await fetch(`${base}${path}?${query}`, {
         headers: {
@@ -140,6 +156,7 @@ export class CatalogClient {
       void storage.setCache(key, result, 30 * 60 * 1000).catch(() => {});
       return result;
     } catch (error) {
+      if (options.signal?.aborted) throw error;
       const failure =
         error instanceof CatalogError
           ? error
@@ -153,21 +170,32 @@ export class CatalogClient {
       throw failure;
     } finally {
       window.clearTimeout(timer);
+      options.signal?.removeEventListener("abort", abort);
     }
   }
-  async home(): Promise<{ movies: Media[]; tv: Media[] }> {
+  async home(
+    options: CatalogRequest = {},
+  ): Promise<{ movies: Media[]; tv: Media[] }> {
     const [movies, tv] = await Promise.all([
-      this.get("/trending/movie/week", (value) =>
-        catalogPageSchema.parse(value),
+      this.get(
+        "/trending/movie/week",
+        (value) => catalogPageSchema.parse(value),
+        {},
+        options,
       ),
-      this.get("/tv/popular", (value) => catalogPageSchema.parse(value)),
+      this.get(
+        "/tv/popular",
+        (value) => catalogPageSchema.parse(value),
+        {},
+        options,
+      ),
     ]);
     return {
       movies: movies.results.map((r) => normalizeDecoded(r, "movie")),
       tv: tv.results.map((r) => normalizeDecoded(r, "tv")),
     };
   }
-  async search(query: string): Promise<Media[]> {
+  async search(query: string, options: CatalogRequest = {}): Promise<Media[]> {
     const data = await this.get(
       "/search/multi",
       (value) => catalogPageSchema.parse(value),
@@ -175,14 +203,21 @@ export class CatalogClient {
         query,
         include_adult: "false",
       },
+      options,
     );
     return data.results
       .filter((r) => r.media_type === "movie" || r.media_type === "tv")
       .map((r) => normalizeDecoded(r));
   }
-  async genres(type: MediaType): Promise<Genre[]> {
-    const data = await this.get(`/genre/${type}/list`, (value) =>
-      catalogGenresSchema.parse(value),
+  async genres(
+    type: MediaType,
+    options: CatalogRequest = {},
+  ): Promise<Genre[]> {
+    const data = await this.get(
+      `/genre/${type}/list`,
+      (value) => catalogGenresSchema.parse(value),
+      {},
+      options,
     );
     if (!Array.isArray(data.genres))
       throw new Error("Genre choices could not be loaded.");
@@ -194,6 +229,7 @@ export class CatalogClient {
     type: MediaType,
     page = 1,
     options: DiscoverOptions = {},
+    request: CatalogRequest = {},
   ): Promise<{ items: Media[]; more: boolean }> {
     const sort = options.sort || "popular";
     const date = type === "movie" ? "primary_release_date" : "first_air_date";
@@ -214,13 +250,14 @@ export class CatalogClient {
           ? {}
           : { with_genres: String(options.genre) }),
       },
+      request,
     );
     return {
       items: data.results.map((r) => normalizeDecoded(r, type)),
       more: page < Math.min(data.total_pages, 500),
     };
   }
-  async details(media: Media): Promise<Media> {
+  async details(media: Media, options: CatalogRequest = {}): Promise<Media> {
     const data = await this.get(
       `/${media.type}/${media.id}`,
       (value) => catalogDetailsSchema.parse(value),
@@ -228,6 +265,7 @@ export class CatalogClient {
         append_to_response: `credits,images,recommendations,${media.type === "movie" ? "release_dates" : "content_ratings"}`,
         include_image_language: `${this.preferences.language.slice(0, 2)},en,null`,
       },
+      options,
     );
     const country = this.preferences.language.split("-")[1] || "US";
     const certification =
@@ -258,9 +296,16 @@ export class CatalogClient {
       ),
     };
   }
-  async episodes(media: Media, season: number): Promise<Episode[]> {
-    const data = await this.get(`/tv/${media.id}/season/${season}`, (value) =>
-      catalogSeasonSchema.parse(value),
+  async episodes(
+    media: Media,
+    season: number,
+    options: CatalogRequest = {},
+  ): Promise<Episode[]> {
+    const data = await this.get(
+      `/tv/${media.id}/season/${season}`,
+      (value) => catalogSeasonSchema.parse(value),
+      {},
+      options,
     );
     return data.episodes.map((e) => ({
       id: e.id,

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { homeQuery, seasonQuery } from "./features/catalog/queries";
 import {
   Search as SearchIcon,
   Settings2,
@@ -82,7 +84,9 @@ const initialFocus = (route: Route) =>
         : route.page === "home"
           ? "hero-details"
           : `nav-${route.page}`);
+const emptyHome: { movies: Media[]; tv: Media[] } = { movies: [], tv: [] };
 export default function App() {
+  const queryClient = useQueryClient();
   const [preferences, setPreferences] = useState(defaults);
   const [connectionFailure, setConnectionFailure] = useState<CatalogError>();
   const [offline, setOffline] = useState(!navigator.onLine);
@@ -142,16 +146,8 @@ export default function App() {
     [session],
   );
   const [nextPlayback, setNextPlayback] = useState<Playback>();
-  const [home, setHome] = useState<{ movies: Media[]; tv: Media[] }>({
-    movies: [],
-    tv: [],
-  });
-  const [loading, setLoading] = useState(true);
-  const [catalogError, setCatalogError] = useState("");
-  const [retry, setRetry] = useState(0);
   const [tabRevision, setTabRevision] = useState(0);
   const route = history[history.length - 1];
-  const homeLoading = route.page === "home" && loading;
   const client = useMemo(() => {
     // Explicit recovery starts a fresh client even with unchanged credentials.
     void catalogRevision;
@@ -160,6 +156,16 @@ export default function App() {
       language: preferences.language,
     });
   }, [preferences.token, preferences.language, catalogRevision]);
+  const homeResult = useQuery({
+    ...homeQuery(client),
+    enabled: ready && client.live,
+  });
+  const home = homeResult.data ?? emptyHome;
+  const loading = homeResult.isFetching && !homeResult.data;
+  const catalogError = !homeResult.data
+    ? (homeResult.error?.message ?? "")
+    : "";
+  const homeLoading = route.page === "home" && loading;
   const viewMemory = useMemo<ViewMemory>(
     () => (route.memory?.client === client ? route.memory : { client }),
     [route, client],
@@ -171,14 +177,20 @@ export default function App() {
     const current = playback;
     void (async () => {
       const episode = current.episode!;
-      const episodes = await client.episodes(current.media, episode.season);
+      const episodes = await queryClient.fetchQuery(
+        seasonQuery(client, current.media, episode.season),
+      );
       let next = episodes.find((e) => e.number === episode.number + 1);
       if (!next) {
         const nextSeason = current.media.seasons?.find(
           (s) => s.number === episode.season + 1,
         );
         if (nextSeason)
-          next = (await client.episodes(current.media, nextSeason.number))[0];
+          next = (
+            await queryClient.fetchQuery(
+              seasonQuery(client, current.media, nextSeason.number),
+            )
+          )[0];
       }
       if (
         !next ||
@@ -200,10 +212,11 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [playback, client]);
+  }, [playback, client, queryClient]);
   const recoverCatalog = () => {
     setConnectionFailure(undefined);
     setOffline(!navigator.onLine);
+    void queryClient.invalidateQueries({ queryKey: ["catalog"] });
     setCatalogRevision((value) => value + 1);
   };
   useEffect(() => {
@@ -223,6 +236,7 @@ export default function App() {
     const connected = () => {
       setOffline(false);
       setConnectionFailure(undefined);
+      void queryClient.invalidateQueries({ queryKey: ["catalog"] });
       setCatalogRevision((value) => value + 1);
     };
     window.addEventListener("catalog-failure", failed);
@@ -235,7 +249,7 @@ export default function App() {
       window.removeEventListener("offline", disconnected);
       window.removeEventListener("online", connected);
     };
-  }, [client]);
+  }, [client, queryClient]);
   useEffect(() => setConnectionFailure(undefined), [preferences.token]);
   const savedKeys = useMemo(() => new Set(saved.map(mediaKey)), [saved]);
   useEffect(() => {
@@ -251,34 +265,6 @@ export default function App() {
       )
       .finally(() => setReady(true));
   }, [report, load]);
-  useEffect(() => {
-    if (!ready) return;
-    if (!client.live) {
-      setHome({ movies: [], tv: [] });
-      setLoading(false);
-      return;
-    }
-    let active = true;
-    setLoading(true);
-    setCatalogError("");
-    client
-      .home()
-      .then((items) => {
-        if (active) setHome(items);
-      })
-      .catch((e) => {
-        if (active) {
-          setHome({ movies: [], tv: [] });
-          setCatalogError(e.message);
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [client, ready, retry]);
   useEffect(() => {
     if (toast) {
       const timer = setTimeout(() => setToast(""), 3500);
@@ -357,6 +343,10 @@ export default function App() {
   const tab = (page: Route["page"]) => {
     if (page === "details") return;
     controller.cancelPending();
+    queryClient.removeQueries({
+      predicate: (query) =>
+        query.queryKey[0] === "catalog" && query.queryKey[3] === "browse",
+    });
     setTabRevision((revision) => revision + 1);
     setHistory([{ page }]);
   };
@@ -650,7 +640,7 @@ export default function App() {
                 <div className="actions">
                   <Button
                     id="catalog-retry"
-                    onClick={() => setRetry(retry + 1)}
+                    onClick={() => void homeResult.refetch()}
                   >
                     Try again
                   </Button>

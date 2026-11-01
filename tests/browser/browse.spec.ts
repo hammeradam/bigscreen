@@ -244,9 +244,11 @@ test("late responses from a previous sort cannot replace the current results", a
       if (url.searchParams.get("sort_by") === "popularity.desc") {
         received = true;
         await delayed;
-        return route.fulfill({
-          json: { results: [movie(2, "Obsolete result")], total_pages: 1 },
-        });
+        return route
+          .fulfill({
+            json: { results: [movie(2, "Obsolete result")], total_pages: 1 },
+          })
+          .catch(() => {});
       }
       return route.fulfill({
         json: { results: [movie(3, "Newest result")], total_pages: 1 },
@@ -259,18 +261,19 @@ test("late responses from a previous sort cannot replace the current results", a
   await connect(page);
   await page.getByRole("button", { name: "Drama", exact: true }).click();
   await expect.poll(() => received).toBe(true);
+  const cancelled = page.waitForEvent(
+    "requestfailed",
+    (request) =>
+      request.url().includes("/discover/") &&
+      request.url().includes("popularity.desc") &&
+      request.url().includes("with_genres"),
+  );
   await page.getByRole("button", { name: "Newest", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Details for Newest result" }),
   ).toBeVisible();
-  const response = page.waitForResponse(
-    (res) =>
-      res.url().includes("/discover/") &&
-      res.url().includes("popularity.desc") &&
-      res.url().includes("with_genres"),
-  );
+  await cancelled;
   release!();
-  await (await response).finished();
   await expect(page.locator(".catalog-grid .card-title")).toHaveText([
     "Newest result",
   ]);

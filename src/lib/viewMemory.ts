@@ -1,22 +1,13 @@
-import type { Media } from "../types";
-import type { CatalogClient, DiscoverSort, Genre } from "./tmdb";
+import type { CatalogClient, DiscoverSort } from "./tmdb";
 
-export interface BrowseData {
-  items: Media[];
-  page: number;
-  more: boolean;
-}
 export interface ViewMemory {
   client: CatalogClient;
   scroll?: { id: string; top: number; left: number }[];
-  browse?: { genre?: number; sort: DiscoverSort; genres: Genre[] };
-  browseResults?: { genre?: number; sort: DiscoverSort; data: BrowseData };
+  browse?: { genre?: number; sort: DiscoverSort };
   search?: {
     query: string;
     symbols: boolean;
     keyboard: boolean;
-    results: Media[];
-    ready: boolean;
   };
 }
 const scrollContainers =
