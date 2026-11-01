@@ -279,3 +279,57 @@ test("phone can pair during first-run setup and enter the TMDB token", async ({
   await expect(phone.locator("#connection")).toHaveText("Connected to your TV");
   await context.close();
 });
+
+test("phone switches between buttons and a navigation touchpad", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const phone = await context.newPage();
+  const commands: Array<{ type: string; key?: string }> = [];
+  await phone.addInitScript(() =>
+    sessionStorage.setItem("cinesphere-session", "fixture-session"),
+  );
+  await phone.route("**/api/state", (route) =>
+    route.fulfill({
+      json: { mode: "app", title: "Browse", fields: [], playback: null },
+    }),
+  );
+  await phone.route("**/api/command", async (route) => {
+    commands.push(route.request().postDataJSON());
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    await route.fulfill({ json: { accepted: true, id: commands.length } });
+  });
+  await phone.goto("/");
+  await expect(phone.locator("#controls")).toBeVisible();
+  await expect(phone.locator('[data-key="ArrowUp"]')).toBeVisible();
+  await phone.getByRole("button", { name: "Touchpad", exact: true }).click();
+  await expect(phone.locator("#swipepad")).toBeVisible();
+  await expect(phone.locator(".dpad")).toBeHidden();
+  const pad = phone.locator("#swipepad");
+  const box = (await pad.boundingBox())!;
+  await phone.mouse.move(box.x + 60, box.y + 60);
+  await phone.mouse.down();
+  await phone.mouse.move(box.x + 120, box.y + 60, { steps: 8 });
+  await phone.mouse.up();
+  await expect
+    .poll(
+      () => commands.filter((command) => command.key === "ArrowRight").length,
+    )
+    .toBeGreaterThan(0);
+  expect(commands.filter((command) => command.key === "Enter")).toHaveLength(0);
+  await phone.mouse.click(box.x + 80, box.y + 80);
+  await expect
+    .poll(() => commands.filter((command) => command.key === "Enter").length)
+    .toBe(1);
+  await phone.reload();
+  await expect(phone.locator("#swipepad")).toBeVisible();
+  await expect(phone.locator(".dpad")).toBeHidden();
+  await phone.getByRole("button", { name: "Buttons", exact: true }).click();
+  await expect(phone.locator(".dpad")).toBeVisible();
+  await expect(phone.locator("#swipepad")).toBeHidden();
+  await context.close();
+});

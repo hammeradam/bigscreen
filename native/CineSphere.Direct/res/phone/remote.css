@@ -143,8 +143,23 @@ small {
   font-size: 1.3rem;
   color: #f0ce9e;
 }
-#touchpad {
-  height: 180px;
+.layout-switch {
+  display: flex;
+  gap: 9px;
+  margin: 22px 0 0;
+}
+.layout-switch button {
+  flex: 1;
+  min-height: 44px;
+  padding: 10px;
+  font-size: 0.9rem;
+}
+.layout-switch button[aria-pressed="true"] {
+  background: #eac38b;
+  border-color: #eac38b;
+  color: #101923;
+}
+.touch-surface {
   display: grid;
   place-items: center;
   background: #15212d;
@@ -153,6 +168,16 @@ small {
   touch-action: none;
   color: #b3c0cc;
   user-select: none;
+  font-size: 0.9rem;
+}
+.touch-surface:active {
+  border-color: #eac38b;
+}
+#touchpad {
+  height: 180px;
+}
+#swipepad {
+  min-height: 260px;
 }
 #error {
   color: #ffb7b7;

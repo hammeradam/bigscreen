@@ -8,7 +8,9 @@
     pending = null,
     state = null,
     connected = false,
-    generation = 0;
+    generation = 0,
+    layout = "buttons",
+    navGesture = null;
   let stateTimer,
     pairTimer,
     pointerAt = 0,
@@ -21,7 +23,9 @@
   const commands = [];
   try {
     token = sessionStorage.getItem("cinesphere-session") || "";
+    layout = sessionStorage.getItem("cinesphere-layout") || "buttons";
   } catch {}
+  if (layout !== "touchpad") layout = "buttons";
   function status(message) {
     $("connection").textContent = message;
   }
@@ -84,8 +88,30 @@
       queued.resolve(false);
     }
   }
+  function clearNavGesture() {
+    navGesture = null;
+  }
+  function applyLayout() {
+    const touchpad = layout === "touchpad";
+    const provider = Boolean(state && state.mode === "provider");
+    $("dpad").hidden = touchpad;
+    $("nav-touchpad").hidden = !touchpad || provider;
+    $("layout-buttons").setAttribute("aria-pressed", String(!touchpad));
+    $("layout-touchpad").setAttribute("aria-pressed", String(touchpad));
+  }
+  function setLayout(value) {
+    layout = value === "touchpad" ? "touchpad" : "buttons";
+    try {
+      sessionStorage.setItem("cinesphere-layout", layout);
+    } catch {}
+    clearNavGesture();
+    applyLayout();
+  }
   function controlsEnabled(value) {
-    if (!value) clearCommands();
+    if (!value) {
+      clearCommands();
+      clearNavGesture();
+    }
     connected = value;
     $("controls")
       .querySelectorAll("button,input,select")
@@ -94,8 +120,12 @@
       });
   }
   function render(next) {
-    if (state && state.mode !== next.mode) clearCommands();
+    if (state && state.mode !== next.mode) {
+      clearCommands();
+      clearNavGesture();
+    }
     state = next;
+    applyLayout();
     controlsEnabled(true);
     $("controls").hidden = false;
     $("pairing").hidden = true;
@@ -320,6 +350,8 @@
       }),
     ),
   );
+  $("layout-buttons").addEventListener("click", () => setLayout("buttons"));
+  $("layout-touchpad").addEventListener("click", () => setLayout("touchpad"));
   $("send-text").addEventListener("click", async () => {
     if ($("field").value) {
       const text = $("text").value;
@@ -382,6 +414,61 @@
       pointer = null;
       pumpCommands();
     });
+  // App-mode touchpad: a swipe sends one arrow per step, a tap sends OK.
+  const navStep = 40;
+  $("swipepad").addEventListener("pointerdown", (event) => {
+    if (
+      !connected ||
+      layout !== "touchpad" ||
+      (state && state.mode === "provider")
+    )
+      return;
+    navGesture = {
+      id: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      x: event.clientX,
+      y: event.clientY,
+      moved: 0,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  $("swipepad").addEventListener("pointermove", (event) => {
+    if (!navGesture || navGesture.id !== event.pointerId || !connected) return;
+    const dx = event.clientX - navGesture.x;
+    const dy = event.clientY - navGesture.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < navStep) return;
+    const key =
+      Math.abs(dx) >= Math.abs(dy)
+        ? dx > 0
+          ? "ArrowRight"
+          : "ArrowLeft"
+        : dy > 0
+          ? "ArrowDown"
+          : "ArrowUp";
+    navGesture.x = event.clientX;
+    navGesture.y = event.clientY;
+    navGesture.moved += Math.max(Math.abs(dx), Math.abs(dy));
+    void command({ type: "key", key });
+    event.preventDefault();
+  });
+  $("swipepad").addEventListener("pointerup", (event) => {
+    if (!navGesture || navGesture.id !== event.pointerId) return;
+    const gesture = navGesture;
+    navGesture = null;
+    const distance = Math.max(
+      Math.abs(event.clientX - gesture.startX),
+      Math.abs(event.clientY - gesture.startY),
+    );
+    if (connected && gesture.moved < navStep && distance < 12)
+      void command({ type: "key", key: "Enter" });
+    event.preventDefault();
+  });
+  for (const type of ["pointercancel", "lostpointercapture"])
+    $("swipepad").addEventListener(type, (event) => {
+      if (navGesture && navGesture.id === event.pointerId) navGesture = null;
+    });
   $("disconnect").addEventListener("click", async () => {
     const bearer = token;
     ++generation;
@@ -400,6 +487,7 @@
   $("reconnect").addEventListener("click", () => {
     if (token) startSession(token);
   });
+  applyLayout();
   controlsEnabled(false);
   if (challenge) {
     saveToken("");

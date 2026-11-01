@@ -35,7 +35,15 @@
           <h2 id="title">CineSphere</h2>
           <p id="playback-status"></p>
         </div>
-        <div class="dpad" aria-label="TV navigation">
+        <div
+          class="layout-switch"
+          role="group"
+          aria-label="Remote control layout"
+        >
+          <button id="layout-buttons" aria-pressed="true">Buttons</button
+          ><button id="layout-touchpad" aria-pressed="false">Touchpad</button>
+        </div>
+        <div id="dpad" class="dpad" aria-label="TV navigation">
           <button data-key="ArrowUp" class="up" aria-label="Up">↑</button
           ><button data-key="ArrowLeft" class="left" aria-label="Left">←</button
           ><button data-key="Enter" class="ok">OK</button
@@ -45,6 +53,18 @@
             ↓
           </button>
         </div>
+        <section id="nav-touchpad" hidden>
+          <h3>Touchpad</h3>
+          <p>Swipe to move around the TV. Tap once for OK.</p>
+          <div
+            id="swipepad"
+            class="touch-surface"
+            role="region"
+            aria-label="Swipe to navigate the TV"
+          >
+            Swipe or tap here
+          </div>
+        </section>
         <button data-key="Escape" class="wide">Back</button>
         <section id="text-controls" hidden>
           <label for="field">Type on the TV</label
@@ -78,7 +98,12 @@
         <section id="pointer" hidden>
           <h3>Provider touchpad</h3>
           <p>Swipe to move the cursor. Tap the button below to select.</p>
-          <div id="touchpad" role="region" aria-label="Swipe to move TV cursor">
+          <div
+            id="touchpad"
+            class="touch-surface"
+            role="region"
+            aria-label="Swipe to move TV cursor"
+          >
             Swipe here
           </div>
           <button id="click" class="wide">Click at cursor</button>
