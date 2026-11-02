@@ -38,3 +38,41 @@ it("publishes meaningful status changes", () => {
   ).toBe(false);
   expect(samePhoneState({ status }, { status: undefined })).toBe(false);
 });
+it("publishes now-playing changes", () => {
+  const nowPlaying = {
+    title: "The Last of Us",
+    poster: null,
+    type: "tv" as const,
+    season: 1,
+    episode: 3,
+    episodeTitle: "Long, Long Time",
+    hasNext: true,
+  };
+  expect(
+    samePhoneState(
+      { status: { ...status, nowPlaying }, error: "" },
+      { status: { ...status, nowPlaying: { ...nowPlaying } }, error: "" },
+    ),
+  ).toBe(true);
+  expect(
+    samePhoneState(
+      { status: { ...status, nowPlaying }, error: "" },
+      {
+        status: { ...status, nowPlaying: { ...nowPlaying, hasNext: false } },
+        error: "",
+      },
+    ),
+  ).toBe(false);
+  expect(
+    samePhoneState(
+      { status: { ...status, nowPlaying }, error: "" },
+      {
+        status: {
+          ...status,
+          nowPlaying: { ...nowPlaying, episodeTitle: "Kin" },
+        },
+        error: "",
+      },
+    ),
+  ).toBe(false);
+});

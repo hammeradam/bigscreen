@@ -2,6 +2,7 @@ import {
   commandTextLimit,
   type DirectCommands,
   type DirectStatus,
+  type NowPlaying,
   type RemoteCommand,
   type RemoteField,
 } from "../../platform/directProtocol";
@@ -48,6 +49,17 @@ const samePlayback = (
     a.time === b.time &&
     a.duration === b.duration &&
     a.muted === b.muted);
+const sameNowPlaying = (a?: NowPlaying | null, b?: NowPlaying | null) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.title === b.title &&
+    a.poster === b.poster &&
+    a.type === b.type &&
+    a.season === b.season &&
+    a.episode === b.episode &&
+    a.episodeTitle === b.episodeTitle &&
+    a.hasNext === b.hasNext);
 const sameStatus = (a?: DirectStatus, b?: DirectStatus) =>
   a === b ||
   (!!a &&
@@ -61,7 +73,8 @@ const sameStatus = (a?: DirectStatus, b?: DirectStatus) =>
     a.mode === b.mode &&
     a.title === b.title &&
     sameFields(a.fields, b.fields) &&
-    samePlayback(a.playback, b.playback));
+    samePlayback(a.playback, b.playback) &&
+    sameNowPlaying(a.nowPlaying, b.nowPlaying));
 export function samePhoneState(
   a: PhoneControllerState,
   b: PhoneControllerState,

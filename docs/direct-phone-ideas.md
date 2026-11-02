@@ -24,15 +24,18 @@ Context: [Direct phone controls](direct-phone.md).
 
 ## Constraints to keep in mind
 
-- `/api/state` exposes only title, focusable text fields and playback
-  (`playing`, `time`, `duration`, `muted`). Field values are never sent back.
+- `/api/state` exposes only title, focusable text fields, playback
+  (`playing`, `time`, `duration`, `muted`) and the now-playing display fields
+  (`nowPlaying`: title, poster, type, season, episode, episode title,
+  `hasNext`). Field values are never sent back.
 - `RemoteProtocol.ValidateCommand` accepts a narrow command set: six keys,
-  mouse click and pointer deltas in provider mode; the same keys plus
+  mouse click, pointer deltas and `next` in provider mode; the same keys plus
   play/pause/mute, relative seek up to 60 seconds, absolute `position` up to
-  86400 seconds, field text, and a validated `cast` command (action, title
-  type, numeric id, optional season/episode) in app mode.
+  86400 seconds, field text, `next`, and a validated `cast` command (action,
+  title type, numeric id, optional season/episode) in app mode.
   A new command means a protocol version bump and host validation. Protocol
-  version 3 adds the absolute `position` command; version 4 adds `cast`.
+  version 3 adds the absolute `position` command; version 4 adds `cast`;
+  version 5 adds `next`.
 - The phone page polls `/api/state` every 800 ms while connected and 2.5 s while
   disconnected. Commands are queued in the page (8 deep) and in the host.
 - Transport is unencrypted local HTTP, restricted to trusted Wi-Fi. The page is

@@ -39,6 +39,12 @@ export async function request(
           503,
           false,
         );
+      if (response.status === 409 && payload?.error === "no-next")
+        throw new PhoneRequestError(
+          "No next episode is available.",
+          409,
+          false,
+        );
       const reconnect = Boolean(payload && payload.reconnect);
       const message = reconnect
         ? "This phone session is out of date. Scan a new QR code on the TV."

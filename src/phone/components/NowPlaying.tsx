@@ -19,7 +19,14 @@ export function NowPlayingCard({
   return (
     <section id="now-playing">
       {nowPlaying.poster && (
-        <img src={nowPlaying.poster} alt="" loading="lazy" />
+        <img
+          src={nowPlaying.poster}
+          alt=""
+          loading="lazy"
+          onError={(event) => {
+            event.currentTarget.hidden = true;
+          }}
+        />
       )}
       <div>
         <h3>{nowPlaying.title}</h3>
@@ -29,17 +36,18 @@ export function NowPlayingCard({
             {nowPlaying.episodeTitle ? ` · ${nowPlaying.episodeTitle}` : ""}
           </p>
         )}
-        {playback && (
+        {playback && seekMax > 0 && (
           <div
             className="now-playing-progress"
             role="progressbar"
+            aria-label="Playback progress"
             aria-valuemin={0}
             aria-valuemax={seekMax}
             aria-valuenow={seekValue}
           >
             <span
               style={{
-                width: `${seekMax > 0 ? Math.min(100, (seekValue / seekMax) * 100) : 0}%`,
+                width: `${Math.min(100, (seekValue / seekMax) * 100)}%`,
               }}
             />
           </div>

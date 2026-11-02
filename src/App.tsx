@@ -482,6 +482,7 @@ export default function App() {
         <EmbeddedPlayer
           key={playbackKey(embedded.media, embedded.episode)}
           {...embedded}
+          client={client}
           back={back}
           native={() => {
             const current = embedded;
@@ -493,6 +494,7 @@ export default function App() {
         playback.provider === "cinezo" ? (
           <ExternalPlayer
             key={playbackKey(playback.media, playback.episode)}
+            client={client}
             media={playback.media}
             episode={playback.episode}
             back={back}

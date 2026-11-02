@@ -259,6 +259,9 @@ public sealed class RemoteSession : IDisposable
             return false;
         }
     }
+    // The target carries no revision or timestamp of its own, so it is kept
+    // valid by the clearing paths (SetAppMode, SetActive(false), Revoke,
+    // UpdateProviderState, Dispose) rather than by an IsFresh check here.
     public bool TryDequeueNext(out ProviderNextTarget target)
     {
         lock (gate)

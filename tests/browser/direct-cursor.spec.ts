@@ -92,7 +92,7 @@ test("Back cancels a provider launch that has not opened yet", async ({
   const launches: Array<{ launchId: string }> = [];
   const cancellations: string[] = [];
   const host = {
-    protocolVersion: 4,
+    protocolVersion: 5,
     hostRevision: 4,
     pairing: null,
     pending: null,
@@ -265,6 +265,17 @@ test("publishes the series provider context with the next episode", async ({
   await page
     .getByRole("button", { name: "Details for The Last of Us", exact: true })
     .click();
+  // Fill both season caches: provider Next reads the episode lists the
+  // details flow already loaded instead of deriving them from season counts.
+  const nextSeason = page.waitForResponse(
+    (response) =>
+      response.url().includes("/tv/100088/season/2") &&
+      response.status() === 200,
+  );
+  await page.locator('[data-focus="season-2"]').click();
+  await nextSeason;
+  await page.locator('[data-focus="season-1"]').click();
+  await expect(page.locator('[data-focus="season-1"]')).toHaveClass(/selected/);
   await page.locator('[data-focus="episode-3"]').click();
   await expect.poll(() => launches.length).toBe(1);
   const contexts = await providerContexts(page);
