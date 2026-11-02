@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
+import { asDirectHost } from "./direct";
 import { readFile } from "node:fs/promises";
 import { catalog } from "../fixtures/catalog";
 
@@ -305,3 +306,83 @@ for (const provider of ["cinezo", "vidsrc"] as const) {
     ).toBeVisible();
   });
 }
+
+test("native playback publishes display-only now-playing to the host", async ({
+  page,
+}) => {
+  await asDirectHost(page);
+  const states: Array<Record<string, unknown>> = [];
+  await page.route("**/tv/status", (route) =>
+    route.fulfill({ json: { mode: "app", paired: true } }),
+  );
+  await page.route("**/tv/commands", (route) =>
+    route.fulfill({ json: { commands: [], paired: true } }),
+  );
+  await page.route("**/tv/state", (route) => {
+    states.push(route.request().postDataJSON());
+    return route.fulfill({ json: { accepted: true } });
+  });
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  const media = catalog.find((m) => m.id === 693134)!;
+  await page.evaluate(
+    (media) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("cinesphere", 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction(["sources", "progress"], "readwrite");
+          tx.objectStore("sources").put(
+            { key: "movie:693134", url: "https://media.test/resume.mp4" },
+            "movie:693134",
+          );
+          tx.objectStore("progress").put(
+            {
+              key: "movie:693134",
+              media,
+              seconds: 60,
+              duration: 120,
+              updatedAt: Date.now(),
+            },
+            "movie:693134",
+          );
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    media,
+  );
+  // Hold the request so this test checks reporting without a codec dependency.
+  await page.route("https://media.test/resume.mp4", () => {});
+  await page.reload();
+  await page.locator('[data-focus="continue-movie:693134"]').click();
+  await expect(page.locator("video")).toHaveAttribute(
+    "src",
+    "https://media.test/resume.mp4",
+  );
+  await expect
+    .poll(
+      () =>
+        states.some(
+          (state) =>
+            (state.nowPlaying as { title?: string } | null)?.title ===
+            "Dune: Part Two",
+        ),
+      { timeout: 10000 },
+    )
+    .toBe(true);
+  const latest = states[states.length - 1];
+  expect(latest.nowPlaying).toMatchObject({
+    title: "Dune: Part Two",
+    type: "movie",
+    hasNext: false,
+  });
+  const body = JSON.stringify(latest);
+  expect(latest).not.toHaveProperty("token");
+  expect(body).not.toContain("token");
+  expect(body).not.toContain("fixture-token");
+});

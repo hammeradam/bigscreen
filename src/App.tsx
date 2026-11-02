@@ -22,6 +22,7 @@ import {
 } from "./types";
 import { captureScroll, type ViewMemory } from "./lib/viewMemory";
 import { isWatched } from "./lib/progress";
+import { image } from "./lib/tmdb";
 import { storage } from "./lib/storage";
 import { Button, Loading, Modal } from "./components/UI";
 import { Brand } from "./components/Brand";
@@ -30,6 +31,7 @@ import { isDirectHost } from "./platform/runtime";
 import type { RemoteCommand } from "./platform/directProtocol";
 import { postNativeMessage } from "./platform/nativeBridge";
 import { setPhoneNotice } from "./features/phone/controller";
+import { publishNowPlaying } from "./features/phone/nowPlaying";
 import {
   catalogTokenMessage,
   progressMessage,
@@ -80,20 +82,25 @@ export default function App() {
   const { preferences, setPreferences, catalogScope, setCatalogScope, ready } =
     useAppBootstrap(load, report);
   const navigationPorts = useRef<NavigationPorts>();
-  const [navigation] = useState(() => {
+  const [initial] = useState(() => {
     const previous = consumePlayerDetails();
-    const initial: Route[] = previous
-      ? [
-          { page: "home" },
-          {
-            page: "details",
-            media: previous.media,
-            initialSeason: previous.season,
-          },
-        ]
-      : [{ page: "home" }];
-    return createNavigationStore(initial, () => navigationPorts.current!);
+    return {
+      routes: (previous?.media
+        ? [
+            { page: "home" },
+            {
+              page: "details",
+              media: previous.media,
+              initialSeason: previous.season,
+            },
+          ]
+        : [{ page: "home" }]) as Route[],
+      next: previous?.next,
+    };
   });
+  const [navigation] = useState(() =>
+    createNavigationStore(initial.routes, () => navigationPorts.current!),
+  );
   const {
     route,
     exit,
@@ -200,11 +207,15 @@ export default function App() {
     },
     [client, controller, navigate, preferences.playbackProvider, queryClient],
   );
+  const nextAction = useRef<() => void>(() => {});
+  const handleNext = useCallback(() => nextAction.current(), []);
+  const startedNext = useRef(false);
   useRemoteCommandChannel({
     registerDispatch,
     setEnabled: setPhoneEnabled,
     enabled: !playback && !embedded,
     onCast: handleCast,
+    onNext: handleNext,
   });
   useEffect(() => {
     postNativeMessage(
@@ -219,6 +230,65 @@ export default function App() {
     client,
     queryClient,
   );
+  useEffect(() => {
+    nextAction.current = nextPlayback
+      ? () =>
+          controller.startNext(
+            toPlayableTarget(nextPlayback.media, nextPlayback.episode),
+            nextPlayback.source,
+            nextPlayback.restart,
+          )
+      : () => {};
+  }, [controller, nextPlayback]);
+  useEffect(() => {
+    const target = initial.next;
+    if (!ready || !client.live || !target || startedNext.current) return;
+    startedNext.current = true;
+    void (async () => {
+      let media: Media | undefined;
+      try {
+        media = await queryClient.fetchQuery(
+          detailsQuery(client, { type: "tv", id: target.id } as Media),
+        );
+        const episodes = await queryClient.fetchQuery(
+          seasonQuery(client, media, target.season),
+        );
+        const episode = episodes.find((item) => item.number === target.episode);
+        if (!episode) throw new Error("That episode is not available.");
+        await controller.requestPlay(
+          { media: { ...media, type: "tv" }, episode },
+          "vidsrc",
+        );
+      } catch (error) {
+        setPhoneNotice(
+          error instanceof Error
+            ? error.message
+            : "The TV could not open that title.",
+        );
+        if (media)
+          navigate({ page: "details", media, initialSeason: target.season });
+      }
+    })();
+  }, [client, controller, initial.next, navigate, queryClient, ready]);
+  useEffect(() => {
+    if (playback?.provider !== "native") {
+      publishNowPlaying(null);
+      return;
+    }
+    const media = playback.media;
+    const episode = playback.episode;
+    const series = media.type === "tv";
+    publishNowPlaying({
+      title: media.title.slice(0, 160),
+      poster: image(media.poster, "w342") ?? null,
+      type: media.type,
+      season: series ? (episode?.season ?? null) : null,
+      episode: series ? (episode?.number ?? null) : null,
+      episodeTitle: series ? (episode?.title.slice(0, 160) ?? null) : null,
+      hasNext: Boolean(nextPlayback),
+    });
+    return () => publishNowPlaying(null);
+  }, [playback, nextPlayback]);
   const homeResult = useQuery({
     ...homeQuery(client),
     enabled: ready && client.live,

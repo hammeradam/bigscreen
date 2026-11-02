@@ -6,6 +6,7 @@ import {
   type RemoteField,
 } from "../../platform/directProtocol";
 import { messageOf } from "../../lib/errors";
+import { currentNowPlaying } from "./nowPlaying";
 
 export type PhoneControllerState = {
   status?: DirectStatus;
@@ -208,9 +209,14 @@ export function remoteFields(): Array<{
 export function applyRemoteCommand(
   command: RemoteCommand,
   cast?: (command: RemoteCommand) => void,
+  next?: () => void,
 ) {
   if (command.type === "cast") {
     cast?.(command);
+    return;
+  }
+  if (command.type === "next") {
+    next?.();
     return;
   }
   if (command.type === "key") {
@@ -296,6 +302,7 @@ export function remoteState() {
         ?.textContent || "CineSphere"
     ).slice(0, 160),
     fields: remoteFields().map(({ field }) => field),
+    nowPlaying: currentNowPlaying(),
     playback: video
       ? {
           playing: !video.paused,
