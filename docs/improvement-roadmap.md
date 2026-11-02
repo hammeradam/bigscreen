@@ -40,6 +40,7 @@ Validation: 9 unit tests and 26 browser tests passed; TypeScript and production 
 - Completed: native controls hide after three idle seconds and restore on remote/pointer input; pause, buffering and prompts stay visible.
 - Completed: episode availability guards and season/series continuation.
 - Completed: watched/unwatched title and episode controls, including Continue Watching Undo.
+- Direct phone companion feature ideas: [backlog](direct-phone-ideas.md). Not committed scope.
 
 ## Code backlog
 

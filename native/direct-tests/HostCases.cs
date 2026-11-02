@@ -21,10 +21,24 @@ internal static class HostCases
         check(f.Log.Count(s => s == "hardware") == 1, "hardware video is not repeatedly enabled");
         f.Host.HandleKey("Enter", 13, true);
         f.Host.HandleKey("Enter", 13, true);
-        check(f.Surface.Callbacks.Count(x => x.Script.StartsWith("helper")) == 1, "held OK is latched to one click");
+        check(f.Surface.Evaluated.Count(x => x.StartsWith("helper") && !x.Contains("\"move\"")) == 1, "held OK is latched to one click");
+        check(f.Surface.Callbacks.Count == 0, "provider taps and inspections never register evaluation callbacks");
         f.Host.HandleKey("Enter", 13, false);
         f.Host.HandleKey("Enter", 13, true);
-        check(f.Surface.Callbacks.Count(x => x.Script.StartsWith("helper")) == 2, "OK release allows the next click");
+        check(f.Surface.Evaluated.Count(x => x.StartsWith("helper") && !x.Contains("\"move\"")) == 2, "OK release allows the next click");
+        f.Host.ReportMessage("{\"kind\":\"playback\",\"present\":true,\"playing\":true,\"time\":12,\"duration\":100,\"muted\":false}");
+        check(f.Remote.Playbacks.Count == 1 && f.Remote.Playbacks[0].Present && f.Remote.Playbacks[0].Time == 12, "provider playback messages reach the phone state");
+        f.Now += 1000;
+        f.Host.Drain();
+        check(f.Surface.Evaluated.Any(x => x.Contains("kind:\"playback\"")), "the host polls provider playback without a callback");
+        f.Remote.Commands.Enqueue(new RemoteCommand { Type = "position", Position = 42 });
+        f.Remote.Commands.Enqueue(new RemoteCommand { Type = "play" });
+        f.Remote.Commands.Enqueue(new RemoteCommand { Type = "mute" });
+        f.Host.Drain();
+        check(f.Surface.Evaluated.Any(x => x.Contains("currentTime") && x.Contains("42")), "a provider position seeks the page video");
+        check(f.Surface.Evaluated.Any(x => x.Contains(".play()")), "a provider play starts the page video");
+        check(f.Surface.Evaluated.Any(x => x.Contains(".muted=!")), "a provider mute toggles the page video");
+        check(f.Surface.Callbacks.Count == 0, "provider playback controls register no callbacks");
         f.Host.Pause();
         check(f.Host.State.Mode == HostMode.ProviderSuspended && !f.Host.State.Active, "pause suspends the current provider");
         f.Host.Resume();
@@ -40,17 +54,19 @@ internal static class HostCases
         public readonly Scheduler Scheduler = new();
         public readonly Remote Remote;
         public readonly HostController Host;
+        public long Now = 1000;
         public Fixture()
         {
             Surface = new Surface(Log);
             Remote = new Remote(Log);
-            Host = new HostController(Surface, Surface, Remote, Scheduler, "helper", _ => { }, () => 1000);
+            Host = new HostController(Surface, Surface, Remote, Scheduler, "helper", _ => { }, () => Now);
         }
     }
     internal sealed class Surface : IWebSurface, IHostChrome
     {
         private readonly List<string> log;
         public readonly List<(string Script, Action<string?> Complete)> Callbacks = new();
+        public readonly List<string> Evaluated = new();
         public int Width => 1920;
         public int Height => 1080;
         public float PointerOpacity { get; private set; }
@@ -68,6 +84,7 @@ internal static class HostCases
         public void Exit() => log.Add("exit");
         public void Evaluate(string script, Action<string?>? complete = null)
         {
+            Evaluated.Add(script);
             log.Add(script.Contains("direct-provider-opening") ? "pause-app" : script.Contains("KeyboardEvent") ? "key" : script.StartsWith("helper") ? "move" : "inspect");
             if (complete != null) Callbacks.Add((script, complete));
         }
@@ -91,6 +108,7 @@ internal static class HostCases
         public readonly Queue<ProviderLaunchRequest> Launches = new();
         public readonly Queue<RemoteCommand> Commands = new();
         public readonly List<string> Inputs = new(), Pages = new();
+        public readonly List<HostPlayback> Playbacks = new();
         public HostHealth? Health;
         private long sequence;
         public Remote(List<string> log) { this.log = log; }
@@ -99,6 +117,7 @@ internal static class HostCases
         public void RecordKeyAcknowledged(long id) { }
         public void ReportNativeInput(string value) => Inputs.Add(value);
         public void ReportProviderPage(string value) => Pages.Add(value);
+        public void ReportProviderPlayback(HostPlayback value) => Playbacks.Add(value);
         public void PublishHostHealth(HostHealth value) => Health = value;
         public void SetActive(bool value) { }
         public void SetAppMode() => log.Add("app");

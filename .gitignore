@@ -1,6 +1,7 @@
 node_modules/
 .local/
 dist/
+dist-phone/
 artifacts/
 test-results/
 playwright-report/
@@ -11,5 +12,6 @@ playwright-report/
 # Native companion build outputs
 native/**/bin/
 native/**/obj/
-# Bundled web build for the native Direct edition
+# Bundled web builds for the native Direct edition
 native/CineSphere.Direct/res/app/
+native/CineSphere.Direct/res/phone/

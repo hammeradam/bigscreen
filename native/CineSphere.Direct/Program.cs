@@ -89,7 +89,7 @@ internal sealed class DirectApp : NUIApplication
             pointer.Hide();
             banner.SiblingOrder = 2;
             pointer.SiblingOrder = 3;
-            var adapter = new SurfaceAdapter(window, web, pointer, banner, Exit, message => host?.ReportFocus(message));
+            var adapter = new SurfaceAdapter(window, web, pointer, banner, Exit, message => host?.ReportMessage(message));
             scheduler = new NuiScheduler(ex => journal.Record("scheduler-error:" + ex.GetType().Name));
             host = new HostController(adapter, adapter, server, scheduler, clickScript, journal.Record);
             web.PageLoadFinished += (_, e) => host?.PageLoaded(e.PageUrl);

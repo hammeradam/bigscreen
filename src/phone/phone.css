@@ -173,11 +173,40 @@ small {
 .touch-surface:active {
   border-color: #eac38b;
 }
-#touchpad {
-  height: 180px;
+#touch-surface {
+  height: 48vh;
+  height: max(260px, 48svh);
 }
-#swipepad {
-  min-height: 260px;
+.seekbar {
+  margin-top: 10px;
+}
+#seek {
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  accent-color: #eac38b;
+}
+#seek-time {
+  display: block;
+  color: #b3c0cc;
+  font-size: 0.85rem;
+  margin-top: 4px;
+}
+.link {
+  min-height: 0;
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+}
+.link.good {
+  color: #9fd7a8;
+}
+.link.slow {
+  color: #eac38b;
+}
+.link.lost {
+  color: #ffb7b7;
 }
 #error {
   color: #ffb7b7;

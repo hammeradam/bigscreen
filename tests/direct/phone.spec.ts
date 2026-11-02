@@ -4,6 +4,67 @@ const headers = { "X-CineSphere-TV": "1" };
 test.beforeEach(async ({ request }) => {
   await request.post("/tv/disconnect", { headers, data: {} });
 });
+const appState = (overrides: Record<string, unknown> = {}) => ({
+  protocolVersion: 3,
+  hostRevision: 0,
+  pairing: null,
+  pending: null,
+  paired: true,
+  mode: "app",
+  title: "CineSphere",
+  fields: [],
+  playback: null,
+  ...overrides,
+});
+async function openMockPhone(
+  browser: Browser,
+  state: object,
+  init?: () => void,
+) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const phone = await context.newPage();
+  const commands: Array<Record<string, any>> = [];
+  await phone.addInitScript(() =>
+    sessionStorage.setItem("cinesphere-session", "fixture-session"),
+  );
+  if (init) await phone.addInitScript(init);
+  await phone.route("**/api/state", (route) => route.fulfill({ json: state }));
+  await phone.route("**/api/command", async (route) => {
+    commands.push(route.request().postDataJSON());
+    await route.fulfill({ json: { accepted: true, id: commands.length } });
+  });
+  await phone.goto("/");
+  return { context, phone, commands };
+}
+async function dispatchPointer(
+  phone: Page,
+  type: string,
+  id: number,
+  x: number,
+  y: number,
+) {
+  await phone.evaluate(
+    ({ type, id, x, y }) => {
+      const pad = document.getElementById("touch-surface")!;
+      pad.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: id,
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+          cancelable: true,
+          pointerType: "touch",
+          isPrimary: id === 1,
+        }),
+      );
+    },
+    { type, id, x, y },
+  );
+}
 async function connect(tv: Page, browser: Browser, onboarding = false) {
   await tv.goto("/app/index.html");
   if (!onboarding) {
@@ -194,6 +255,434 @@ test("phone controls native playback and TV mute UI stays in sync", async ({
       page.locator("video").evaluate((v: HTMLVideoElement) => !v.paused),
     )
     .toBe(true);
+  const duration = await page
+    .locator("video")
+    .evaluate((v: HTMLVideoElement) => v.duration);
+  const target = Math.max(1, Math.floor(duration / 2));
+  const seek = phone.locator("#seek");
+  await expect(seek).toBeVisible();
+  await seek.evaluate((element: HTMLInputElement, value: number) => {
+    element.value = String(value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  }, target);
+  await phone.waitForTimeout(1000);
+  expect(Number(await seek.inputValue())).toBe(target);
+  await seek.evaluate(() => {
+    document
+      .getElementById("seek")!
+      .dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect
+    .poll(() =>
+      page
+        .locator("video")
+        .evaluate(
+          (v: HTMLVideoElement, value: number) =>
+            Math.abs(v.currentTime - value),
+          target,
+        ),
+    )
+    .toBeLessThan(1.5);
+  await context.close();
+});
+
+test("the scrubber handles an unknown duration", async ({ browser }) => {
+  const { context, phone } = await openMockPhone(
+    browser,
+    appState({
+      playback: { playing: false, time: 0, duration: 0, muted: false },
+    }),
+  );
+  await expect(phone.locator("#seek")).toHaveAttribute("max", "0");
+  expect(await phone.locator("#seek").inputValue()).toBe("0");
+  const seekBox = (await phone.locator("#seek").boundingBox())!;
+  expect(seekBox.height).toBeGreaterThanOrEqual(40);
+  await context.close();
+});
+
+test("provider playback shows the scrubber and sends an absolute position", async ({
+  browser,
+}) => {
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState({
+      mode: "provider",
+      playback: { playing: true, time: 60, duration: 120, muted: false },
+    }),
+  );
+  await expect(phone.locator("#playback")).toBeVisible();
+  await expect(phone.locator("#seek")).toHaveAttribute("max", "120");
+  await expect(phone.locator("#seek-time")).toHaveText("1:00 / 2:00");
+  await phone.locator("#seek").evaluate((element: HTMLInputElement) => {
+    element.value = "90";
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect
+    .poll(() =>
+      commands.filter((c) => c.type === "position").map((c) => c.position),
+    )
+    .toContain(90);
+  await context.close();
+});
+
+test("a two-finger swipe seeks during provider playback", async ({
+  browser,
+}) => {
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState({
+      mode: "provider",
+      playback: { playing: true, time: 30, duration: 120, muted: false },
+    }),
+  );
+  await dispatchPointer(phone, "pointerdown", 1, 100, 300);
+  await dispatchPointer(phone, "pointerdown", 2, 140, 300);
+  await dispatchPointer(phone, "pointermove", 1, 180, 300);
+  await dispatchPointer(phone, "pointermove", 2, 220, 300);
+  await dispatchPointer(phone, "pointerup", 1, 180, 300);
+  await dispatchPointer(phone, "pointerup", 2, 220, 300);
+  await expect
+    .poll(() =>
+      commands
+        .filter((c) => c.type === "seek")
+        .reduce((sum, c) => sum + (c.delta || 0), 0),
+    )
+    .toBeGreaterThanOrEqual(10);
+  expect(commands.some((c) => c.type === "key")).toBe(false);
+  await context.close();
+});
+
+test("the scrubber holds a dragged position while the TV catches up", async ({
+  browser,
+}) => {
+  const { context, phone } = await openMockPhone(
+    browser,
+    appState({
+      playback: { playing: true, time: 30, duration: 120, muted: false },
+    }),
+  );
+  const seek = phone.locator("#seek");
+  await seek.evaluate((element: HTMLInputElement) => {
+    element.value = "90";
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await phone.waitForTimeout(1200);
+  expect(Number(await seek.inputValue())).toBe(90);
+  await context.close();
+});
+
+test("holding an arrow repeats it and holding OK does not", async ({
+  browser,
+}) => {
+  const { context, phone, commands } = await openMockPhone(browser, appState());
+  const right = phone.getByRole("button", { name: "Right", exact: true });
+  const box = (await right.boundingBox())!;
+  await phone.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await phone.mouse.down();
+  await phone.waitForTimeout(700);
+  await phone.mouse.up();
+  await expect
+    .poll(() => commands.filter((c) => c.key === "ArrowRight").length)
+    .toBeGreaterThanOrEqual(2);
+
+  const ok = phone.getByRole("button", { name: "OK", exact: true });
+  const okBox = (await ok.boundingBox())!;
+  await phone.mouse.move(okBox.x + okBox.width / 2, okBox.y + okBox.height / 2);
+  await phone.mouse.down();
+  await phone.waitForTimeout(700);
+  await phone.mouse.up();
+  await expect
+    .poll(() => commands.filter((c) => c.key === "Enter").length)
+    .toBe(1);
+  await context.close();
+});
+
+test("releasing a held arrow outside the button stops the repeat", async ({
+  browser,
+}) => {
+  const { context, phone, commands } = await openMockPhone(browser, appState());
+  const right = phone.getByRole("button", { name: "Right", exact: true });
+  const box = (await right.boundingBox())!;
+  await phone.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await phone.mouse.down();
+  await phone.waitForTimeout(700);
+  const sent = commands.filter((c) => c.key === "ArrowRight").length;
+  expect(sent).toBeGreaterThanOrEqual(2);
+  await phone.mouse.move(box.x + box.width / 2 + 250, box.y + box.height / 2);
+  await phone.mouse.up();
+  await phone.waitForTimeout(500);
+  expect(commands.filter((c) => c.key === "ArrowRight").length).toBe(sent);
+  await context.close();
+});
+
+test("discrete commands vibrate once but repeats do not", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const phone = await context.newPage();
+  await phone.addInitScript(() => {
+    sessionStorage.setItem("cinesphere-session", "fixture-session");
+    Object.defineProperty(navigator, "vibrate", {
+      configurable: true,
+      value: () => {
+        (window as any).vibrations = ((window as any).vibrations || 0) + 1;
+        return true;
+      },
+    });
+  });
+  await phone.route("**/api/state", (route) =>
+    route.fulfill({ json: appState() }),
+  );
+  await phone.route("**/api/command", (route) =>
+    route.fulfill({ json: { accepted: true, id: 1 } }),
+  );
+  await phone.goto("/");
+  const right = phone.getByRole("button", { name: "Right", exact: true });
+  const box = (await right.boundingBox())!;
+  await phone.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await phone.mouse.down();
+  await phone.waitForTimeout(700);
+  await phone.mouse.up();
+  await expect
+    .poll(() => phone.evaluate(() => (window as any).vibrations || 0))
+    .toBe(1);
+  await context.close();
+});
+
+test("continuous gestures do not vibrate", async ({ browser }) => {
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState(),
+    () => {
+      Object.defineProperty(navigator, "vibrate", {
+        configurable: true,
+        value: () => {
+          (window as any).vibrations = ((window as any).vibrations || 0) + 1;
+          return true;
+        },
+      });
+    },
+  );
+  await phone.getByRole("button", { name: "Touchpad", exact: true }).click();
+  await dispatchPointer(phone, "pointerdown", 1, 100, 300);
+  await dispatchPointer(phone, "pointermove", 1, 160, 300);
+  await dispatchPointer(phone, "pointerup", 1, 160, 300);
+  await dispatchPointer(phone, "pointerdown", 1, 100, 400);
+  await dispatchPointer(phone, "pointerdown", 2, 140, 400);
+  await dispatchPointer(phone, "pointermove", 1, 180, 400);
+  await dispatchPointer(phone, "pointermove", 2, 220, 400);
+  await dispatchPointer(phone, "pointerup", 1, 180, 400);
+  await dispatchPointer(phone, "pointerup", 2, 220, 400);
+  await expect
+    .poll(() => commands.filter((c) => c.key === "ArrowRight").length)
+    .toBe(1);
+  await expect.poll(() => commands.some((c) => c.type === "seek")).toBe(true);
+  expect(await phone.evaluate(() => (window as any).vibrations || 0)).toBe(0);
+  await context.close();
+});
+
+test("a stalled command keeps one repeat in flight", async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const phone = await context.newPage();
+  await phone.addInitScript(() => {
+    sessionStorage.setItem("cinesphere-session", "fixture-session");
+    Object.defineProperty(navigator, "vibrate", {
+      configurable: true,
+      value: () => {
+        (window as any).vibrations = ((window as any).vibrations || 0) + 1;
+        return true;
+      },
+    });
+  });
+  let sent = 0;
+  await phone.route("**/api/state", (route) =>
+    route.fulfill({ json: appState() }),
+  );
+  await phone.route("**/api/command", async () => {
+    sent++;
+    await new Promise(() => {});
+  });
+  await phone.goto("/");
+  const right = phone.getByRole("button", { name: "Right", exact: true });
+  const box = (await right.boundingBox())!;
+  await phone.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await phone.mouse.down();
+  await phone.waitForTimeout(700);
+  await phone.mouse.up();
+  await phone.waitForTimeout(400);
+  expect(sent).toBe(1);
+  expect(await phone.evaluate(() => (window as any).vibrations || 0)).toBe(1);
+  await context.close();
+});
+
+test("an edge swipe sends Back", async ({ browser }) => {
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState({
+      playback: { playing: true, time: 30, duration: 120, muted: false },
+    }),
+  );
+  await phone.getByRole("button", { name: "Touchpad", exact: true }).click();
+  await dispatchPointer(phone, "pointerdown", 1, 4, 300);
+  await dispatchPointer(phone, "pointermove", 1, 100, 300);
+  await dispatchPointer(phone, "pointerup", 1, 100, 300);
+  await expect
+    .poll(() => commands.filter((c) => c.key === "Escape").length)
+    .toBe(1);
+  await context.close();
+});
+
+test("a two-finger swipe seeks without a navigation step", async ({
+  browser,
+}) => {
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState({
+      playback: { playing: true, time: 30, duration: 120, muted: false },
+    }),
+  );
+  await phone.getByRole("button", { name: "Touchpad", exact: true }).click();
+  await dispatchPointer(phone, "pointerdown", 1, 100, 300);
+  await dispatchPointer(phone, "pointerdown", 2, 140, 300);
+  await dispatchPointer(phone, "pointermove", 1, 180, 300);
+  await dispatchPointer(phone, "pointermove", 2, 220, 300);
+  await dispatchPointer(phone, "pointerup", 1, 180, 300);
+  await dispatchPointer(phone, "pointerup", 2, 220, 300);
+  await expect
+    .poll(() =>
+      commands
+        .filter((c) => c.type === "seek")
+        .reduce((sum, c) => sum + (c.delta || 0), 0),
+    )
+    .toBeGreaterThanOrEqual(10);
+  expect(commands.some((c) => c.type === "key")).toBe(false);
+  await context.close();
+});
+
+test("a two-finger tap toggles playback", async ({ browser }) => {
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState({
+      playback: { playing: true, time: 30, duration: 120, muted: false },
+    }),
+  );
+  await phone.getByRole("button", { name: "Touchpad", exact: true }).click();
+  await dispatchPointer(phone, "pointerdown", 1, 100, 300);
+  await dispatchPointer(phone, "pointerdown", 2, 140, 300);
+  await dispatchPointer(phone, "pointerup", 1, 100, 300);
+  await dispatchPointer(phone, "pointerup", 2, 140, 300);
+  await expect.poll(() => commands.some((c) => c.type === "pause")).toBe(true);
+  expect(commands.some((c) => c.key === "Enter")).toBe(false);
+  await context.close();
+});
+
+test("a second finger cancels an in-progress navigation swipe", async ({
+  browser,
+}) => {
+  const { context, phone, commands } = await openMockPhone(browser, appState());
+  await phone.getByRole("button", { name: "Touchpad", exact: true }).click();
+  await dispatchPointer(phone, "pointerdown", 1, 100, 300);
+  await dispatchPointer(phone, "pointermove", 1, 160, 300);
+  await expect
+    .poll(() => commands.filter((c) => c.key === "ArrowRight").length)
+    .toBe(1);
+  await dispatchPointer(phone, "pointerdown", 2, 180, 300);
+  await dispatchPointer(phone, "pointerup", 2, 180, 300);
+  await dispatchPointer(phone, "pointermove", 1, 220, 300);
+  await dispatchPointer(phone, "pointerup", 1, 220, 300);
+  expect(commands.filter((c) => c.key === "ArrowRight").length).toBe(1);
+  await context.close();
+});
+
+test("the phone shows connection latency", async ({ browser }) => {
+  const { context, phone } = await openMockPhone(browser, appState());
+  await expect(phone.locator("#link")).toBeVisible();
+  await expect(phone.locator("#link")).toHaveClass(/good/);
+  await expect(phone.locator("#link")).toHaveText(/\d+ ms/);
+  await context.close();
+});
+
+test("polling pauses while hidden and resumes on return", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const phone = await context.newPage();
+  let polls = 0;
+  await phone.addInitScript(() =>
+    sessionStorage.setItem("cinesphere-session", "fixture-session"),
+  );
+  await phone.route("**/api/state", (route) => {
+    polls++;
+    return route.fulfill({ json: appState() });
+  });
+  await phone.route("**/api/command", (route) =>
+    route.fulfill({ json: { accepted: true, id: 1 } }),
+  );
+  await phone.goto("/");
+  await expect(phone.locator("#connection")).toHaveText("Connected to your TV");
+  const before = polls;
+  await phone.evaluate(() => {
+    let hidden = true;
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    });
+    (window as any).setHidden = (value: boolean) => {
+      hidden = value;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    (window as any).setHidden(true);
+  });
+  await phone.waitForTimeout(1800);
+  expect(polls - before).toBeLessThanOrEqual(1);
+
+  await phone.evaluate(() => (window as any).setHidden(false));
+  await expect.poll(() => polls, { timeout: 3000 }).toBeGreaterThan(before + 1);
+  await context.close();
+});
+
+test("a provider tap clicks without moving the cursor", async ({ browser }) => {
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState({ mode: "provider" }),
+  );
+  await dispatchPointer(phone, "pointerdown", 1, 120, 320);
+  await dispatchPointer(phone, "pointerup", 1, 120, 320);
+  await expect
+    .poll(() => commands.filter((c) => c.type === "click").length)
+    .toBe(1);
+  expect(commands.some((c) => c.type === "pointer")).toBe(false);
+  await context.close();
+});
+
+test("a provider drag moves the cursor without clicking", async ({
+  browser,
+}) => {
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState({ mode: "provider" }),
+  );
+  await dispatchPointer(phone, "pointerdown", 1, 120, 320);
+  await dispatchPointer(phone, "pointermove", 1, 200, 320);
+  await dispatchPointer(phone, "pointerup", 1, 200, 320);
+  await expect
+    .poll(() => commands.some((c) => c.type === "pointer"))
+    .toBe(true);
+  expect(commands.some((c) => c.type === "click")).toBe(false);
   await context.close();
 });
 
@@ -223,6 +712,10 @@ test("phone touchpad preserves a fast drag and sends click after its final movem
   await phone.goto("/");
   const pad = phone.getByRole("region", { name: "Swipe to move TV cursor" });
   await expect(pad).toBeVisible();
+  await expect(phone.locator("#touch-surface")).toBeVisible();
+  await expect(phone.locator("#touchpad")).toHaveCount(0);
+  const surface = (await phone.locator("#touch-surface").boundingBox())!;
+  expect(surface.height).toBeGreaterThanOrEqual(340);
   await pad.scrollIntoViewIfNeeded();
   const box = (await pad.boundingBox())!;
   await phone.mouse.move(box.x + 20, box.y + 30);
@@ -310,9 +803,15 @@ test("phone switches between buttons and a navigation touchpad", async ({
   await expect(phone.locator("#controls")).toBeVisible();
   await expect(phone.locator('[data-key="ArrowUp"]')).toBeVisible();
   await phone.getByRole("button", { name: "Touchpad", exact: true }).click();
-  await expect(phone.locator("#swipepad")).toBeVisible();
+  await expect(phone.locator("#touch-surface")).toBeVisible();
+  await expect(phone.locator("#swipepad")).toHaveCount(0);
+  await expect(
+    phone.getByRole("button", { name: "Click at cursor" }),
+  ).toBeHidden();
+  const surface = (await phone.locator("#touch-surface").boundingBox())!;
+  expect(surface.height).toBeGreaterThanOrEqual(340);
   await expect(phone.locator(".dpad")).toBeHidden();
-  const pad = phone.locator("#swipepad");
+  const pad = phone.locator("#touch-surface");
   const box = (await pad.boundingBox())!;
   await phone.mouse.move(box.x + 60, box.y + 60);
   await phone.mouse.down();
@@ -329,10 +828,10 @@ test("phone switches between buttons and a navigation touchpad", async ({
     .poll(() => commands.filter((command) => command.key === "Enter").length)
     .toBe(1);
   await phone.reload();
-  await expect(phone.locator("#swipepad")).toBeVisible();
+  await expect(phone.locator("#touch-surface")).toBeVisible();
   await expect(phone.locator(".dpad")).toBeHidden();
   await phone.getByRole("button", { name: "Buttons", exact: true }).click();
   await expect(phone.locator(".dpad")).toBeVisible();
-  await expect(phone.locator("#swipepad")).toBeHidden();
+  await expect(phone.locator("#touch-surface")).toBeHidden();
   await context.close();
 });

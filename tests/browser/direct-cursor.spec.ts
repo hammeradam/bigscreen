@@ -60,7 +60,7 @@ test("Back cancels a provider launch that has not opened yet", async ({
   const launches: Array<{ launchId: string }> = [];
   const cancellations: string[] = [];
   const host = {
-    protocolVersion: 2,
+    protocolVersion: 3,
     hostRevision: 4,
     pairing: null,
     pending: null,

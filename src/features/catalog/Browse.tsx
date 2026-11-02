@@ -153,6 +153,20 @@ function BrowseResults({
     more: !!result.hasNextPage,
   };
   const pendingFocus = useRef<number>();
+  const firstAppended = useRef<number>();
+  // Focus can move onto More titles while an automatic page request is in
+  // flight. Track where focus went so the completion effect knows whether the
+  // button was the last known focus target.
+  const focusDuringLoad = useRef<string>();
+  useEffect(() => {
+    if (!busy) return;
+    const track = (event: FocusEvent) => {
+      focusDuringLoad.current = (event.target as HTMLElement | null)?.dataset
+        ?.focus;
+    };
+    document.addEventListener("focusin", track);
+    return () => document.removeEventListener("focusin", track);
+  }, [busy]);
   const more = () => {
     if (
       !result.hasNextPage ||
@@ -161,6 +175,7 @@ function BrowseResults({
     )
       return;
     const focus = (document.activeElement as HTMLElement)?.dataset.focus;
+    firstAppended.current = items.length;
     if (focus === "browse-more" || focus === "browse-retry")
       pendingFocus.current = items.length;
     void result.fetchNextPage();
@@ -175,17 +190,24 @@ function BrowseResults({
     else void result.refetch();
   };
   useEffect(() => {
-    if (!busy && pendingFocus.current !== undefined) {
-      const target = items[pendingFocus.current] ?? items[items.length - 1];
-      focusById(
-        error
-          ? "browse-retry"
-          : target
-            ? `browse-${mediaKey(target)}`
-            : "genre-All",
-      );
-      pendingFocus.current = undefined;
-    }
+    if (busy) return;
+    const moreFocused = focusDuringLoad.current === "browse-more";
+    focusDuringLoad.current = undefined;
+    if (pendingFocus.current === undefined && !moreFocused) return;
+    // A page request started from the grid can complete after focus has moved
+    // onto More titles. Appending puts that button below the new rows, so
+    // continue from the first appended title instead of stranding focus
+    // off-screen with nowhere to go.
+    const index = pendingFocus.current ?? firstAppended.current;
+    const target = items[index ?? -1] ?? items[items.length - 1];
+    pendingFocus.current = undefined;
+    focusById(
+      error
+        ? "browse-retry"
+        : target
+          ? `browse-${mediaKey(target)}`
+          : "genre-All",
+    );
   }, [busy, error, items]);
   return (
     <section aria-label="Browse results" aria-busy={busy}>

@@ -5,7 +5,7 @@ import { asDirectHost as directHost } from "./direct";
 type KeyCommand = { id: number; type: "key"; key: string };
 type PhoneMocks = { batches: KeyCommand[][] };
 const status = {
-  protocolVersion: 2,
+  protocolVersion: 3,
   pairing: null,
   pending: null,
   paired: true,

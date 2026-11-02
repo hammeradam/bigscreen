@@ -26,6 +26,9 @@ public interface IHostChrome
     void Exit();
 }
 public interface IUiScheduler { IDisposable Schedule(TimeSpan delay, Action action); }
+// Playback read from the provider page. Present is false when the page exposes
+// no top-level video (for example, when it failed over to a cross-origin frame).
+public sealed record HostPlayback(bool Present, bool Playing, double Time, double Duration, bool Muted);
 public interface IHostRemote
 {
     void RecordNativeTick();
@@ -33,6 +36,7 @@ public interface IHostRemote
     void RecordKeyAcknowledged(long id);
     void ReportNativeInput(string value);
     void ReportProviderPage(string value);
+    void ReportProviderPlayback(HostPlayback value);
     void PublishHostHealth(HostHealth value);
     void SetActive(bool value);
     void SetAppMode();

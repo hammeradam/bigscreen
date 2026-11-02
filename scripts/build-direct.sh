@@ -7,10 +7,14 @@ if [ ! -x "$DIRECT_DOTNET" ]; then
   exit 1
 fi
 npm run build
+npm run build:phone
 mkdir -p native/CineSphere.Direct/res/app
-# Clear only this generated build directory so old assets are not packaged.
+# Clear only these generated build directories so old assets are not packaged.
 find native/CineSphere.Direct/res/app -type f -delete
 cp -R dist/. native/CineSphere.Direct/res/app/
+mkdir -p native/CineSphere.Direct/res/phone
+find native/CineSphere.Direct/res/phone -type f -delete
+cp -R dist-phone/. native/CineSphere.Direct/res/phone/
 "$DIRECT_DOTNET" run --project native/direct-tests/Direct.Tests.csproj
 "$DIRECT_DOTNET" build native/CineSphere.Direct/CineSphere.Direct.csproj -c Release
 mkdir -p artifacts

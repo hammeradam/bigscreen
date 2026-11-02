@@ -16,12 +16,13 @@ public sealed class HostController : IDisposable
     private readonly IUiScheduler scheduler;
     private readonly Action<HostTrace> diagnostics;
     private readonly string clickScript;
+    private readonly Func<long> clock;
     private readonly PressLatch okPress = new();
     private readonly CursorIdle cursorIdle;
     private readonly CursorMotion cursorMotion;
     private readonly List<IDisposable> deferred = new();
     private HostMode mode = HostMode.App;
-    private long generation, operation;
+    private long generation, operation, playbackPollAt;
     private int pendingEvaluations, x, y;
     private bool active = true, videoPending, hardwareVideo, disposed;
     private string? providerUrl;
@@ -41,8 +42,9 @@ public sealed class HostController : IDisposable
         this.scheduler = scheduler;
         this.clickScript = clickScript;
         this.diagnostics = diagnostics;
-        cursorIdle = new CursorIdle(clock);
-        cursorMotion = new CursorMotion(clock);
+        this.clock = clock ?? (() => Environment.TickCount64);
+        cursorIdle = new CursorIdle(this.clock);
+        cursorMotion = new CursorMotion(this.clock);
         Publish();
     }
     private void Trace(HostStage stage, long id = 0, string? detail = null) => diagnostics(new(DateTimeOffset.UtcNow, stage, mode, generation, id, detail));
@@ -73,6 +75,7 @@ public sealed class HostController : IDisposable
         bannerRevision++;
         pendingEvaluations = 0;
         videoPending = false;
+        playbackPollAt = clock();
         mode = next;
         providerUrl = url;
         Publish();
@@ -142,8 +145,49 @@ public sealed class HostController : IDisposable
         }
         catch { Trace(HostStage.DeferredFailed); return null; }
     }
-    // Focus diagnostics arrive through the WebView's registered JS message
-    // channel, never through a per-evaluation result callback.
+    // Page reports arrive through the WebView's registered JS message channel,
+    // never through a per-evaluation result callback.
+    public void ReportMessage(string message)
+    {
+        if (disposed)
+            return;
+        if (message.Contains("\"kind\":\"playback\""))
+        {
+            ReportPlayback(message);
+            return;
+        }
+        ReportFocus(message);
+    }
+    private void ReportPlayback(string message)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(message);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("kind", out var kind) || kind.GetString() != "playback")
+                return;
+            if (!ProviderMode)
+                return;
+            bool present = root.TryGetProperty("present", out var presentValue) && presentValue.ValueKind == JsonValueKind.True;
+            if (!present)
+            {
+                remote.ReportProviderPlayback(new HostPlayback(false, false, 0, 0, false));
+                return;
+            }
+            bool playing = root.TryGetProperty("playing", out var playingValue) && playingValue.ValueKind == JsonValueKind.True;
+            bool muted = root.TryGetProperty("muted", out var mutedValue) && mutedValue.ValueKind == JsonValueKind.True;
+            if (!PlaybackNumber(root, "time", out double time) || !PlaybackNumber(root, "duration", out double duration))
+                return;
+            remote.ReportProviderPlayback(new HostPlayback(true, playing, time, duration, muted));
+        }
+        catch (JsonException) { }
+    }
+    private static bool PlaybackNumber(JsonElement root, string name, out double value)
+    {
+        value = 0;
+        return root.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out value) && double.IsFinite(value) && value >= 0;
+    }
+    // Only app-mode focus diagnostics arrive here; provider playback is routed above.
     public void ReportFocus(string value)
     {
         if (!disposed)
@@ -215,7 +259,7 @@ public sealed class HostController : IDisposable
     {
         if (!ProviderMode || Suspended)
             return;
-        Evaluate("JSON.stringify({title:document.title,text:(document.body?document.body.innerText:'').slice(0,180),width:innerWidth,height:innerHeight,frames:frames.length,video:(()=>{const v=document.querySelector('video');return v?{paused:v.paused,time:v.currentTime,ready:v.readyState,error:v.error?{code:v.error.code,message:v.error.message}:null}:null})()})", result => remote.ReportProviderPage(result ?? "No page result"));
+        Evaluate("JSON.stringify({title:document.title,text:(document.body?document.body.innerText:'').slice(0,180),width:innerWidth,height:innerHeight,frames:frames.length,video:(()=>{const v=document.querySelector('video');return v?{paused:v.paused,time:v.currentTime,ready:v.readyState,error:v.error?{code:v.error.code,message:v.error.message}:null}:null})()})");
     }
     public void Drain()
     {
@@ -246,6 +290,15 @@ public sealed class HostController : IDisposable
                     remote.ReportNativeInput(message);
                 }
             }
+        }
+        if (mode == HostMode.ProviderActive && clock() - playbackPollAt >= 1000)
+        {
+            playbackPollAt = clock();
+            // The provider page owns its player. Report its top-level video
+            // through the rooted message channel; a page without one (for
+            // example, a cross-origin failover frame) reports absent. This
+            // poll bypasses the traced helper to keep the journal readable.
+            surface.Evaluate("(()=>{try{const v=document.querySelector('video');window.cinesphereDirect.postMessage(JSON.stringify(!v||!isFinite(v.duration)||v.duration<=0?{kind:\"playback\",present:false}:{kind:\"playback\",present:true,playing:!v.paused,time:v.currentTime,duration:v.duration,muted:v.muted}))}catch(_){}})()");
         }
         if (remote.TryDequeueExit())
         {
@@ -338,6 +391,12 @@ public sealed class HostController : IDisposable
         if (disposed || !active || !ProviderMode)
             return;
         Trace(HostStage.ProviderInput, 0, KeyDetail(command.Type == "key" ? command.Key : null));
+        if (command.Type is "play" or "pause" or "mute" or "seek" or "position")
+        {
+            ApplyPlayback(command);
+            Publish();
+            return;
+        }
         WakePointer();
         if (!physicalKey || command.Type != "key" || command.Key?.StartsWith("Arrow") != true)
             cursorMotion.Reset();
@@ -380,6 +439,29 @@ public sealed class HostController : IDisposable
         PlacePointer();
         Publish();
     }
+    // Provider playback is applied to the page's top-level video. Every call is
+    // callback-free for the same reason provider taps are.
+    private void ApplyPlayback(RemoteCommand command)
+    {
+        if (command.Type == "play")
+            ProviderScript("v.play().catch(()=>{})");
+        else if (command.Type == "pause")
+            ProviderScript("v.pause()");
+        else if (command.Type == "mute")
+            ProviderScript("v.muted=!v.muted");
+        else if (command.Type == "position" && command.Position is double position)
+        {
+            var value = JsonSerializer.Serialize(Math.Max(0, Math.Min(position, RemoteProtocol.PositionLimit)));
+            ProviderScript("v.currentTime=Math.max(0,Math.min(" + value + ",isFinite(v.duration)&&v.duration>0?v.duration:" + value + "))");
+        }
+        else if (command.Type == "seek" && double.IsFinite(command.Delta))
+        {
+            var delta = JsonSerializer.Serialize(Math.Clamp(command.Delta, -60, 60));
+            ProviderScript("v.currentTime=Math.max(0,Math.min(v.currentTime+(" + delta + "),isFinite(v.duration)&&v.duration>0?v.duration:v.currentTime))");
+        }
+    }
+    private void ProviderScript(string body) =>
+        Evaluate("(()=>{try{const v=document.querySelector('video');if(!v)return;" + body + "}catch(_){}})()");
     private void Tap()
     {
         if (Suspended)
@@ -388,15 +470,10 @@ public sealed class HostController : IDisposable
             return;
         }
         var arguments = JsonSerializer.Serialize(new object[] { x, y, chrome.Width, chrome.Height });
-        Evaluate(clickScript + ".apply(null," + arguments + ")", result =>
-        {
-            if (!ProviderMode)
-                return;
-            remote.ReportNativeInput(result ?? "No control response");
-            if (result?.Contains("Cross-origin frame") == true)
-                ShowProviderError(result);
-            PlacePointer();
-        });
+        // Provider taps run callback-free: Tizen.NUI keeps one result delegate and
+        // aborts the process when a superseded callback fires, and repeated phone
+        // clicks reach this path fast enough to overlap. Tap feedback is dropped.
+        Evaluate(clickScript + ".apply(null," + arguments + ")");
         Later(500, InspectProvider);
     }
     public void Pause()

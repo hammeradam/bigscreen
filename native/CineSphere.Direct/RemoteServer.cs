@@ -89,6 +89,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     public void RecordKeyAcknowledged(long sequence) => session.RecordKeyAcknowledged(sequence);
     public void ReportNativeInput(string value) => session.ReportNativeInput(value);
     public void ReportProviderPage(string value) => session.ReportProviderPage(value);
+    public void ReportProviderPlayback(HostPlayback value) => session.ReportProviderPlayback(value);
     public void SetActive(bool value) => session.SetActive(value);
     public void SetAppMode() => session.SetAppMode();
     public void UpdateProviderState(string value) => session.UpdateProviderState(value);
@@ -225,7 +226,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         string root = app ? appDirectory : phoneDirectory;
         string relative = app ? Uri.UnescapeDataString(path.Substring(5)) : path == "/" ? "index.html" : path.TrimStart('/');
         if (relative.Length == 0) relative = "index.html";
-        if (!app && relative is not ("index.html" or "remote.js" or "remote.css")) throw new RemoteRequestError(404);
+        if (!app && relative != "index.html" && !relative.StartsWith("assets/", StringComparison.Ordinal)) throw new RemoteRequestError(404);
         if (relative.Contains('\\') || relative.Split('/').Any(s => s is "." or "..")) throw new RemoteRequestError(404);
         string file = Path.GetFullPath(Path.Combine(root, relative));
         if (!file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(file)) throw new RemoteRequestError(404);

@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import { dotnetCommand } from "./scripts/dotnet.mjs";
+const phoneDir = process.env.CINESPHERE_PHONE_DIR ?? "dist-phone";
 export default defineConfig({
   testDir: "./tests/direct",
   fullyParallel: false,
@@ -19,7 +20,7 @@ export default defineConfig({
       "--",
       "--serve",
       "dist",
-      "native/CineSphere.Direct/res/phone",
+      phoneDir,
       "9376",
     ]),
     url: "http://127.0.0.1:9376/",

@@ -18,6 +18,7 @@
     "src",
     "tests",
     "vite.config.ts",
+    "vite.phone.config.ts",
     "playwright.config.ts",
     "playwright.direct.config.ts"
   ]

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { samePhoneState } from "../src/features/phone/controller";
 const status = {
-  protocolVersion: 2,
+  protocolVersion: 3,
   hostRevision: 4,
   pairing: null,
   pending: null,

@@ -1,0 +1,272 @@
+# CineSphere Direct phone companion: possible additions
+
+Ideas reviewed 2026-11-02. This is a backlog, not committed scope and not an
+approved design. Effort is a rough size for one experienced builder: **S** hours,
+**M** a few days, **L** a week or more.
+
+Implemented 2026-11-02: hold-to-repeat, playback scrubber, pad gestures,
+haptics, hidden-tab polling and connection quality.
+
+Context: [Direct phone controls](direct-phone.md).
+
+## What the phone can do today
+
+- Pair by QR plus a six-digit code confirmed on the TV, then disconnect or
+  reconnect from either side.
+- Send arrows, OK and Back; use a button D-pad or a swipe touchpad.
+- Replace the selected TV text field, including masked secret fields.
+- Control native playback: play, pause, relative seek, absolute position
+  scrubbing, mute.
+- In provider cursor mode, drag a proportional touchpad and click.
+
+## Constraints to keep in mind
+
+- `/api/state` exposes only title, focusable text fields and playback
+  (`playing`, `time`, `duration`, `muted`). Field values are never sent back.
+- `RemoteProtocol.ValidateCommand` accepts a narrow command set: six keys,
+  mouse click and pointer deltas in provider mode; the same keys plus
+  play/pause/mute, relative seek up to 60 seconds, absolute `position` up to
+  86400 seconds, and field text in app mode.
+  A new command means a protocol version bump and host validation. Protocol
+  version 3 adds the absolute `position` command.
+- The phone page polls `/api/state` every 800 ms while connected and 2.5 s while
+  disconnected. Commands are queued in the page (8 deep) and in the host.
+- Transport is unencrypted local HTTP, restricted to trusted Wi-Fi. The page is
+  served from the TV, not from a public origin.
+- One phone can be paired at a time. Hiding or leaving the Direct app revokes
+  pairing; the phone keeps its token in `sessionStorage`, so reloading works but
+  closing the tab usually means pairing again.
+- Each added command needs host integration coverage in
+  `native/direct-tests` and, where visible, a phone test in
+  `tests/direct/phone.spec.ts`.
+
+## Summary
+
+| Idea | Tier | Effort | Main dependency |
+| --- | --- | --- | --- |
+| Hold-to-repeat on arrows | Implemented | S–M | Host repeat semantics |
+| Playback scrubber | Implemented | S–M | Absolute-seek command |
+| Pad gestures | Implemented | M | Gesture disambiguation |
+| Haptics | Implemented | S | Android-only support |
+| One-handed / larger layouts | Won't do | — | — |
+| Pause polling when hidden + quality indicator | Implemented | S | None |
+| Browse and cast from the phone | Medium | L | Catalog endpoint + open command |
+| Now-playing card and Next episode | Medium | M | Richer state + next command |
+| Live typing and field navigation | Medium | M | New text command |
+| Persistent pairing / auto-reconnect | Medium | M–L | Token policy + security review |
+| Tracks, speed and sleep timer | Won't do | — | Not needed (decided 2026-11-02) |
+| Push instead of polling | Medium | M–L | Auth-safe streaming |
+| HTTPS and secure context | Bigger | L | Certificate trust UX |
+| Volume and power | Bigger | M | Tizen platform APIs |
+| Multi-phone / family remotes | Bigger | L | Session registry |
+| Phone-side library and queue | Bigger | L | Depends on browse/cast |
+| TV screen preview | Bigger | L | Capture and streaming |
+
+## Quick wins
+
+### Hold-to-repeat on arrows
+
+**Status:** implemented 2026-11-02.
+
+**What:** pressing and holding an arrow repeats movement instead of requiring
+one tap per step. **Why:** scrolling a long shelf or nudging a provider cursor
+over a large distance is tedious on the phone. **How:** replace the D-pad click
+handlers and the pad's step logic with pointer-down timers that send repeated
+key commands at a fixed interval. Matching the TV's native hold ramp would need
+either a repeat/hold command or accepted precision-only repeats; the shipped
+implementation uses fixed-rate repeats. **Effort:** S–M. **Risks:** the 8-deep
+page queue can fill if repeats outrun the network; keep one repeat in flight.
+
+### Playback scrubber
+
+**Status:** implemented 2026-11-02.
+
+**What:** a draggable timeline with elapsed and remaining time. **Why:** ±10 s
+buttons are poor for resuming halfway through a film. **How:** `/api/state`
+already reports `time` and `duration`, so the phone can render a range input.
+Add an absolute-position command (seconds or fraction), validate it as finite
+and non-negative in `RemoteProtocol.ValidateCommand`, and apply it in
+`applyRemoteCommand` or the native host. Throttle `input` events. **Effort:**
+S–M. **Risks:** the protocol currently allows only relative deltas up to 60 s;
+the TV and phone must agree on rounding and on a missing/unknown duration.
+
+### Pad gestures
+
+**Status:** implemented 2026-11-02.
+
+**What:** edge swipe for Back, two-finger horizontal for seek, two-finger tap
+for play/pause. **Why:** the single large surface makes one-handed use practical.
+**How:** extend the unified `#touch-surface` pointer handlers with pointer-count
+and start-edge checks. Map to existing commands: `Escape`, relative `seek`,
+`play`/`pause`. Keep the existing tap-for-OK and drag-for-cursor behavior
+unchanged. **Effort:** M. **Risks:** ambiguous starts (edge vs. pad center) and
+two-finger tracking need Playwright coverage; avoid stealing gestures in
+provider cursor mode, where precise small movements are normal.
+
+### Haptics
+
+**Status:** implemented 2026-11-02.
+
+**What:** a short vibration on key presses, pad taps and clicks. **Why:** makes
+the flat glass remote feel responsive. **How:** feature-detect
+`navigator.vibrate` and call it from the same places commands are dispatched.
+**Effort:** S. **Risks:** iOS Safari ignores the API; do not rely on it for
+confirmation.
+
+### Pause polling when hidden + quality indicator
+
+**Status:** implemented 2026-11-02.
+
+**What:** stop polling while the phone tab is in the background, and show a
+connection/latency dot. **Why:** saves battery and makes a weak link visible
+before a command silently fails. **How:** listen for `visibilitychange`, clear
+and restart `stateTimer`; measure round-trip time around `/api/state`. The host
+already avoids dispatch when the device reports not visible. **Effort:** S.
+**Risks:** resuming must refresh immediately rather than waiting for the next
+interval.
+
+## Medium
+
+### Browse and cast from the phone
+
+**What:** search and browse the catalog on the phone, then start a title on the
+TV. **Why:** this is the biggest usability gain. The phone keyboard vastly beats
+the TV on-screen keyboard, and the companion becomes useful before playback.
+**How:** add a read-only catalog endpoint that proxies TMDB through the TV's
+stored token and returns only display fields; never send the token itself. Add a
+validated "open title" command, or reuse the existing launch-token pattern used
+by `/tv/provider` so the app resolves a short-lived selection instead of
+accepting arbitrary IDs. Build a phone search/results/details flow with a Cast
+button. **Effort:** L. **Risks:** rate limiting and cache behavior on the host;
+keeping secret fields and credentials out of responses; stale selections when
+the TV changes screens.
+
+### Now-playing card and Next episode
+
+**What:** show poster, title, season/episode and progress on the phone, with a
+Next episode action during series playback. **Why:** the phone currently shows
+only a title and a time readout; Next episode saves reaching for the TV remote.
+**How:** extend `/api/state` with public metadata and a `hasNext` flag, then wire
+a `next` command to the existing next-episode logic. **Effort:** M. **Risks:**
+do not widen the state payload with anything sensitive; keep the state diffing
+in `sameStatus` in `src/features/phone/controller.ts` in step, or polls will
+churn the UI.
+
+### Live typing and field navigation
+
+**What:** type into the TV field as you type, with next/previous field and
+submit actions, instead of replacing the whole value. **Why:** the current
+"Replace field text" flow is a blunt instrument for search-as-you-type.
+**How:** add a text command that inserts or edits at the cursor, or send
+per-keystroke events; add focus movement commands on top of the existing key
+set. **Effort:** M. **Risks:** masked fields must stay one-way; composition
+input (IME) and rapid keystrokes need coalescing; protocol text limits and
+secret scrubbing must remain intact.
+
+### Persistent pairing / auto-reconnect
+
+**What:** remember a phone across tab closes and app restarts, with an explicit
+Forget/Revoke action. **Why:** pairing again after every break in use is the
+sharpest friction in the current flow. **How:** move the token from
+`sessionStorage` to a durable store with an expiry, let the host keep an approved
+session across a hide/return when the user opted in, and expose revocation on
+both devices. **Effort:** M–L. **Risks:** this changes a deliberate security
+property ("hiding revokes pairing"); requires a security review, token rotation,
+and clear UI about what is remembered.
+
+### Tracks, speed and sleep timer
+
+**Status:** won't do (decided 2026-11-02; not needed).
+
+**What:** subtitle and audio-track selection, playback speed, and a
+pause-after timer. **Why:** these are normal living-room controls missing from
+the companion. **How:** the sleep timer can be local to the phone (send pause
+when it fires). Tracks and speed need the web player to enumerate tracks and
+accept commands; the README currently notes track enumeration is not implemented
+and only one optional external subtitle track exists. **Effort:** M–L.
+**Risks:** provider playback owns its own UI, so these controls can only apply
+to the native player; keep them hidden otherwise.
+
+### Push instead of polling
+
+**What:** stream state changes and command acknowledgements over a long-lived
+connection instead of polling every 800 ms. **Why:** lower latency, fewer
+requests, better battery, and a natural base for progress updates. **How:** add
+an SSE-style or WebSocket endpoint on the host. Note that `EventSource` cannot
+set an `Authorization` header and the project deliberately keeps tokens out of
+URLs, so use authenticated `fetch` streaming or WebSocket subprotocol headers.
+**Effort:** M–L. **Risks:** reconnect/backpressure loops, host lifetime and
+cleanup, and a security review of the new endpoint.
+
+## Bigger
+
+### HTTPS and secure context
+
+**What:** serve the phone UI over TLS with a trustable certificate. **Why:** it
+closes the documented unencrypted-LAN risk and is the gate for several browser
+APIs: PWA install, screen wake lock, clipboard and microphone access. **How:**
+generate a certificate on the TV, let the QR carry its fingerprint, and provide
+a one-time trust step; implement TLS on the host (the current `HttpListener`
+may need a `TcpListener`/TLS wrapper on Tizen). **Effort:** L. **Risks:**
+certificate trust is awkward on iOS and Android; a failed trust step can strand
+users; device-specific testing is mandatory. Do not assume platform support.
+
+### Volume and power
+
+**What:** volume up/down/mute and TV power controls. **Why:** a remote without
+volume feels incomplete. **How:** expose commands from the native host using
+Tizen audio/power APIs rather than the web app. **Effort:** M. **Risks:**
+platform permissions and model differences; must be verified on the TV, and
+power commands may be intentionally reserved by the platform.
+
+### Multi-phone / family remotes
+
+**What:** allow more than one paired phone, optionally with roles such as full
+control or browse-only. **Why:** a household usually has more than one phone.
+**How:** replace the single `RemoteSession` with a session registry keyed by
+token, list connected devices on the TV, and define per-role command
+permissions. **Effort:** L. **Risks:** the current design assumes one session
+for pairing, dispatch, revocation and launch cancellation; this is a broad host
+refactor with new security surface.
+
+### Phone-side library and queue
+
+**What:** show My List and Continue Watching on the phone and cast from them.
+**Why:** it makes the companion a browsing surface, not just a controller.
+**How:** depends on the browse/cast endpoint work; add read-only library
+endpoints and reuse the open-title command. **Effort:** L. **Risks:** duplicates
+the TV app's persistence rules; keep a single source of truth on the host.
+
+### TV screen preview
+
+**What:** a small live thumbnail of the TV screen on the phone. **Why:** helps
+when the TV is showing a provider page whose controls are ambiguous. **How:**
+capture from the native host or WebView and stream frames over the existing
+transport. **Effort:** L. **Risks:** privacy, CPU/battery cost, bandwidth on
+Wi-Fi, and platform capture restrictions. Low priority.
+
+## Won't do
+
+- **One-handed / larger layouts** (decided 2026-11-02): optional control scale
+  and a left- or right-handed arrangement, remembered per phone, with the D-pad
+  grid and touch surface sized proportionally. The centered layout stays as-is.
+- **A custom dictation button:** the phone's operating-system keyboard already
+  offers dictation into the normal text input. A browser speech API would need
+  a secure context and adds little over the existing keyboard.
+- **A clipboard button:** long-press paste in the text input already works, and
+  programmatic clipboard reads are secure-context gated.
+- **A standalone PWA install story:** blocked on the HTTPS work above; treat it
+  as an unlock, not a separate project.
+
+## Suggested order
+
+1. Scrubber and hold-to-repeat: implemented 2026-11-02.
+2. Pad gestures and haptics: implemented 2026-11-02.
+3. Browse and cast: the largest usability gain, but the largest mobile UI.
+4. Persistent pairing with an explicit privacy decision and security review.
+5. HTTPS only if encryption, PWA install or wake lock justify the trust cost.
+
+Every new command or state field needs: validation in
+`RemoteProtocol.ValidateCommand`, host integration cases in `native/direct-tests`,
+a browser/phone case in `tests/direct/phone.spec.ts`, and synchronized notes in
+[Direct phone controls](direct-phone.md).

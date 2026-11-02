@@ -73,6 +73,92 @@ for (const type of ["movie", "tv"] as const) {
   }
 }
 
+test("automatic loading continues from the first appended title when More titles has focus", async ({
+  page,
+}) => {
+  const requested: number[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "https://api.themoviedb.org/3/discover/movie**",
+    async (route) => {
+      const number = Number(
+        new URL(route.request().url()).searchParams.get("page"),
+      );
+      requested.push(number);
+      if (number === 2) await pending;
+      await route.fulfill({
+        json: {
+          results: Array.from({ length: 20 }, (_, i) =>
+            movie(number * 100 + i, `Title ${number}-${i}`),
+          ),
+          total_pages: 3,
+        },
+      });
+    },
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Movies", exact: true }).click();
+  const cards = page.locator(".catalog-grid .media-card");
+  await expect(cards).toHaveCount(20);
+  await cards.nth(12).focus();
+  expect(requested).toEqual([1, 2]);
+  // Keep pressing Down while page 2 is in flight so focus reaches More titles.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  const more = page.locator('[data-focus="browse-more"]');
+  await expect(more).toBeFocused();
+  release();
+  await expect(cards).toHaveCount(40);
+  await expect(cards.nth(20)).toBeFocused();
+  await expect(more).not.toBeInViewport();
+});
+
+test("automatic loading failure moves focus from More titles to Try again", async ({
+  page,
+}) => {
+  const requested: number[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "https://api.themoviedb.org/3/discover/movie**",
+    async (route) => {
+      const number = Number(
+        new URL(route.request().url()).searchParams.get("page"),
+      );
+      requested.push(number);
+      if (number === 2) {
+        await pending;
+        return route.fulfill({ status: 503, json: {} });
+      }
+      return route.fulfill({
+        json: {
+          results: Array.from({ length: 20 }, (_, i) =>
+            movie(number * 100 + i, `Title ${number}-${i}`),
+          ),
+          total_pages: 3,
+        },
+      });
+    },
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Movies", exact: true }).click();
+  const cards = page.locator(".catalog-grid .media-card");
+  await expect(cards).toHaveCount(20);
+  await cards.nth(12).focus();
+  expect(requested).toEqual([1, 2]);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator('[data-focus="browse-more"]')).toBeFocused();
+  release();
+  await expect(page.locator('[data-focus="browse-retry"]')).toBeFocused();
+  await expect(cards).toHaveCount(20);
+});
+
 test("connected collection supports genre filtering and sorting", async ({
   page,
 }) => {

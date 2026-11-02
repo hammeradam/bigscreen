@@ -14,7 +14,7 @@ Open http://127.0.0.1:5173. Use arrow keys, Enter and Escape, or click. The inte
 ## What works in this first implementation
 
 - Home, movie and television browsing, title details, seasons and episodes, search with direct text input and a remote-operated alphabetic keyboard, My List and settings.
-- Movies and TV browsing include full-catalog genre filters and Popular, Newest, Oldest and Highest rated sorting. Genre choices scroll horizontally with remote focus. Focusing a card in the second-to-last row automatically loads the next page without moving selection. The More titles button remains available; manual loading focuses the first new title. Failed pagination retries the same page. All browsing requires a configured TMDB connection.
+- Movies and TV browsing include full-catalog genre filters and Popular, Newest, Oldest and Highest rated sorting. Genre choices scroll horizontally with remote focus. Focusing a card in the second-to-last row automatically loads the next page without moving selection. The More titles button remains available; manual loading focuses the first new title, and focus that reaches More titles while a page is loading continues at the first loaded title instead of staying on the button below the new rows. Failed pagination retries the same page. All browsing requires a configured TMDB connection.
 - Back from a title restores search text and keyboard state, browse filters and sorting, loaded pages, scroll positions and the focused card without repeating catalog requests. This lasts within the current navigation history; selecting a navigation tab or changing the connection/language starts fresh.
 - First-run onboarding guides you through obtaining a TMDB API Read Access Token, checks it directly with TMDB, and saves it on this device. There is no bundled movie catalog. Existing connections skip setup; disconnecting returns to setup.
 - Direct TMDB requests power catalog, search, details, recommendations and episodes. Use your **API Read Access Token**, not the shorter v3 API key. Connection changes are validated before saving. Responses are cached in IndexedDB for 30 minutes, with stale-cache fallback after network errors.
@@ -39,7 +39,7 @@ npm run build
 npm run build:direct
 ```
 
-`npm run build` produces the classic deferred IIFE web bundle in `dist/` that Direct hosts. `npm run build:direct` builds that bundle, runs the native integration checks, and writes `artifacts/CineSphere-Direct-0.1.0-dev.tpk` with the SDK's development signature. No command signs with the TV profile, installs, or contacts a TV.
+`npm run build` produces the classic deferred IIFE web bundle in `dist/` that Direct hosts. The phone companion is a React app built by `npm run build:phone` into `dist-phone/`; its source lives in `src/phone`. `npm run build:direct` builds both bundles, copies them into the native app, runs the native integration checks, and writes `artifacts/CineSphere-Direct-0.1.0-dev.tpk` with the SDK's development signature. No command signs with the TV profile, installs, or contacts a TV.
 
 CineSphere Direct targets **Tizen 9+**; the web bundle is compiled for Chromium 76 or later. The former WGT edition was removed on 2026-11-01. The existing signed WGT artifact is retained only as a rollback and is no longer built.
 
@@ -173,4 +173,4 @@ See [the persisted review and roadmap](docs/improvement-roadmap.md) and [phase 1
 
 Whole-codebase review: [findings and remaining limitations](docs/reviews/2026-10-29-codebase-review.md).
 
-Direct phone remote: [build, pairing and local-network limitations](docs/direct-phone.md). The separate Tizen 9+ Direct edition serves the phone UI itself and supports TV-approved pairing, text entry, button or swipe-touchpad navigation, native playback and provider touchpad control. In Direct, Play opens external providers immediately in full-screen cursor mode, with no mode chooser or persistent instruction bar; the pointer hides after five idle seconds. QE65S90F/Tizen 9.0 LAN and VidSrc playback/control checks are recorded in [device validation](docs/reviews/2026-10-30-device-validation.md).
+Direct phone remote: [build, pairing and local-network limitations](docs/direct-phone.md). The separate Tizen 9+ Direct edition serves the phone UI itself and supports TV-approved pairing, text entry, button or swipe-touchpad navigation, native and provider playback control, and provider touchpad control. In Direct, Play opens external providers immediately in full-screen cursor mode, with no mode chooser or persistent instruction bar; the pointer hides after five idle seconds. QE65S90F/Tizen 9.0 LAN and VidSrc playback/control checks are recorded in [device validation](docs/reviews/2026-10-30-device-validation.md).

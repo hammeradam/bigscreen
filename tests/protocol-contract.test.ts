@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import {
+  commandPositionLimit,
   commandTextLimit,
   directProtocolVersion,
 } from "../src/platform/directProtocol";
@@ -19,6 +20,7 @@ function integer(name: string) {
 it("keeps the JS and native protocol limits aligned", () => {
   expect(integer("Version")).toBe(directProtocolVersion);
   expect(integer("TextLimit")).toBe(commandTextLimit);
+  expect(integer("PositionLimit")).toBe(commandPositionLimit);
   expect(integer("QueueLimit")).toBe(128);
   expect(integer("LaunchLimit")).toBe(4);
   expect(source).toContain("const long CommandLifetimeMs = 2000;");

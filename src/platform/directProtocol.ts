@@ -1,5 +1,6 @@
-export const directProtocolVersion = 2;
+export const directProtocolVersion = 3;
 export const commandTextLimit = 8192;
+export const commandPositionLimit = 86400;
 export type RemoteField = { id: string; label: string; type: string };
 export type DirectPairing = { url: string; expiresAt: string | number };
 export type DirectPending = { id: string; name: string; code: string };
@@ -27,6 +28,9 @@ export type RemoteCommand = {
   fieldId?: string;
   text?: string;
   delta?: number;
+  position?: number | null;
+  dx?: number;
+  dy?: number;
 };
 export type AcceptedCommand = {
   id: number;

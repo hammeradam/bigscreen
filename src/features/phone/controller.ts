@@ -264,6 +264,15 @@ export function applyRemoteCommand(command: RemoteCommand) {
         video.currentTime + Math.max(-10, Math.min(10, command.delta!)),
       ),
     );
+  } else if (
+    command.type === "position" &&
+    typeof command.position === "number" &&
+    Number.isFinite(command.position)
+  ) {
+    const end = Number.isFinite(video.duration)
+      ? Math.max(0, video.duration - 0.1)
+      : command.position;
+    video.currentTime = Math.max(0, Math.min(end, command.position));
   }
 }
 export function remoteState() {

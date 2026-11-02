@@ -86,15 +86,26 @@ public sealed class RemoteSession : IDisposable
     }
     public void ReportNativeInput(string value) { lock (gate) nativeInput = RemoteProtocol.Limit(value, 512); }
     public void ReportProviderPage(string value) { lock (gate) providerPage = RemoteProtocol.Limit(value, 1024); }
+    public void ReportProviderPlayback(HostPlayback value)
+    {
+        lock (gate)
+        {
+            if (mode != "provider")
+                return;
+            playback = value.Present
+                ? new { playing = value.Playing, time = Math.Max(0, value.Time), duration = Math.Max(0, value.Duration), muted = value.Muted }
+                : null;
+        }
+    }
     public void SetActive(bool value)
     {
         lock (gate)
         {
             active = value;
-            if (!value) { Revoke(); mode = "app"; title = "CineSphere"; }
+            if (!value) { Revoke(); mode = "app"; title = "CineSphere"; playback = null; }
         }
     }
-    public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); } }
+    public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; } }
     public void UpdateProviderState(string value)
     {
         lock (gate)

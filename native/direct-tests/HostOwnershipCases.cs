@@ -13,14 +13,12 @@ internal static class HostOwnershipCases
         f.Host.OpenProvider(a);
         f.Host.PageLoaded(a);
         f.Host.HandleKey("Enter", 13, true);
-        var page = f.Surface.Callbacks[0].Complete;
-        var click = f.Surface.Callbacks.Last().Complete;
         var timer = f.Scheduler.Tickets.Last();
         f.Host.OpenProvider(b);
-        int log = f.Log.Count, callbacks = f.Surface.Callbacks.Count;
-        page("old-page"); click("old-click"); timer.Fire(true);
-        Verify(f.Remote.Pages.Count == 0 && !f.Remote.Inputs.Contains("old-click"), "provider A completions cannot report into B");
-        Verify(f.Log.Count == log && f.Surface.Callbacks.Count == callbacks, "provider A callbacks/timers cannot refocus or inspect B");
+        int log = f.Log.Count, evaluations = f.Surface.Evaluated.Count;
+        timer.Fire(true);
+        Verify(f.Remote.Pages.Count == 0 && f.Surface.Callbacks.Count == 0, "provider A completions cannot report into B");
+        Verify(f.Log.Count == log && f.Surface.Evaluated.Count == evaluations, "provider A timers cannot refocus or inspect B");
         Verify(f.Host.State.PendingEvaluations == 0 && timer.Cancelled, "new navigation releases old logical operations and cancellation handles");
         f.Host.Dispose();
 
@@ -48,19 +46,16 @@ internal static class HostOwnershipCases
 
         f = new HostCases.Fixture();
         f.Host.OpenProvider(a); f.Host.PageLoaded(a);
-        var pending = f.Surface.Callbacks.Last().Complete;
+        check(f.Surface.Callbacks.Count == 0, "provider inspection registers no completion callback");
         var generation = f.Host.State.Generation;
         f.Host.Pause();
         log = f.Log.Count;
-        pending("late-after-pause");
         f.Host.HandleKey("ArrowRight", 39, true);
-        Verify(f.Log.Count == log && f.Remote.Pages.Count == 0, "pause invalidates completions and suppresses hidden input");
+        Verify(f.Log.Count == log && f.Remote.Pages.Count == 0, "pause suppresses hidden input");
         Verify(f.Host.State.Generation > generation, "pause advances host navigation generation");
         f.Host.Resume(); f.Host.OpenProvider(a); f.Host.PageLoaded(a);
-        pending = f.Surface.Callbacks.Last().Complete;
         f.Host.Dispose();
         log = f.Log.Count;
-        pending("late-after-dispose");
         f.Host.HandleKey("ArrowRight", 39, true);
         f.Host.PageLoaded(a);
         Verify(f.Log.Count == log, "termination cannot leave callbacks touching the surface");

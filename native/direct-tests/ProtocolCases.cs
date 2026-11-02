@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -24,11 +25,11 @@ internal static class ProtocolCases
             server.PublishHostHealth(new HostHealth("App", 5, true, 0, 0, false, false));
             var token = await Pair();
             var status = await Json(await Send("/tv/status", tv: true));
-            check(status.GetProperty("protocolVersion").GetInt32() == 2, "status advertises protocol version two");
+            check(status.GetProperty("protocolVersion").GetInt32() == 3, "status advertises protocol version three");
             check(status.GetProperty("hostRevision").GetInt64() == 5, "status exposes the host revision");
             check(status.GetProperty("pairing").ValueKind == JsonValueKind.Null, "pairing URL is cleared after approval");
             var state = await Json(await Send("/api/state", token: token));
-            check(state.GetProperty("protocolVersion").GetInt32() == 2 && state.GetProperty("hostRevision").GetInt64() == 5, "phone state carries protocol and host revision");
+            check(state.GetProperty("protocolVersion").GetInt32() == 3 && state.GetProperty("hostRevision").GetInt64() == 5, "phone state carries protocol and host revision");
 
             var legacy = await Send("/api/command", new { type = "key", key = "Enter" }, token);
             var legacyBody = JsonDocument.Parse(await legacy.Content.ReadAsStringAsync()).RootElement;
@@ -79,6 +80,74 @@ internal static class ProtocolCases
         }
         await AddressRefreshDoesNotBlock(check);
         await ResponseWriteTimeout(check);
+        await PositionCommand(check);
+        await ProviderPlayback(check);
+        await PhoneAssets(check);
+    }
+
+    private static async Task PhoneAssets(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        Directory.CreateDirectory(Path.Combine(fixture.PhoneDirectory, "assets"));
+        File.WriteAllText(Path.Combine(fixture.PhoneDirectory, "assets", "app.js"), "console.log('app');");
+        File.WriteAllText(Path.Combine(fixture.PhoneDirectory, "notes.txt"), "private");
+        async Task<HttpResponseMessage> Send(string path) => await fixture.Send(path);
+        check((await Send("/assets/app.js")).StatusCode == HttpStatusCode.OK, "a phone asset under assets is served");
+        check((await Send("/assets/%2e%2e/notes.txt")).StatusCode == HttpStatusCode.NotFound, "encoded phone asset traversal is rejected");
+        check((await Send("/notes.txt")).StatusCode == HttpStatusCode.NotFound, "arbitrary phone files stay unavailable");
+        check((await Send("/remote.js")).StatusCode == HttpStatusCode.NotFound, "the retired phone script is no longer served");
+    }
+
+    private static async Task ProviderPlayback(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        var server = fixture.Server;
+        async Task<HttpResponseMessage> Send(string path, object? body = null, string? token = null, bool tv = false) =>
+            await fixture.Send(path, body, token, tv);
+        async Task<JsonElement> Json(HttpResponseMessage response) => await fixture.Json(response, check);
+        var token = await fixture.Pair(check);
+        long revision = (await Json(await Send("/tv/status", tv: true))).GetProperty("hostRevision").GetInt64();
+        server.UpdateProviderState("Provider");
+
+        await Json(await Send("/api/command", new { type = "position", position = 90, hostRevision = revision }, token));
+        check(server.TryDequeueNative(out var position) && position.Type == "position" && position.Position == 90, "provider mode accepts an absolute position");
+        await Json(await Send("/api/command", new { type = "seek", delta = 10, hostRevision = revision }, token));
+        check(server.TryDequeueNative(out var seek) && seek.Type == "seek" && seek.Delta == 10, "provider mode accepts a relative seek");
+        await Json(await Send("/api/command", new { type = "play", hostRevision = revision }, token));
+        check(server.TryDequeueNative(out var play) && play.Type == "play", "provider mode accepts play");
+        await Json(await Send("/api/command", new { type = "pause", hostRevision = revision }, token));
+        check(server.TryDequeueNative(out var pause) && pause.Type == "pause", "provider mode accepts pause");
+        await Json(await Send("/api/command", new { type = "mute", hostRevision = revision }, token));
+        check(server.TryDequeueNative(out var mute) && mute.Type == "mute", "provider mode accepts mute");
+        check((await Send("/api/command", new { type = "seek", delta = 61, hostRevision = revision }, token)).StatusCode == HttpStatusCode.BadRequest, "a provider seek beyond the limit is rejected");
+        check((await Send("/api/command", new { type = "position", position = -1, hostRevision = revision }, token)).StatusCode == HttpStatusCode.BadRequest, "a provider position below zero is rejected");
+
+        server.ReportProviderPlayback(new HostPlayback(true, true, 12, 100, false));
+        var state = await Json(await Send("/api/state", token: token));
+        var playback = state.GetProperty("playback");
+        check(playback.GetProperty("playing").GetBoolean() && playback.GetProperty("time").GetDouble() == 12 && playback.GetProperty("duration").GetDouble() == 100, "provider playback is exposed to the phone");
+        server.ReportProviderPlayback(new HostPlayback(false, false, 0, 0, false));
+        check((await Json(await Send("/api/state", token: token))).GetProperty("playback").ValueKind == JsonValueKind.Null, "an absent provider video clears phone playback");
+        server.ReportProviderPlayback(new HostPlayback(true, false, 4, 100, false));
+        server.SetAppMode();
+        check((await Json(await Send("/api/state", token: token))).GetProperty("playback").ValueKind == JsonValueKind.Null, "returning to the app clears provider playback");
+    }
+
+    private static async Task PositionCommand(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        var server = fixture.Server;
+        async Task<HttpResponseMessage> Send(string path, object? body = null, string? token = null, bool tv = false) =>
+            await fixture.Send(path, body, token, tv);
+        async Task<JsonElement> Json(HttpResponseMessage response) => await fixture.Json(response, check);
+        var token = await fixture.Pair(check);
+        long revision = (await Json(await Send("/tv/status", tv: true))).GetProperty("hostRevision").GetInt64();
+        await Json(await Send("/api/command", new { type = "position", position = 120, hostRevision = revision }, token));
+        var delivered = await Json(await Send("/tv/commands", tv: true));
+        check(delivered.GetProperty("commands")[0].GetProperty("position").GetDouble() == 120, "an absolute playback position is delivered");
+        check((await Send("/api/command", new { type = "position", position = -1, hostRevision = revision }, token)).StatusCode == HttpStatusCode.BadRequest, "a negative playback position is rejected");
+        check((await Send("/api/command", new { type = "position", position = 86401, hostRevision = revision }, token)).StatusCode == HttpStatusCode.BadRequest, "a playback position beyond the limit is rejected");
+        check((await Send("/api/command", new { type = "position", hostRevision = revision }, token)).StatusCode == HttpStatusCode.BadRequest, "a position command without a value is rejected");
     }
 
     private static async Task AddressRefreshDoesNotBlock(Action<bool, string> check)
@@ -128,12 +197,13 @@ internal static class ProtocolCases
             responseTimeout: TimeSpan.FromMilliseconds(150),
             clientTimeout: TimeSpan.FromSeconds(3),
             advertiseHost: "127.0.0.1");
-        File.WriteAllBytes(Path.Combine(fixture.PhoneDirectory, "remote.js"), new byte[8 * 1024 * 1024]);
+        Directory.CreateDirectory(Path.Combine(fixture.PhoneDirectory, "assets"));
+        File.WriteAllBytes(Path.Combine(fixture.PhoneDirectory, "assets", "large.js"), new byte[8 * 1024 * 1024]);
         try
         {
             using var stalled = new TcpClient { ReceiveBufferSize = 1024 };
             await stalled.ConnectAsync(IPAddress.Loopback, fixture.Port);
-            var request = Encoding.ASCII.GetBytes($"GET /remote.js HTTP/1.1\r\nHost: 127.0.0.1:{fixture.Port}\r\nConnection: close\r\n\r\n");
+            var request = Encoding.ASCII.GetBytes($"GET /assets/large.js HTTP/1.1\r\nHost: 127.0.0.1:{fixture.Port}\r\nConnection: close\r\n\r\n");
             await stalled.GetStream().WriteAsync(request);
             await Task.Delay(600);
             using var probe = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{fixture.Port}"), Timeout = TimeSpan.FromSeconds(3) };
