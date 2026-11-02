@@ -6,13 +6,25 @@ import { airedNextEpisode, nextSeasonNumber } from "../../lib/nextEpisode";
 import { createLaunchId } from "../../platform/directProtocol";
 import { postNativeMessage } from "../../platform/nativeBridge";
 import { providerContextMessage } from "../phone/handover";
-import { catalogKeys } from "../catalog/queries";
+import { catalogKeys, seasonQuery } from "../catalog/queries";
 import { rememberPlayerDetails } from "../../lib/playerReturn";
 import { focusById } from "../../lib/remote";
 import { messageOf } from "../../lib/errors";
 import { Button } from "../../components/UI";
 import type { Episode } from "../../types";
 import type { WebPlayerProps } from "./webPlayerProps";
+// A provider launch must not wait on the catalog: without a target the card
+// simply has no Next, but the provider still has to open.
+const nextSeasonWaitMs = 2000;
+function withTimeout<T>(value: Promise<T>): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    value,
+    new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), nextSeasonWaitMs);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 export function DirectCursorPlayer({
   url,
   media,
@@ -29,32 +41,44 @@ export function DirectCursorPlayer({
     rememberPlayerDetails(media, episode);
     const request = new AbortController();
     const launchId = createLaunchId();
-    // Season lists come from the cache the details flow already filled.
-    const following =
-      episode === undefined ? null : nextSeasonNumber(media, episode.season);
-    const currentSeason = episode
-      ? queryClient.getQueryData<Episode[]>(
-          catalogKeys.season(client, media, episode.season),
-        )
-      : undefined;
-    const next = airedNextEpisode({
-      media,
-      episode,
-      currentSeason,
-      nextSeason:
-        following === null
-          ? undefined
-          : queryClient.getQueryData<Episode[]>(
-              catalogKeys.season(client, media, following),
-            ),
-    });
-    // Only the VidSrc open carries a card; Cinezo has no provider Next.
-    if (new URL(url).host === "vidsrc.buzz")
-      postNativeMessage(providerContextMessage(launchId, media, episode, next));
-    void launchCursorPlayer(url, {
-      signal: request.signal,
-      launchId,
-    }).catch((reason: unknown) => {
+    void (async () => {
+      // Season lists come from the cache the details flow already filled.
+      const following =
+        episode === undefined ? null : nextSeasonNumber(media, episode.season);
+      const currentSeason = episode
+        ? queryClient.getQueryData<Episode[]>(
+            catalogKeys.season(client, media, episode.season),
+          )
+        : undefined;
+      // Cross-season Next needs that season's episode list. Fetch it only when
+      // the current season has no following episode, and never block the
+      // launch for long: a slow or offline catalog yields no target.
+      const sameSeasonFollows =
+        episode !== undefined &&
+        currentSeason?.some((item) => item.number > episode.number);
+      const nextSeason =
+        episode && currentSeason && following !== null && !sameSeasonFollows
+          ? await withTimeout(
+              queryClient.fetchQuery(seasonQuery(client, media, following)),
+            ).catch(() => undefined)
+          : undefined;
+      const next = airedNextEpisode({
+        media,
+        episode,
+        currentSeason,
+        nextSeason,
+      });
+      if (!active || request.signal.aborted) return;
+      // Only the VidSrc open carries a card; Cinezo has no provider Next.
+      if (new URL(url).host === "vidsrc.buzz")
+        postNativeMessage(
+          providerContextMessage(launchId, media, episode, next),
+        );
+      await launchCursorPlayer(url, {
+        signal: request.signal,
+        launchId,
+      });
+    })().catch((reason: unknown) => {
       if (active && !request.signal.aborted)
         setError(messageOf(reason, "The player could not open."));
     });

@@ -265,17 +265,8 @@ test("publishes the series provider context with the next episode", async ({
   await page
     .getByRole("button", { name: "Details for The Last of Us", exact: true })
     .click();
-  // Fill both season caches: provider Next reads the episode lists the
-  // details flow already loaded instead of deriving them from season counts.
-  const nextSeason = page.waitForResponse(
-    (response) =>
-      response.url().includes("/tv/100088/season/2") &&
-      response.status() === 200,
-  );
-  await page.locator('[data-focus="season-2"]').click();
-  await nextSeason;
-  await page.locator('[data-focus="season-1"]').click();
-  await expect(page.locator('[data-focus="season-1"]')).toHaveClass(/selected/);
+  // Episode 3 is the last of season 1. Provider Next resolves the following
+  // season from its endpoint instead of the season-count summary.
   await page.locator('[data-focus="episode-3"]').click();
   await expect.poll(() => launches.length).toBe(1);
   const contexts = await providerContexts(page);
@@ -292,4 +283,76 @@ test("publishes the series provider context with the next episode", async ({
   expect(contexts[0].titleType).toBe("tv");
   expect(contexts[0].titleId).toBe(100088);
   expect(contexts[0].next).toEqual({ season: 2, episode: 1 });
+});
+
+test("launches the provider without next when the next season is unreachable", async ({
+  page,
+}) => {
+  await asDirectHost(page);
+  await captureDirectMessages(page);
+  const launches: Array<{ launchId: string; url: string }> = [];
+  await page.route("**/tv/provider", async (route) => {
+    launches.push(route.request().postDataJSON());
+    await route.fulfill({ json: { accepted: true } });
+  });
+  await page.route("**/tv/status", (route) =>
+    route.fulfill({ json: { mode: "app", paired: false } }),
+  );
+  await page.route("**/tv/commands", (route) =>
+    route.fulfill({ json: { commands: [], paired: false } }),
+  );
+  await page.route("https://api.themoviedb.org/3/tv/100088?**", (route) =>
+    route.fulfill({
+      json: {
+        id: 100088,
+        name: "The Last of Us",
+        first_air_date: "2023-01-01",
+        genres: [],
+        seasons: [
+          { season_number: 1, name: "Season 1", episode_count: 3 },
+          { season_number: 2, name: "Season 2", episode_count: 2 },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    "https://api.themoviedb.org/3/tv/100088/season/*",
+    (route) => {
+      const season = Number(
+        new URL(route.request().url()).pathname.split("/").pop(),
+      );
+      if (season !== 1) return route.abort();
+      return route.fulfill({
+        json: {
+          episodes: [1, 2, 3].map((number) => ({
+            id: season * 100 + number,
+            episode_number: number,
+            season_number: season,
+            name: `Season ${season} episode ${number}`,
+          })),
+        },
+      });
+    },
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator('[data-focus="settings-provider-vidsrc"]').click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Details for The Last of Us", exact: true })
+    .click();
+  await page.locator('[data-focus="episode-3"]').click();
+  await expect.poll(() => launches.length).toBe(1);
+  const contexts = await providerContexts(page);
+  expect(contexts).toHaveLength(1);
+  expect(contexts[0].launchId).toBe(launches[0].launchId);
+  expect(contexts[0].nowPlaying).toMatchObject({
+    title: "The Last of Us",
+    type: "tv",
+    season: 1,
+    episode: 3,
+    hasNext: false,
+  });
+  expect(contexts[0].next).toBeNull();
 });
