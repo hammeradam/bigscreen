@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CineSphere.Direct.Catalog;
 using CineSphere.Direct.Host;
+using CineSphere.Direct.Remote;
 using Tizen.Applications;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
@@ -63,7 +65,7 @@ internal sealed class DirectApp : NUIApplication
         };
         try
         {
-            server = new RemoteServer(Path.Combine(DirectoryInfo.Resource, "app"), Path.Combine(DirectoryInfo.Resource, "phone"));
+            server = new RemoteServer(Path.Combine(DirectoryInfo.Resource, "app"), Path.Combine(DirectoryInfo.Resource, "phone"), catalog: new TmdbCatalog(), store: new JsonPhoneSessionStore(DirectoryInfo.Data));
             journal = new CrashJournal(DirectoryInfo.Data, server.HealthSnapshot);
             server.Diagnostics = journal;
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   catalogKeys,
+  detailsQuery,
   homeQuery,
   isCatalogTabQuery,
+  seasonQuery,
 } from "./features/catalog/queries";
 import {
   Search as SearchIcon,
@@ -25,6 +27,13 @@ import { Button, Loading, Modal } from "./components/UI";
 import { Brand } from "./components/Brand";
 import { directRequest } from "./platform/directTransport";
 import { isDirectHost } from "./platform/runtime";
+import type { RemoteCommand } from "./platform/directProtocol";
+import { postNativeMessage } from "./platform/nativeBridge";
+import { setPhoneNotice } from "./features/phone/controller";
+import {
+  catalogTokenMessage,
+  progressMessage,
+} from "./features/phone/handover";
 import { usePhoneRemoteActions } from "./features/phone/PhoneRemoteProvider";
 import { PhoneConnectButton } from "./features/phone/PhoneConnectButton";
 import { Onboarding } from "./features/onboarding/Onboarding";
@@ -136,11 +145,6 @@ export default function App() {
   );
   const { registerDispatch, setEnabled: setPhoneEnabled } =
     usePhoneRemoteActions();
-  useRemoteCommandChannel({
-    registerDispatch,
-    setEnabled: setPhoneEnabled,
-    enabled: !playback && !embedded,
-  });
   const {
     client,
     catalogRevision,
@@ -152,6 +156,64 @@ export default function App() {
     preferences.language,
     catalogScope,
   );
+  const handleCast = useCallback(
+    async (command: RemoteCommand) => {
+      if (!command.action || !command.titleType || !command.titleId) return;
+      const stub = { type: command.titleType, id: command.titleId } as Media;
+      try {
+        const media = await queryClient.fetchQuery(detailsQuery(client, stub));
+        if (command.action === "open") {
+          navigate({
+            page: "details",
+            media,
+            initialSeason: command.season ?? undefined,
+          });
+          return;
+        }
+        if (command.titleType === "tv") {
+          if (!command.season || !command.episode)
+            throw new Error("Choose an episode before casting.");
+          const episodes = await queryClient.fetchQuery(
+            seasonQuery(client, media, command.season),
+          );
+          const episode = episodes.find(
+            (item) => item.number === command.episode,
+          );
+          if (!episode) throw new Error("That episode is not available.");
+          await controller.requestPlay(
+            { media: { ...media, type: "tv" }, episode },
+            preferences.playbackProvider,
+          );
+        } else {
+          await controller.requestPlay(
+            { media: { ...media, type: "movie" } },
+            preferences.playbackProvider,
+          );
+        }
+      } catch (error) {
+        setPhoneNotice(
+          error instanceof Error
+            ? error.message
+            : "The TV could not open that title.",
+        );
+      }
+    },
+    [client, controller, navigate, preferences.playbackProvider, queryClient],
+  );
+  useRemoteCommandChannel({
+    registerDispatch,
+    setEnabled: setPhoneEnabled,
+    enabled: !playback && !embedded,
+    onCast: handleCast,
+  });
+  useEffect(() => {
+    postNativeMessage(
+      catalogTokenMessage(preferences.token, preferences.language),
+    );
+  }, [preferences.token, preferences.language]);
+  useEffect(() => {
+    postNativeMessage(progressMessage(progress));
+  }, [progress]);
   const nextPlayback = useNextPlayback(
     playback?.provider === "native" ? playback : undefined,
     client,

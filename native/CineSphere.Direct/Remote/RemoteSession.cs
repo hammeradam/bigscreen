@@ -14,6 +14,11 @@ public sealed class RemoteSession : IDisposable
     private readonly object gate = new();
     private readonly Func<DateTimeOffset> clock;
     private readonly Func<string> origin;
+    private readonly IPhoneSessionStore? store;
+    private long lastTouched;
+    private static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(30);
+    private const long MaxUnixMilliseconds = 253_402_300_799_999;
+    private static readonly TimeSpan TouchInterval = TimeSpan.FromHours(1);
     private readonly Queue<RemoteCommand> appCommands = new(), nativeCommands = new();
     private readonly Queue<ProviderLaunchRequest> launches = new();
     private readonly HashSet<string> cancelledLaunches = new(StringComparer.Ordinal);
@@ -26,6 +31,9 @@ public sealed class RemoteSession : IDisposable
     private object[] fields = Array.Empty<object>();
     private HashSet<string> fieldIds = new();
     private object? playback;
+    private HostCatalogAuth? catalogAuth;
+    private IReadOnlyList<HostProgressEntry> progressEntries = Array.Empty<HostProgressEntry>();
+    private string notice = "";
     private long sequence;
     private string nativeInput = "", providerPage = "";
     private DateTimeOffset? nativeTickAt, appHeartbeatAt, keyAt, keyAckAt;
@@ -38,10 +46,23 @@ public sealed class RemoteSession : IDisposable
         public DateTimeOffset Expires;
     }
 
-    public RemoteSession(Func<DateTimeOffset>? clock = null, Func<string>? origin = null)
+    public RemoteSession(Func<DateTimeOffset>? clock = null, Func<string>? origin = null, IPhoneSessionStore? store = null)
     {
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
         this.origin = origin ?? (() => "http://127.0.0.1:9376");
+        this.store = store;
+        var record = store?.Load();
+        if (record != null && record.LastUsed is >= 0 and <= MaxUnixMilliseconds
+            && this.clock() - DateTimeOffset.FromUnixTimeMilliseconds(record.LastUsed) <= SessionLifetime)
+        {
+            sessionToken = record.Token;
+            phoneName = record.Name;
+            lastTouched = record.LastUsed;
+        }
+        else if (record != null)
+        {
+            store!.Clear();
+        }
     }
     public long HostRevision { get { lock (gate) return hostHealth?.Generation ?? 0; } }
     public void PublishHostHealth(HostHealth value)
@@ -102,10 +123,56 @@ public sealed class RemoteSession : IDisposable
         lock (gate)
         {
             active = value;
-            if (!value) { Revoke(); mode = "app"; title = "CineSphere"; playback = null; }
+            if (!value)
+            {
+                if (pending?.Status == "pending") pending.Status = "rejected";
+                challenge = null;
+                appCommands.Clear();
+                nativeCommands.Clear();
+                launches.Clear();
+                exitRequested = false;
+                mode = "app";
+                title = "CineSphere";
+                playback = null;
+            }
         }
     }
     public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; } }
+    public bool IsAuthorized(string? authorization) { lock (gate) return active && sessionToken != null && Bearer(authorization, sessionToken); }
+    public bool IsPaired(string? authorization) { lock (gate) return sessionToken != null && Bearer(authorization, sessionToken); }
+    public bool Active { get { lock (gate) return active; } }
+    public bool ExpireIfStale()
+    {
+        lock (gate)
+        {
+            if (sessionToken == null)
+                return false;
+            long now = clock().ToUnixTimeMilliseconds();
+            if (now - lastTouched <= SessionLifetime.TotalMilliseconds)
+                return false;
+            Revoke();
+            return true;
+        }
+    }
+    public void Touch()
+    {
+        lock (gate)
+        {
+            if (sessionToken == null || !active)
+                return;
+            long now = clock().ToUnixTimeMilliseconds();
+            if (now - lastTouched > SessionLifetime.TotalMilliseconds)
+                return;
+            if (now - lastTouched < TouchInterval.TotalMilliseconds)
+                return;
+            lastTouched = now;
+            store?.Save(new PhoneSessionRecord(sessionToken, phoneName, now));
+        }
+    }
+    public HostCatalogAuth? CatalogAuth { get { lock (gate) return catalogAuth; } }
+    public IReadOnlyList<HostProgressEntry> Progress { get { lock (gate) return progressEntries; } }
+    public void SetCatalogAuth(HostCatalogAuth? value) { lock (gate) catalogAuth = value; }
+    public void SetProgress(IReadOnlyList<HostProgressEntry> value) { lock (gate) progressEntries = value; }
     public void UpdateProviderState(string value)
     {
         lock (gate)
@@ -186,7 +253,13 @@ public sealed class RemoteSession : IDisposable
         {
             if (!active || pending == null || pending.Status != "pending" || RemoteProtocol.Str(body, "id") != pending.Id) throw new RemoteRequestError(409);
             pending.Status = path == "/tv/approve" ? "approved" : "rejected";
-            if (pending.Status == "approved") { sessionToken = Secret(); phoneName = pending.Name; }
+            if (pending.Status == "approved")
+            {
+                sessionToken = Secret();
+                phoneName = pending.Name;
+                lastTouched = clock().ToUnixTimeMilliseconds();
+                store?.Save(new PhoneSessionRecord(sessionToken, phoneName, lastTouched));
+            }
             challenge = null;
             return Status();
         }
@@ -214,8 +287,16 @@ public sealed class RemoteSession : IDisposable
             // A disconnected or replaced approved session never yields a new token.
             return new { status = pending.Status, token = pending.Status == "approved" ? sessionToken : null };
         }
-        if (!active || sessionToken == null || !Bearer(authorization, sessionToken)) throw new RemoteRequestError(401);
-        if (verb == "GET" && path == "/api/state") return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback };
+        if (sessionToken == null || !Bearer(authorization, sessionToken)) throw new RemoteRequestError(401);
+        if (ExpireIfStale()) throw new RemoteRequestError(401);
+        if (!active && path != "/api/disconnect") throw new RemoteRequestError(503, new { error = "sleeping" });
+        Touch();
+        if (verb == "GET" && path == "/api/state")
+        {
+            string pendingNotice = notice;
+            notice = "";
+            return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback, notice = pendingNotice };
+        }
         if (verb == "POST" && path == "/api/disconnect") { Revoke(); return new { accepted = true }; }
         if (verb == "POST" && path == "/api/command")
         {
@@ -294,6 +375,7 @@ public sealed class RemoteSession : IDisposable
         nativeCommands.Clear();
         launches.Clear();
         exitRequested = false;
+        store?.Clear();
     }
     private void Expire()
     {
@@ -316,6 +398,7 @@ public sealed class RemoteSession : IDisposable
     private void UpdateAppState(JsonElement body)
     {
         string nextTitle = RemoteProtocol.Limit(RemoteProtocol.Str(body, "title"), 200);
+        string nextNotice = RemoteProtocol.Limit(RemoteProtocol.Str(body, "notice"), 200);
         var nextFields = new List<object>();
         var ids = new HashSet<string>();
         if (body.TryGetProperty("fields", out var values))
@@ -340,6 +423,7 @@ public sealed class RemoteSession : IDisposable
             fields = nextFields.ToArray();
             fieldIds = ids;
             playback = nextPlayback;
+            if (nextNotice.Length > 0) notice = nextNotice;
         }
     }
     private long Revision() => hostHealth?.Generation ?? 0;
@@ -350,5 +434,20 @@ public sealed class RemoteSession : IDisposable
         return CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(supplied), System.Text.Encoding.UTF8.GetBytes("Bearer " + token));
     }
     private static string Secret() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
-    public void Dispose() { lock (gate) { disposed = true; Revoke(); } }
+    public void Dispose()
+    {
+        lock (gate)
+        {
+            // Shutdown keeps the remembered record: only an explicit revoke
+            // forgets the phone.
+            disposed = true;
+            sessionToken = challenge = null;
+            phoneName = "";
+            if (pending != null) pending.Status = "rejected";
+            appCommands.Clear();
+            nativeCommands.Clear();
+            launches.Clear();
+            exitRequested = false;
+        }
+    }
 }

@@ -205,7 +205,14 @@ export function remoteFields(): Array<{
       };
     });
 }
-export function applyRemoteCommand(command: RemoteCommand) {
+export function applyRemoteCommand(
+  command: RemoteCommand,
+  cast?: (command: RemoteCommand) => void,
+) {
+  if (command.type === "cast") {
+    cast?.(command);
+    return;
+  }
   if (command.type === "key") {
     const keys: Record<string, [string, number]> = {
       ArrowUp: ["ArrowUp", 38],
@@ -275,8 +282,14 @@ export function applyRemoteCommand(command: RemoteCommand) {
     video.currentTime = Math.max(0, Math.min(end, command.position));
   }
 }
+let phoneNotice = "";
+export function setPhoneNotice(message: string) {
+  phoneNotice = message.slice(0, 200);
+}
 export function remoteState() {
   const video = document.querySelector("video");
+  const notice = phoneNotice;
+  phoneNotice = "";
   return {
     title: (
       document.querySelector("[role=dialog] h2, main h1, main h2")
@@ -291,5 +304,6 @@ export function remoteState() {
           muted: video.muted,
         }
       : null,
+    notice,
   };
 }

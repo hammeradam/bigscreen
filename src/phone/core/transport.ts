@@ -29,10 +29,16 @@ export async function request(
       cache: "no-store",
     });
     if (!response.ok) {
-      let payload: { reconnect?: boolean } | null = null;
+      let payload: { reconnect?: boolean; error?: string } | null = null;
       try {
         payload = await response.json();
       } catch {}
+      if (response.status === 503 && payload?.error === "sleeping")
+        throw new PhoneRequestError(
+          "The TV app is paused. Open CineSphere on the TV.",
+          503,
+          false,
+        );
       const reconnect = Boolean(payload && payload.reconnect);
       const message = reconnect
         ? "This phone session is out of date. Scan a new QR code on the TV."
@@ -58,7 +64,15 @@ export async function request(
 
 export function loadToken(): string {
   try {
-    return sessionStorage.getItem("cinesphere-session") || "";
+    const stored = localStorage.getItem("cinesphere-session");
+    if (stored) return stored;
+    const legacy = sessionStorage.getItem("cinesphere-session");
+    if (legacy) {
+      localStorage.setItem("cinesphere-session", legacy);
+      sessionStorage.removeItem("cinesphere-session");
+      return legacy;
+    }
+    return "";
   } catch {
     return "";
   }
@@ -66,8 +80,11 @@ export function loadToken(): string {
 
 export function saveToken(value: string) {
   try {
-    if (value) sessionStorage.setItem("cinesphere-session", value);
-    else sessionStorage.removeItem("cinesphere-session");
+    if (value) localStorage.setItem("cinesphere-session", value);
+    else localStorage.removeItem("cinesphere-session");
+  } catch {}
+  try {
+    sessionStorage.removeItem("cinesphere-session");
   } catch {}
 }
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using CineSphere.Direct;
+using CineSphere.Direct.Catalog;
 
 internal sealed class DirectFixture : IDisposable
 {
@@ -18,7 +19,9 @@ internal sealed class DirectFixture : IDisposable
         Func<IPAddress[]>? addresses = null,
         TimeSpan? responseTimeout = null,
         TimeSpan? clientTimeout = null,
-        string? advertiseHost = null)
+        string? advertiseHost = null,
+        ICatalogSource? catalog = null,
+        CineSphere.Direct.Remote.IPhoneSessionStore? store = null)
     {
         Root = Path.Combine(Path.GetTempPath(), "direct-fixture-" + Guid.NewGuid());
         AppDirectory = Path.Combine(Root, "app");
@@ -28,7 +31,7 @@ internal sealed class DirectFixture : IDisposable
         File.WriteAllText(Path.Combine(AppDirectory, "index.html"), "<html><head></head><body>fixture</body></html>");
         File.WriteAllText(Path.Combine(PhoneDirectory, "index.html"), "<html></html>");
         Port = 19000 + Random.Shared.Next(20000);
-        Server = new RemoteServer(AppDirectory, PhoneDirectory, Port, advertiseHost, clock, addresses, responseTimeout);
+        Server = new RemoteServer(AppDirectory, PhoneDirectory, Port, advertiseHost, clock, addresses, responseTimeout, catalog, store);
         Server.Start();
         Client = new HttpClient
         {

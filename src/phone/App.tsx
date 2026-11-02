@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Browse } from "./components/Browse";
 import { Dpad } from "./components/Dpad";
 import { LayoutSwitch } from "./components/LayoutSwitch";
 import { Pairing } from "./components/Pairing";
@@ -9,6 +11,7 @@ import { useRemote } from "./useRemote";
 
 export default function App() {
   const remote = useRemote();
+  const [view, setView] = useState<"remote" | "browse">("remote");
   const provider = remote.status?.mode === "provider";
   const playback = remote.status?.playback ?? null;
   const playbackStatus = playback
@@ -46,58 +49,87 @@ export default function App() {
         confirmation={remote.confirmation}
         onPair={remote.actions.pair}
       />
-      <section id="controls" hidden={!remote.controlsVisible}>
-        <div className="screen">
-          <span>ON YOUR TV</span>
-          <h2 id="title">{remote.status?.title || "CineSphere"}</h2>
-          <p id="playback-status">{playbackStatus}</p>
-        </div>
-        <LayoutSwitch
-          layout={remote.layout}
-          disabled={!remote.connected}
-          onChange={remote.actions.setLayout}
-        />
-        <Dpad
-          hidden={remote.layout === "touchpad"}
-          disabled={!remote.connected}
-          onKey={remote.actions.key}
-        />
-        <TouchSurface
-          provider={provider}
-          layout={remote.layout}
-          disabled={!remote.connected}
-          actions={remote.actions}
-        />
-        <button
-          data-key="Escape"
-          className="wide"
-          disabled={!remote.connected}
-          onClick={() => void remote.actions.key("Escape")}
+      {remote.controlsVisible && (
+        <div
+          className="layout-switch screen-switch"
+          role="group"
+          aria-label="Phone view"
         >
-          Back
-        </button>
-        <TextEntry
-          status={remote.status}
-          disabled={!remote.connected}
+          <button
+            id="view-remote"
+            aria-pressed={view === "remote"}
+            onClick={() => setView("remote")}
+          >
+            Remote
+          </button>
+          <button
+            id="view-browse"
+            aria-pressed={view === "browse"}
+            onClick={() => setView("browse")}
+          >
+            Browse
+          </button>
+        </div>
+      )}
+      {remote.controlsVisible && view === "browse" ? (
+        <Browse
+          mode={remote.status?.mode ?? "app"}
           command={remote.actions.command}
         />
-        <Playback
-          playback={playback}
-          seekValue={remote.seekValue}
-          seekMax={remote.seekMax}
-          seekTime={remote.seekTime}
-          disabled={!remote.connected}
-          actions={remote.actions}
-        />
-        <button
-          id="disconnect"
-          className="subtle wide"
-          disabled={!remote.connected}
-          onClick={() => void remote.actions.disconnect()}
-        >
-          Disconnect phone
-        </button>
-      </section>
+      ) : (
+        <section id="controls" hidden={!remote.controlsVisible}>
+          <div className="screen">
+            <span>ON YOUR TV</span>
+            <h2 id="title">{remote.status?.title || "CineSphere"}</h2>
+            <p id="playback-status">{playbackStatus}</p>
+          </div>
+          <LayoutSwitch
+            layout={remote.layout}
+            disabled={!remote.connected}
+            onChange={remote.actions.setLayout}
+          />
+          <Dpad
+            hidden={remote.layout === "touchpad"}
+            disabled={!remote.connected}
+            onKey={remote.actions.key}
+          />
+          <TouchSurface
+            provider={provider}
+            layout={remote.layout}
+            disabled={!remote.connected}
+            actions={remote.actions}
+          />
+          <button
+            data-key="Escape"
+            className="wide"
+            disabled={!remote.connected}
+            onClick={() => void remote.actions.key("Escape")}
+          >
+            Back
+          </button>
+          <TextEntry
+            status={remote.status}
+            disabled={!remote.connected}
+            command={remote.actions.command}
+          />
+          <Playback
+            playback={playback}
+            seekValue={remote.seekValue}
+            seekMax={remote.seekMax}
+            seekTime={remote.seekTime}
+            disabled={!remote.connected}
+            actions={remote.actions}
+          />
+        </section>
+      )}
+      <button
+        id="disconnect"
+        className="subtle wide"
+        hidden={!remote.connected && !remote.reconnectVisible}
+        onClick={() => void remote.actions.disconnect()}
+      >
+        Disconnect phone
+      </button>
       <button
         id="reconnect"
         hidden={!remote.reconnectVisible}
@@ -105,6 +137,9 @@ export default function App() {
       >
         Reconnect
       </button>
+      <p id="notice" role="status" hidden={!remote.notice}>
+        {remote.notice}
+      </p>
       <p id="error" role="alert">
         {remote.error}
       </p>

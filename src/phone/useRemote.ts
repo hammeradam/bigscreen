@@ -24,6 +24,7 @@ export type RemoteSnapshot = {
   connection: string;
   error: string;
   link: LinkState | null;
+  notice: string;
   confirmation: string;
   controlsVisible: boolean;
   pairingVisible: boolean;
@@ -57,6 +58,7 @@ function initialSnapshot(): RemoteSnapshot {
     connection: "Connecting…",
     error: "",
     link: null,
+    notice: "",
     confirmation: "",
     controlsVisible: false,
     pairingVisible: true,
@@ -91,6 +93,7 @@ function createController(
   let seekTimer: number | undefined;
   let pairing: PairingRequest | null = null;
   let pairTimer: number | undefined;
+  let noticeTimer: number | undefined;
   let generation = 0;
 
   const queue = createCommandQueue({
@@ -155,6 +158,11 @@ function createController(
       pairingVisible: false,
       reconnectVisible: false,
     };
+    if (next.notice) {
+      patch.notice = next.notice;
+      if (noticeTimer !== undefined) clearTimeout(noticeTimer);
+      noticeTimer = window.setTimeout(() => commit({ notice: "" }), 6000);
+    }
     if (!seekDragging) {
       const display = seekDisplay({
         time: playback?.time ?? 0,
@@ -196,14 +204,15 @@ function createController(
       saveToken("");
       token = "";
     }
+    const held = Boolean(token);
     commit({
       connected: false,
       connection: "Disconnected — no actions will be replayed",
       error: failure.message,
       link: auth ? null : { quality: "lost" },
-      reconnectVisible: auth ? false : Boolean(token),
+      reconnectVisible: auth ? false : held,
       controlsVisible: auth ? false : snapshot.controlsVisible,
-      pairingVisible: auth ? true : snapshot.pairingVisible,
+      pairingVisible: auth ? true : !held,
       pairDisabled: auth ? true : snapshot.pairDisabled,
     });
   }
@@ -367,6 +376,7 @@ function createController(
     document.removeEventListener("visibilitychange", onVisibility);
     polling.stop();
     clearTimeout(pairTimer);
+    if (noticeTimer !== undefined) clearTimeout(noticeTimer);
     if (seekTimer !== undefined) clearTimeout(seekTimer);
   }
 

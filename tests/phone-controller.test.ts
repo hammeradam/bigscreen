@@ -11,7 +11,7 @@ import type {
 } from "../src/platform/directProtocol";
 
 const idle: DirectStatus = {
-  protocolVersion: 3,
+  protocolVersion: 4,
   hostRevision: 4,
   pairing: null,
   pending: null,

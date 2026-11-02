@@ -1,4 +1,4 @@
-export const directProtocolVersion = 3;
+export const directProtocolVersion = 4;
 export const commandTextLimit = 8192;
 export const commandPositionLimit = 86400;
 export type RemoteField = { id: string; label: string; type: string };
@@ -20,6 +20,7 @@ export type DirectStatus = {
     duration: number;
     muted: boolean;
   } | null;
+  notice?: string;
 };
 export type RemoteCommand = {
   id: number;
@@ -31,6 +32,11 @@ export type RemoteCommand = {
   position?: number | null;
   dx?: number;
   dy?: number;
+  action?: "play" | "open";
+  titleType?: "movie" | "tv";
+  titleId?: number;
+  season?: number;
+  episode?: number;
 };
 export type AcceptedCommand = {
   id: number;

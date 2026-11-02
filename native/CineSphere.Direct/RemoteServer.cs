@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using CineSphere.Direct.Catalog;
 using CineSphere.Direct.Host;
 using CineSphere.Direct.Remote;
 
@@ -29,6 +30,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     private readonly Func<DateTimeOffset> clock;
     private readonly Func<IPAddress[]> addressSource;
     private readonly TimeSpan responseTimeout;
+    private readonly ICatalogSource? catalog;
     private readonly CancellationTokenSource shutdown = new();
     private readonly ManualResetEventSlim idle = new(true);
     private readonly RemoteSession session;
@@ -41,8 +43,9 @@ public sealed class RemoteServer : IDisposable, IHostRemote
 
     public CrashJournal? Diagnostics { get; set; }
 
-    public RemoteServer(string appDirectory, string phoneDirectory, int port = 9376, string? advertiseHost = null, Func<DateTimeOffset>? clock = null, Func<IPAddress[]>? addresses = null, TimeSpan? responseTimeout = null)
+    public RemoteServer(string appDirectory, string phoneDirectory, int port = 9376, string? advertiseHost = null, Func<DateTimeOffset>? clock = null, Func<IPAddress[]>? addresses = null, TimeSpan? responseTimeout = null, ICatalogSource? catalog = null, IPhoneSessionStore? store = null)
     {
+        this.catalog = catalog;
         this.appDirectory = Path.GetFullPath(appDirectory);
         this.phoneDirectory = Path.GetFullPath(phoneDirectory);
         this.port = port;
@@ -50,7 +53,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
         this.addressSource = addresses ?? DiscoverAddresses;
         this.responseTimeout = responseTimeout ?? TimeSpan.FromSeconds(5);
-        session = new RemoteSession(this.clock, () => $"http://{this.advertiseHost}:{this.port}");
+        session = new RemoteSession(this.clock, () => $"http://{this.advertiseHost}:{this.port}", store);
         RefreshAddresses();
         listener.Prefixes.Add($"http://*:{port}/");
     }
@@ -81,6 +84,74 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             idle.Dispose();
         }
     }
+    private async Task<object> CatalogRoute(HttpListenerRequest request)
+    {
+        if (!session.IsPaired(request.Headers["Authorization"]))
+            throw new RemoteRequestError(401);
+        if (session.ExpireIfStale())
+            throw new RemoteRequestError(401);
+        if (!session.Active)
+            throw new RemoteRequestError(503, new { error = "sleeping" });
+        session.Touch();
+        if (request.HttpMethod != "GET")
+            throw new RemoteRequestError(405);
+        var auth = session.CatalogAuth;
+        if (auth == null || auth.Token.Length == 0 || catalog == null)
+            throw new RemoteRequestError(409, new { error = "catalog" });
+        string path = request.Url!.AbsolutePath;
+        var query = request.QueryString;
+        try
+        {
+            if (path == "/api/catalog/trending")
+                return new { results = await catalog.TrendingAsync(auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false) };
+            if (path == "/api/catalog/search")
+            {
+                string text = (query["q"] ?? "").Trim();
+                if (text.Length is < 1 or > 80)
+                    throw new RemoteRequestError(400);
+                return new { results = await catalog.SearchAsync(text, auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false) };
+            }
+            if (path == "/api/catalog/title")
+            {
+                string type = query["type"] ?? "";
+                if (type is not ("movie" or "tv") || !long.TryParse(query["id"], out long id) || id is < 1 or > 1_000_000_000)
+                    throw new RemoteRequestError(400);
+                var details = await catalog.TitleAsync(type, id, auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false)
+                    ?? throw new RemoteRequestError(404);
+                return new
+                {
+                    summary = details.Summary,
+                    overview = details.Overview,
+                    genres = details.Genres,
+                    runtime = details.Runtime,
+                    seasons = details.Seasons,
+                    progress = ProgressFor(type, id)
+                };
+            }
+            if (path == "/api/catalog/season")
+            {
+                string type = query["type"] ?? "";
+                if (type is not ("movie" or "tv") || !long.TryParse(query["id"], out long id) || id is < 1 or > 1_000_000_000
+                    || !int.TryParse(query["season"], out int season) || season is < 1 or > 1000)
+                    throw new RemoteRequestError(400);
+                var episodes = await catalog.SeasonAsync(type, id, season, auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false);
+                return new { episodes };
+            }
+            throw new RemoteRequestError(404);
+        }
+        catch (RemoteRequestError) { throw; }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { throw new RemoteRequestError(502, new { error = "catalog-unavailable" }); }
+    }
+    private Dictionary<string, object> ProgressFor(string type, long id)
+    {
+        string prefix = type + ":" + id + ":";
+        var result = new Dictionary<string, object>();
+        foreach (var entry in session.Progress)
+            if (entry.Key == type + ":" + id || entry.Key.StartsWith(prefix, StringComparison.Ordinal))
+                result[entry.Key] = new { watched = entry.Watched, updatedAt = entry.UpdatedAt };
+        return result;
+    }
     public long HostRevision => session.HostRevision;
     public void PublishHostHealth(HostHealth value) => session.PublishHostHealth(value);
     public object HealthSnapshot() => session.HealthSnapshot();
@@ -90,6 +161,8 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     public void ReportNativeInput(string value) => session.ReportNativeInput(value);
     public void ReportProviderPage(string value) => session.ReportProviderPage(value);
     public void ReportProviderPlayback(HostPlayback value) => session.ReportProviderPlayback(value);
+    public void SetCatalogAuth(HostCatalogAuth? value) => session.SetCatalogAuth(value);
+    public void SetProgress(IReadOnlyList<HostProgressEntry> value) => session.SetProgress(value);
     public void SetActive(bool value) => session.SetActive(value);
     public void SetAppMode() => session.SetAppMode();
     public void UpdateProviderState(string value) => session.UpdateProviderState(value);
@@ -167,9 +240,11 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                 // Discover LAN addresses before entering the session lock.
                 if (path == "/tv/pairing" && request.HttpMethod == "POST")
                     RefreshAddresses();
-                object result = path == "/tv/diagnostics"
-                    ? Diagnostics?.Snapshot() ?? new { available = false }
-                    : session.Route(request.HttpMethod, path, body, request.Headers["Authorization"]);
+                object result = path.StartsWith("/api/catalog/", StringComparison.Ordinal)
+                    ? await CatalogRoute(request).ConfigureAwait(false)
+                    : path == "/tv/diagnostics"
+                        ? Diagnostics?.Snapshot() ?? new { available = false }
+                        : session.Route(request.HttpMethod, path, body, request.Headers["Authorization"]);
                 await Respond(context, 200, JsonSerializer.SerializeToUtf8Bytes(result, RemoteProtocol.JsonOptions), "application/json").ConfigureAwait(false);
             }
             else

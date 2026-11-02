@@ -25,11 +25,11 @@ internal static class ProtocolCases
             server.PublishHostHealth(new HostHealth("App", 5, true, 0, 0, false, false));
             var token = await Pair();
             var status = await Json(await Send("/tv/status", tv: true));
-            check(status.GetProperty("protocolVersion").GetInt32() == 3, "status advertises protocol version three");
+            check(status.GetProperty("protocolVersion").GetInt32() == 4, "status advertises protocol version four");
             check(status.GetProperty("hostRevision").GetInt64() == 5, "status exposes the host revision");
             check(status.GetProperty("pairing").ValueKind == JsonValueKind.Null, "pairing URL is cleared after approval");
             var state = await Json(await Send("/api/state", token: token));
-            check(state.GetProperty("protocolVersion").GetInt32() == 3 && state.GetProperty("hostRevision").GetInt64() == 5, "phone state carries protocol and host revision");
+            check(state.GetProperty("protocolVersion").GetInt32() == 4 && state.GetProperty("hostRevision").GetInt64() == 5, "phone state carries protocol and host revision");
 
             var legacy = await Send("/api/command", new { type = "key", key = "Enter" }, token);
             var legacyBody = JsonDocument.Parse(await legacy.Content.ReadAsStringAsync()).RootElement;
@@ -83,6 +83,47 @@ internal static class ProtocolCases
         await PositionCommand(check);
         await ProviderPlayback(check);
         await PhoneAssets(check);
+        await CastCommand(check);
+        await AppNotice(check);
+    }
+
+    private static async Task AppNotice(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        var server = fixture.Server;
+        async Task<HttpResponseMessage> Send(string path, object? body = null, string? token = null, bool tv = false) =>
+            await fixture.Send(path, body, token, tv);
+        async Task<JsonElement> Json(HttpResponseMessage response) => await fixture.Json(response, check);
+        var token = await fixture.Pair(check);
+        await Json(await Send("/tv/state", new { notice = "Cast failed" }, tv: true));
+        check((await Json(await Send("/api/state", token: token))).GetProperty("notice").GetString() == "Cast failed", "a cast notice is delivered once to the phone");
+        check((await Json(await Send("/api/state", token: token))).GetProperty("notice").GetString() == "", "a delivered notice is cleared");
+        server.SetCatalogAuth(new HostCatalogAuth("tmdb-secret", "en-US"));
+        var status = await (await Send("/tv/status", tv: true)).Content.ReadAsStringAsync();
+        var state = await (await Send("/api/state", token: token)).Content.ReadAsStringAsync();
+        check(!status.Contains("tmdb-secret") && !state.Contains("tmdb-secret"), "the catalog token is never exposed");
+    }
+
+    private static async Task CastCommand(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        var server = fixture.Server;
+        async Task<HttpResponseMessage> Send(string path, object? body = null, string? token = null, bool tv = false) =>
+            await fixture.Send(path, body, token, tv);
+        async Task<JsonElement> Json(HttpResponseMessage response) => await fixture.Json(response, check);
+        var token = await fixture.Pair(check);
+        long revision = (await Json(await Send("/tv/status", tv: true))).GetProperty("hostRevision").GetInt64();
+        async Task<HttpStatusCode> Post(object body) => (await Send("/api/command", body, token)).StatusCode;
+
+        check(await Post(new { type = "cast", action = "play", titleType = "movie", titleId = 550, hostRevision = revision }) == HttpStatusCode.OK, "app mode accepts a movie cast");
+        check(await Post(new { type = "cast", action = "play", titleType = "tv", titleId = 1399, season = 2, episode = 4, hostRevision = revision }) == HttpStatusCode.OK, "app mode accepts a tv cast with an episode");
+        check(await Post(new { type = "cast", action = "open", titleType = "tv", titleId = 1399, season = 2, hostRevision = revision }) == HttpStatusCode.OK, "app mode accepts a tv open without an episode");
+        check(await Post(new { type = "cast", action = "play", titleType = "tv", titleId = 1399, hostRevision = revision }) == HttpStatusCode.BadRequest, "a tv play without an episode is rejected");
+        check(await Post(new { type = "cast", action = "eject", titleType = "movie", titleId = 550, hostRevision = revision }) == HttpStatusCode.BadRequest, "an unknown cast action is rejected");
+        check(await Post(new { type = "cast", action = "play", titleType = "movie", titleId = 0, hostRevision = revision }) == HttpStatusCode.BadRequest, "a non-positive title id is rejected");
+        check(await Post(new { type = "cast", action = "play", titleType = "tv", titleId = 1, season = 0, episode = 1, hostRevision = revision }) == HttpStatusCode.BadRequest, "a non-positive season is rejected");
+        server.UpdateProviderState("Provider");
+        check(await Post(new { type = "cast", action = "play", titleType = "movie", titleId = 550, hostRevision = revision }) == HttpStatusCode.BadRequest, "provider mode rejects a cast");
     }
 
     private static async Task PhoneAssets(Action<bool, string> check)

@@ -9,6 +9,14 @@ internal static class HostCases
         var f = new Fixture();
         f.Host.Initialize();
         check(f.Log.SequenceEqual(new[] { "load:" + HostController.AppUrl, "hide-banner", "focus-app" }), "host startup preserves load/banner/focus order");
+        f.Host.PageLoaded(HostController.AppUrl);
+        f.Host.ReportMessage("{\"kind\":\"catalog-token\",\"token\":\"tmdb-token\",\"language\":\"en-US\"}");
+        check(f.Remote.CatalogAuth is { Token: "tmdb-token", Language: "en-US" }, "the app can publish the catalog token");
+        f.Host.ReportMessage("{\"kind\":\"progress\",\"entries\":[{\"key\":\"tv:5:1:2\",\"watched\":true,\"updatedAt\":10}]}");
+        check(f.Remote.Progress.Count == 1 && f.Remote.Progress[0] is { Key: "tv:5:1:2", Watched: true, UpdatedAt: 10 }, "the app can publish progress");
+        f.Host.ReportMessage("{\"kind\":\"progress\",\"entries\":[{\"key\":\"bad\",\"watched\":true,\"updatedAt\":10}]}");
+        check(f.Remote.Progress.Count == 1, "an invalid progress key is dropped");
+        check(f.Remote.Inputs.All(value => !value.Contains("tmdb-token")), "the catalog token never reaches native input diagnostics");
         f.Log.Clear();
         f.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1");
         check(f.Log.SequenceEqual(new[] { "pause-app", "resize", "show", "hide-banner", "pointer:True", "opacity:1", "place:960,540", "move", "provider", "load:https://vidsrc.buzz/embed/movie/1" }), "provider transition preserves one-surface pointer/focus/load order");
@@ -16,6 +24,9 @@ internal static class HostCases
         f.Host.Drain();
         check(f.Log.Count(s => s == "hardware") == 1, "hardware video is enabled only on the deferred pump");
         check(f.Log.Last() == "load:https://vidsrc.buzz/embed/movie/1", "hardware enable is followed by provider reload");
+        f.Host.ReportMessage("{\"kind\":\"catalog-token\",\"token\":\"provider-token\",\"language\":\"en-US\"}");
+        f.Host.ReportMessage("{\"kind\":\"progress\",\"entries\":[]}");
+        check(f.Remote.CatalogAuth is { Token: "tmdb-token" } && f.Remote.Progress.Count == 1, "provider pages cannot publish the catalog token or progress");
         f.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");
         f.Host.Drain();
         check(f.Log.Count(s => s == "hardware") == 1, "hardware video is not repeatedly enabled");
@@ -45,6 +56,20 @@ internal static class HostCases
         check(f.Host.State.Mode == HostMode.App && f.Host.State.Active, "resume returns from the provider to the app");
         check(f.Log.Last() == "load:" + HostController.ReturnUrl, "resume preserves the full-page player return path");
         f.Host.Dispose();
+
+        var g = new Fixture();
+        g.Host.Initialize();
+        g.Host.PageLoaded(HostController.AppUrl);
+        g.Host.ReportMessage("{\"kind\":\"catalog-token\",\"token\":\"tmdb-token\",\"language\":\"en-US\"}");
+        g.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1");
+        g.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");
+        g.Host.ReturnToApp();
+        g.Host.ReportMessage("{\"kind\":\"catalog-token\",\"token\":\"raced-token\",\"language\":\"en-US\"}");
+        check(g.Remote.CatalogAuth is { Token: "tmdb-token" }, "a provider message cannot win the return-to-app race");
+        g.Host.PageLoaded(HostController.ReturnUrl);
+        g.Host.ReportMessage("{\"kind\":\"catalog-token\",\"token\":\"app-token\",\"language\":\"en-US\"}");
+        check(g.Remote.CatalogAuth is { Token: "app-token" }, "the reloaded app page can publish again");
+        g.Host.Dispose();
     }
 
     internal sealed class Fixture
@@ -109,6 +134,8 @@ internal static class HostCases
         public readonly Queue<RemoteCommand> Commands = new();
         public readonly List<string> Inputs = new(), Pages = new();
         public readonly List<HostPlayback> Playbacks = new();
+        public HostCatalogAuth? CatalogAuth;
+        public IReadOnlyList<HostProgressEntry> Progress = Array.Empty<HostProgressEntry>();
         public HostHealth? Health;
         private long sequence;
         public Remote(List<string> log) { this.log = log; }
@@ -118,6 +145,8 @@ internal static class HostCases
         public void ReportNativeInput(string value) => Inputs.Add(value);
         public void ReportProviderPage(string value) => Pages.Add(value);
         public void ReportProviderPlayback(HostPlayback value) => Playbacks.Add(value);
+        public void SetCatalogAuth(HostCatalogAuth? value) => CatalogAuth = value;
+        public void SetProgress(IReadOnlyList<HostProgressEntry> value) => Progress = value;
         public void PublishHostHealth(HostHealth value) => Health = value;
         public void SetActive(bool value) { }
         public void SetAppMode() => log.Add("app");

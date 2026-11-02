@@ -3,7 +3,7 @@ import { createCommandQueue } from "../src/phone/core/commands";
 import type { DirectStatus } from "../src/platform/directProtocol";
 
 const status = (mode: string) =>
-  ({ mode, hostRevision: 7, protocolVersion: 3 }) as DirectStatus;
+  ({ mode, hostRevision: 7, protocolVersion: 4 }) as DirectStatus;
 
 function fixture(fail?: {
   status: number;

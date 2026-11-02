@@ -40,6 +40,8 @@ try
     HostOwnershipCases.Run(Check);
     await JournalCases.Run(Check);
     await ProtocolCases.Run(Check);
+    await CatalogCases.Run(Check);
+    await SessionCases.Run(Check);
     var journalDirectory = Path.Combine(directory, "diagnostics");
     using (var journal = new CrashJournal(journalDirectory, server.HealthSnapshot))
     {
@@ -169,7 +171,7 @@ try
     Check((await Send("/tv/pairing", new { }, tv: true)).StatusCode == HttpStatusCode.Conflict, "pairing hidden during provider");
     Check((await Send("/api/command", new { type = "text", fieldId = "secret", text = "wrong mode" }, token)).StatusCode == HttpStatusCode.BadRequest, "provider rejects text");
     await Json(await Send("/api/command", new { type = "click" }, token)); server.SetActive(false);
-    Check(!server.TryDequeueNative(out _), "hide clears native queue"); Check((await Send("/api/state", token: token)).StatusCode == HttpStatusCode.Unauthorized, "hide revokes session");
+    Check(!server.TryDequeueNative(out _), "hide clears native queue"); Check((await Send("/api/state", token: token)).StatusCode == HttpStatusCode.ServiceUnavailable, "hide keeps the session and answers 503");
     server.SetActive(true); var expired = await Pair(); now = now.AddMinutes(3);
     Check((await Send("/tv/approve", new { id = expired.id }, tv: true)).StatusCode == HttpStatusCode.Conflict, "expired request rejected");
     Check((await Send("/api/command", new { type = "text", text = new string('a', 70000) }, token)).StatusCode == HttpStatusCode.RequestEntityTooLarge, "body bounded before auth");

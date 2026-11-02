@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using CineSphere.Cursor;
 using CineSphere.Direct.Remote;
 
@@ -25,7 +26,7 @@ public sealed class HostController : IDisposable
     private long generation, operation, playbackPollAt;
     private int pendingEvaluations, x, y;
     private bool active = true, videoPending, hardwareVideo, disposed;
-    private string? providerUrl;
+    private string? providerUrl, documentUrl;
     private readonly Queue<string> retiredOrder = new();
     private readonly HashSet<string> retiredUrls = new(StringComparer.Ordinal);
     private IDisposable? bannerTimer;
@@ -156,7 +157,59 @@ public sealed class HostController : IDisposable
             ReportPlayback(message);
             return;
         }
+        if (message.Contains("\"kind\":\"catalog-token\"") || message.Contains("\"kind\":\"progress\""))
+        {
+            ReportHandover(message);
+            return;
+        }
         ReportFocus(message);
+    }
+    private static readonly Regex ProgressKeyPattern = new("^(movie|tv):[1-9]\\d*(?::[1-9]\\d*:[1-9]\\d*)?$", RegexOptions.Compiled);
+    // The app hands over its catalog token and progress over the same rooted
+    // channel the provider page can reach. Provider-mode messages are ignored
+    // so an external page cannot overwrite either.
+    private void ReportHandover(string message)
+    {
+        // Mode alone is not enough: during the provider-to-app transition the
+        // old provider document can still post after the mode already flipped.
+        if (ProviderMode || (documentUrl != AppUrl && documentUrl != ReturnUrl))
+            return;
+        try
+        {
+            using var document = JsonDocument.Parse(message);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String)
+                return;
+            string name = kind.GetString() ?? "";
+            if (name == "catalog-token")
+            {
+                string token = root.TryGetProperty("token", out var tokenValue) && tokenValue.ValueKind == JsonValueKind.String ? tokenValue.GetString() ?? "" : "";
+                string language = root.TryGetProperty("language", out var languageValue) && languageValue.ValueKind == JsonValueKind.String ? languageValue.GetString() ?? "" : "";
+                if (token.Length > 4096 || language.Length > 16)
+                    return;
+                remote.SetCatalogAuth(new HostCatalogAuth(token, language));
+            }
+            else if (name == "progress")
+            {
+                if (!root.TryGetProperty("entries", out var entries) || entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() > 500)
+                    return;
+                var list = new List<HostProgressEntry>();
+                foreach (var entry in entries.EnumerateArray())
+                {
+                    if (entry.ValueKind != JsonValueKind.Object)
+                        return;
+                    string key = entry.TryGetProperty("key", out var keyValue) && keyValue.ValueKind == JsonValueKind.String ? keyValue.GetString() ?? "" : "";
+                    if (!ProgressKeyPattern.IsMatch(key))
+                        return;
+                    bool watched = entry.TryGetProperty("watched", out var watchedValue) && watchedValue.ValueKind == JsonValueKind.True;
+                    if (!entry.TryGetProperty("updatedAt", out var updatedValue) || updatedValue.ValueKind != JsonValueKind.Number || !updatedValue.TryGetInt64(out long updatedAt) || updatedAt < 0)
+                        return;
+                    list.Add(new HostProgressEntry(key, watched, updatedAt));
+                }
+                remote.SetProgress(list);
+            }
+        }
+        catch (JsonException) { }
     }
     private void ReportPlayback(string message)
     {
@@ -238,6 +291,9 @@ public sealed class HostController : IDisposable
     private bool ObsoletePage(string url) => url == AppUrl || url == ReturnUrl || url == "about:blank" || (retiredUrls.Contains(url) && url != providerUrl);
     public void PageLoaded(string url)
     {
+        // Track the loaded document even when the load is not a provider page:
+        // handover messages are only trusted from the app document.
+        documentUrl = url;
         if (disposed || !active || !ProviderMode || Suspended || ObsoletePage(url))
             return;
         Trace(HostStage.PageLoaded);

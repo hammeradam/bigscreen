@@ -5,7 +5,7 @@ test.beforeEach(async ({ request }) => {
   await request.post("/tv/disconnect", { headers, data: {} });
 });
 const appState = (overrides: Record<string, unknown> = {}) => ({
-  protocolVersion: 3,
+  protocolVersion: 4,
   hostRevision: 0,
   pairing: null,
   pending: null,
@@ -20,6 +20,7 @@ async function openMockPhone(
   browser: Browser,
   state: object,
   init?: () => void,
+  routes?: (phone: Page) => Promise<void>,
 ) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -37,6 +38,7 @@ async function openMockPhone(
     commands.push(route.request().postDataJSON());
     await route.fulfill({ json: { accepted: true, id: commands.length } });
   });
+  if (routes) await routes(phone);
   await phone.goto("/");
   return { context, phone, commands };
 }
@@ -283,6 +285,71 @@ test("phone controls native playback and TV mute UI stays in sync", async ({
         ),
     )
     .toBeLessThan(1.5);
+  await context.close();
+});
+
+test("a cast notice is shown without masking errors", async ({ browser }) => {
+  const { context, phone } = await openMockPhone(
+    browser,
+    appState({ notice: "That episode is not available." }),
+  );
+  await expect(phone.locator("#notice")).toHaveText(
+    "That episode is not available.",
+  );
+  await expect(phone.locator("#error")).toHaveText("");
+  await context.close();
+});
+
+test("the phone reconnects from a stored local token", async ({ browser }) => {
+  const { context, phone } = await openStoredPhone(browser, appState());
+  await expect(phone.locator("#connection")).toHaveText("Connected to your TV");
+  await expect(phone.locator("#pairing")).toBeHidden();
+  await phone.reload();
+  await expect(phone.locator("#connection")).toHaveText("Connected to your TV");
+  await context.close();
+});
+
+test("a paused TV keeps the stored token and says so", async ({ browser }) => {
+  const { context, phone } = await openStoredPhone(
+    browser,
+    appState(),
+    async (page) => {
+      await page.unroute("**/api/state");
+      await page.route("**/api/state", (route) =>
+        route.fulfill({ status: 503, json: { error: "sleeping" } }),
+      );
+    },
+  );
+  await expect(phone.locator("#error")).toContainText(
+    "The TV app is paused. Open CineSphere on the TV.",
+  );
+  await expect(phone.locator("#pairing")).toBeHidden();
+  expect(
+    await phone.evaluate(() => localStorage.getItem("cinesphere-session")),
+  ).toBe("fixture-session");
+  await expect(
+    phone.getByRole("button", { name: "Disconnect phone" }),
+  ).toBeEnabled();
+  await context.close();
+});
+
+test("disconnect clears the stored local token", async ({ browser }) => {
+  const { context, phone } = await openStoredPhone(
+    browser,
+    appState(),
+    async (page) => {
+      await page.route("**/api/disconnect", (route) =>
+        route.fulfill({ json: { accepted: true } }),
+      );
+    },
+  );
+  await expect(phone.locator("#connection")).toHaveText("Connected to your TV");
+  await phone.getByRole("button", { name: "Disconnect phone" }).click();
+  await expect
+    .poll(() =>
+      phone.evaluate(() => localStorage.getItem("cinesphere-session")),
+    )
+    .toBeNull();
   await context.close();
 });
 
@@ -732,6 +799,303 @@ test("phone touchpad preserves a fast drag and sends click after its final movem
     .toBe(120);
   await expect.poll(() => commands[commands.length - 1]?.type).toBe("click");
   expect(commands.filter((c) => c.type === "click")).toHaveLength(1);
+  await context.close();
+});
+
+async function openStoredPhone(
+  browser: Browser,
+  state: object,
+  routes?: (phone: Page) => Promise<void>,
+) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const phone = await context.newPage();
+  const commands: Array<Record<string, any>> = [];
+  await phone.addInitScript(() =>
+    localStorage.setItem("cinesphere-session", "fixture-session"),
+  );
+  await phone.route("**/api/state", (route) => route.fulfill({ json: state }));
+  await phone.route("**/api/command", async (route) => {
+    commands.push(route.request().postDataJSON());
+    await route.fulfill({ json: { accepted: true, id: commands.length } });
+  });
+  if (routes) await routes(phone);
+  await phone.goto("/");
+  return { context, phone, commands };
+}
+
+const movieSummary = {
+  type: "movie",
+  id: 348,
+  title: "Alien",
+  year: 1979,
+  rating: 8.1,
+};
+const showSummary = {
+  type: "tv",
+  id: 1399,
+  title: "Severance",
+  year: 2022,
+  rating: 8.7,
+};
+const catalogRoutes =
+  (details: Record<string, unknown>, episodes: unknown[] = []) =>
+  async (phone: Page) => {
+    const authorized = (route: import("@playwright/test").Route) =>
+      route.request().headers()["authorization"] === "Bearer fixture-session";
+    await phone.route("**/api/catalog/trending", (route) =>
+      authorized(route)
+        ? route.fulfill({ json: { results: [movieSummary, showSummary] } })
+        : route.fulfill({ status: 401, json: { error: "unauthorized" } }),
+    );
+    await phone.route("**/api/catalog/search**", (route) =>
+      authorized(route)
+        ? route.fulfill({ json: { results: [movieSummary, showSummary] } })
+        : route.fulfill({ status: 401, json: { error: "unauthorized" } }),
+    );
+    await phone.route("**/api/catalog/title**", (route) =>
+      authorized(route)
+        ? route.fulfill({ json: details })
+        : route.fulfill({ status: 401, json: { error: "unauthorized" } }),
+    );
+    await phone.route("**/api/catalog/season**", (route) =>
+      authorized(route)
+        ? route.fulfill({ json: { episodes } })
+        : route.fulfill({ status: 401, json: { error: "unauthorized" } }),
+    );
+  };
+
+test("browse searches and casts a movie", async ({ browser }) => {
+  const movieDetails = {
+    summary: movieSummary,
+    overview: "A crew answers a distress call.",
+    genres: ["Horror"],
+    runtime: 117,
+    seasons: [],
+    progress: {},
+  };
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState(),
+    undefined,
+    catalogRoutes(movieDetails),
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone.getByLabel("Search the TV catalog").fill("alien");
+  await phone.getByRole("button", { name: /Alien/ }).click();
+  await phone.getByRole("button", { name: "Play on TV" }).click();
+  await expect(phone.getByText("Starting on TV…")).toBeVisible();
+  await expect
+    .poll(() => commands.find((command) => command.type === "cast"))
+    .toMatchObject({
+      action: "play",
+      titleType: "movie",
+      titleId: 348,
+    });
+  await context.close();
+});
+
+test("browse resumes a show at its in-progress episode", async ({
+  browser,
+}) => {
+  const episodes = [1, 2, 3].map((number) => ({
+    season: 1,
+    number,
+    title: `Episode ${number}`,
+    airDate: "2022-02-18",
+  }));
+  const showDetails = {
+    summary: showSummary,
+    overview: "Work and life are severed.",
+    genres: ["Drama"],
+    runtime: 50,
+    seasons: [{ number: 1, name: "Season 1", episodeCount: 3 }],
+    progress: { "tv:1399:1:2": { watched: false, updatedAt: 5 } },
+  };
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState(),
+    undefined,
+    catalogRoutes(showDetails, episodes),
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone.getByRole("button", { name: /Severance/ }).click();
+  await expect(
+    phone.getByRole("button", { name: "Continue S1E2" }),
+  ).toBeVisible();
+  await phone.getByRole("button", { name: "Continue S1E2" }).click();
+  await expect
+    .poll(() => commands.find((command) => command.type === "cast"))
+    .toMatchObject({
+      action: "play",
+      titleType: "tv",
+      titleId: 1399,
+      season: 1,
+      episode: 2,
+    });
+  await context.close();
+});
+
+test("browse is disabled while the TV is in the player", async ({
+  browser,
+}) => {
+  const movieDetails = {
+    summary: movieSummary,
+    seasons: [],
+    progress: {},
+  };
+  const { context, phone } = await openMockPhone(
+    browser,
+    appState({ mode: "provider" }),
+    undefined,
+    catalogRoutes(movieDetails),
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone.getByRole("button", { name: /Alien/ }).click();
+  await expect(
+    phone.getByText("Return to CineSphere on the TV first."),
+  ).toBeVisible();
+  await expect(
+    phone.getByRole("button", { name: "Play on TV" }),
+  ).toBeDisabled();
+  await expect(
+    phone.getByRole("button", { name: "Open on TV" }),
+  ).toBeDisabled();
+  await context.close();
+});
+
+test("a season fetch failure leaves the details usable", async ({
+  browser,
+}) => {
+  const showDetails = {
+    summary: showSummary,
+    overview: "Work and life are severed.",
+    seasons: [{ number: 1, name: "Season 1", episodeCount: 3 }],
+    progress: {},
+  };
+  const routes = async (phone: Page) => {
+    await catalogRoutes(showDetails)(phone);
+    await phone.unroute("**/api/catalog/season**");
+    await phone.route("**/api/catalog/season**", (route) =>
+      route.fulfill({ status: 502, json: { error: "catalog-unavailable" } }),
+    );
+  };
+  const { context, phone } = await openMockPhone(
+    browser,
+    appState(),
+    undefined,
+    routes,
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone.getByRole("button", { name: /Severance/ }).click();
+  await expect(phone.getByRole("heading", { name: "Severance" })).toBeVisible();
+  await expect(
+    phone.getByText("The catalog is unavailable right now."),
+  ).toBeVisible();
+  await context.close();
+});
+
+test("browse opens a movie on the TV through the real host", async ({
+  page,
+  browser,
+}) => {
+  const { phone, context } = await connect(page, browser);
+  const dune = {
+    type: "movie",
+    id: 693134,
+    title: "Dune: Part Two",
+    year: 2024,
+  };
+  const movieDetails = {
+    summary: dune,
+    overview: "Paul unites with the Fremen.",
+    genres: ["Science Fiction"],
+    runtime: 166,
+    seasons: [],
+    progress: {},
+  };
+  await phone.route("**/api/catalog/trending", (route) =>
+    route.fulfill({ json: { results: [dune] } }),
+  );
+  await phone.route("**/api/catalog/search**", (route) =>
+    route.fulfill({ json: { results: [dune] } }),
+  );
+  await phone.route("**/api/catalog/title**", (route) =>
+    route.fulfill({ json: movieDetails }),
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone.getByRole("button", { name: /Dune: Part Two/ }).click();
+  await phone.getByRole("button", { name: "Open on TV" }).click();
+  await expect(page.locator('[data-focus="details-play"]')).toBeVisible();
+  await context.close();
+});
+
+test("browse plays a show episode on the TV through the real host", async ({
+  page,
+  browser,
+}) => {
+  const { phone, context } = await connect(page, browser);
+  const show = {
+    type: "tv",
+    id: 100088,
+    title: "The Last of Us",
+    year: 2023,
+  };
+  const details = {
+    summary: show,
+    overview: "Joel and Ellie travel across America.",
+    genres: ["Drama"],
+    runtime: 81,
+    seasons: [{ number: 1, name: "Season 1", episodeCount: 9 }],
+    progress: { "tv:100088:1:1": { watched: true, updatedAt: 5 } },
+  };
+  const episodes = Array.from({ length: 9 }, (_, index) => ({
+    season: 1,
+    number: index + 1,
+    title: `Episode ${index + 1}`,
+    airDate: "2023-01-15",
+  }));
+  await phone.route("**/api/catalog/trending", (route) =>
+    route.fulfill({ json: { results: [show] } }),
+  );
+  await phone.route("**/api/catalog/search**", (route) =>
+    route.fulfill({ json: { results: [show] } }),
+  );
+  await phone.route("**/api/catalog/title**", (route) =>
+    route.fulfill({ json: details }),
+  );
+  await phone.route("**/api/catalog/season**", (route) =>
+    route.fulfill({ json: { episodes } }),
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone.getByRole("button", { name: /The Last of Us/ }).click();
+  await phone.getByRole("button", { name: "Play S1E2" }).click();
+  await expect(
+    page.getByRole("heading", { name: "The Last of Us" }),
+  ).toBeVisible();
+  await expect(page.getByText("Opening player…")).toBeVisible();
+  await context.close();
+});
+
+test("the TV forgets a remembered phone from Settings", async ({
+  page,
+  browser,
+}) => {
+  const { phone, context } = await connect(page, browser);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Forget phone" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "A remembered phone keeps access until forgotten. This connection is unencrypted local HTTP.",
+    ),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Forget phone" }).click();
+  await expect(phone.getByLabel("Phone name")).toBeVisible();
   await context.close();
 });
 

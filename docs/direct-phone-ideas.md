@@ -26,16 +26,18 @@ Context: [Direct phone controls](direct-phone.md).
 - `RemoteProtocol.ValidateCommand` accepts a narrow command set: six keys,
   mouse click and pointer deltas in provider mode; the same keys plus
   play/pause/mute, relative seek up to 60 seconds, absolute `position` up to
-  86400 seconds, and field text in app mode.
+  86400 seconds, field text, and a validated `cast` command (action, title
+  type, numeric id, optional season/episode) in app mode.
   A new command means a protocol version bump and host validation. Protocol
-  version 3 adds the absolute `position` command.
+  version 3 adds the absolute `position` command; version 4 adds `cast`.
 - The phone page polls `/api/state` every 800 ms while connected and 2.5 s while
   disconnected. Commands are queued in the page (8 deep) and in the host.
 - Transport is unencrypted local HTTP, restricted to trusted Wi-Fi. The page is
   served from the TV, not from a public origin.
-- One phone can be paired at a time. Hiding or leaving the Direct app revokes
-  pairing; the phone keeps its token in `sessionStorage`, so reloading works but
-  closing the tab usually means pairing again.
+- One phone is remembered at a time. A pairing lasts 30 days after its last
+  use and reconnects silently across tab closes and TV app restarts; either
+  device can forget it. Hiding the app keeps the pairing but rejects pending
+  pairing and discards unsent actions.
 - Each added command needs host integration coverage in
   `native/direct-tests` and, where visible, a phone test in
   `tests/direct/phone.spec.ts`.
@@ -50,10 +52,10 @@ Context: [Direct phone controls](direct-phone.md).
 | Haptics | Implemented | S | Android-only support |
 | One-handed / larger layouts | Won't do | — | — |
 | Pause polling when hidden + quality indicator | Implemented | S | None |
-| Browse and cast from the phone | Medium | L | Catalog endpoint + open command |
+| Browse and cast from the phone | Implemented | L | Catalog endpoint + cast command |
 | Now-playing card and Next episode | Medium | M | Richer state + next command |
 | Live typing and field navigation | Medium | M | New text command |
-| Persistent pairing / auto-reconnect | Medium | M–L | Token policy + security review |
+| Persistent pairing / auto-reconnect | Implemented | M–L | 30-day sliding token |
 | Tracks, speed and sleep timer | Won't do | — | Not needed (decided 2026-11-02) |
 | Push instead of polling | Medium | M–L | Auth-safe streaming |
 | HTTPS and secure context | Bigger | L | Certificate trust UX |
@@ -129,6 +131,10 @@ interval.
 
 ### Browse and cast from the phone
 
+**Status:** implemented 2026-11-02. App-mode casting only; the phone shows a
+notice while a provider is open. Shows resume the in-progress or next unwatched
+episode from TV progress; the phone only displays watched marks.
+
 **What:** search and browse the catalog on the phone, then start a title on the
 TV. **Why:** this is the biggest usability gain. The phone keyboard vastly beats
 the TV on-screen keyboard, and the companion becomes useful before playback.
@@ -164,6 +170,9 @@ input (IME) and rapid keystrokes need coalescing; protocol text limits and
 secret scrubbing must remain intact.
 
 ### Persistent pairing / auto-reconnect
+
+**Status:** implemented 2026-11-02 (30-day sliding expiry; silent reconnect;
+Forget on both devices; no token rotation or multi-device registry).
 
 **What:** remember a phone across tab closes and app restarts, with an explicit
 Forget/Revoke action. **Why:** pairing again after every break in use is the

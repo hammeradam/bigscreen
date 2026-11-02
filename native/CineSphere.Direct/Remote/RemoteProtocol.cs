@@ -16,6 +16,11 @@ public sealed class RemoteCommand
     public double? Position { get; set; }
     public double Dx { get; set; }
     public double Dy { get; set; }
+    public string? Action { get; set; }
+    public string? TitleType { get; set; }
+    public long? TitleId { get; set; }
+    public int? Season { get; set; }
+    public int? Episode { get; set; }
     public long HostRevision { get; set; }
     public long AcceptedAt { get; set; }
 }
@@ -37,7 +42,7 @@ public sealed class RemoteRequestError : Exception
 
 public static class RemoteProtocol
 {
-    public const int Version = 3;
+    public const int Version = 4;
     public const int QueueLimit = 128;
     public const int LaunchLimit = 4;
     public const int TextLimit = 8192;
@@ -64,14 +69,23 @@ public static class RemoteProtocol
         bool key = command.Type == "key" && command.Key is "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown" or "Enter" or "Escape";
         bool position = command.Type == "position" && command.Position is double seconds && double.IsFinite(seconds) && seconds >= 0 && seconds <= PositionLimit;
         bool transport = command.Type is "play" or "pause" or "mute" || position || (command.Type == "seek" && double.IsFinite(command.Delta) && Math.Abs(command.Delta) <= 60);
+        bool cast = command.Type == "cast"
+            && command.Action is "play" or "open"
+            && command.TitleType is "movie" or "tv"
+            && command.TitleId is long titleId && titleId is >= 1 and <= 1_000_000_000
+            && (command.Season is null || command.Season is >= 1 and <= 1000)
+            && (command.Episode is null || command.Episode is >= 1 and <= 1000)
+            && (command.TitleType == "movie" || command.Action == "open" || (command.Season != null && command.Episode != null))
+            && (command.TitleType == "tv" || (command.Season == null && command.Episode == null));
         bool valid = mode == "provider"
             ? key || transport || command.Type == "click" || (command.Type == "pointer" && double.IsFinite(command.Dx) && double.IsFinite(command.Dy) && Math.Abs(command.Dx) <= 200 && Math.Abs(command.Dy) <= 200)
-            : key || transport || (command.Type == "text" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length <= TextLimit);
+            : key || transport || cast || (command.Type == "text" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length <= TextLimit);
         if (!valid) throw new RemoteRequestError(400);
         // Drop irrelevant client properties, so secrets cannot hitchhike on navigation commands.
         if (command.Type != "text") { command.Text = null; command.FieldId = null; }
         if (command.Type != "key") command.Key = null;
         if (command.Type != "position") command.Position = null;
+        if (command.Type != "cast") { command.Action = null; command.TitleType = null; command.TitleId = null; command.Season = null; command.Episode = null; }
     }
     public static bool HasRevision(JsonElement body) => body.ValueKind == JsonValueKind.Object && body.TryGetProperty("hostRevision", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _);
     public static long Revision(JsonElement body) => body.GetProperty("hostRevision").GetInt64();

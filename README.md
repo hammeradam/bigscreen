@@ -39,7 +39,7 @@ npm run build
 npm run build:direct
 ```
 
-`npm run build` produces the classic deferred IIFE web bundle in `dist/` that Direct hosts. The phone companion is a React app built by `npm run build:phone` into `dist-phone/`; its source lives in `src/phone`. `npm run build:direct` builds both bundles, copies them into the native app, runs the native integration checks, and writes `artifacts/CineSphere-Direct-0.1.0-dev.tpk` with the SDK's development signature. No command signs with the TV profile, installs, or contacts a TV.
+`npm run build` produces the classic deferred IIFE web bundle in `dist/` that Direct hosts. The phone companion is a React app built by `npm run build:phone` into `dist-phone/`; its source lives in `src/phone`. `npm run build:direct` builds both bundles, copies them into the native app, runs the native integration checks, and writes `artifacts/CineSphere-Direct-0.1.0-dev.tpk` with the SDK's development signature. `npm run build:tv` does the same, signs with the `bigscreen` profile, installs over the existing app on the connected TV, launches it and checks startup health; see [Update CineSphere Direct on the TV](#update-cinesphere-direct-on-the-tv). No other command signs with the TV profile, installs, or contacts a TV.
 
 CineSphere Direct targets **Tizen 9+**; the web bundle is compiled for Chromium 76 or later. The former WGT edition was removed on 2026-11-01. The existing signed WGT artifact is retained only as a rollback and is no longer built.
 
@@ -48,6 +48,31 @@ CineSphere Direct targets **Tizen 9+**; the web bundle is compiled for Chromium 
 These steps update **CineSphere Direct** (`org.cinesphere.direct`), the native Tizen 9+ edition currently used on the Samsung **QE65S90FATXXH**. Direct is the only installable edition and has no automatic in-app updater.
 
 Run the commands from this repository on the configured Mac. The TV must be on, reachable on the local network and in Developer Mode with this Mac allowed. The existing `bigscreen` Samsung signing profile must include this TV. The local .NET 6/Tizen workload and npm dependencies must already be installed; see [Direct setup](docs/direct-phone.md).
+
+### One command
+
+```sh
+npm run build:tv
+```
+
+This builds the TV web app and the phone remote, copies both into the native app, runs the native integration checks, builds the Tizen package, signs it with the `bigscreen` profile, installs it over the existing app without uninstalling, launches it and checks the startup heartbeats through the loopback-only diagnostic endpoint. The signed package is written to `artifacts/tv-update/`. The `tizen` and `sdb` CLIs must be on `PATH`.
+
+| Option | Effect |
+| --- | --- |
+| `--no-tests` | Skip the native integration checks. |
+| `--no-sign` | Build the unsigned development package only. |
+| `--no-deploy` | Build and sign only; do not contact a TV. |
+| `--profile NAME` | Signing profile (default `bigscreen`). |
+| `--device TARGET` | Select a TV by serial (`IP:port`) or `sdb devices` name. |
+| `--connect ADDR` | Run `sdb connect ADDR` before looking for the TV. |
+
+Pass options after `--`, for example `npm run build:tv -- --no-deploy`. `DIRECT_DOTNET` overrides the .NET 6 SDK (default: `.local/dotnet6/dotnet`).
+
+The script does not run the unit, browser or device suites. Run `npm run check` for those; see [Checks](#checks).
+
+### Manual update
+
+If the unified script cannot be used, run the same steps by hand.
 
 1. Check that the intended TV is connected:
 
@@ -173,4 +198,4 @@ See [the persisted review and roadmap](docs/improvement-roadmap.md) and [phase 1
 
 Whole-codebase review: [findings and remaining limitations](docs/reviews/2026-10-29-codebase-review.md).
 
-Direct phone remote: [build, pairing and local-network limitations](docs/direct-phone.md). The separate Tizen 9+ Direct edition serves the phone UI itself and supports TV-approved pairing, text entry, button or swipe-touchpad navigation, native and provider playback control, and provider touchpad control. In Direct, Play opens external providers immediately in full-screen cursor mode, with no mode chooser or persistent instruction bar; the pointer hides after five idle seconds. QE65S90F/Tizen 9.0 LAN and VidSrc playback/control checks are recorded in [device validation](docs/reviews/2026-10-30-device-validation.md).
+Direct phone remote: [build, pairing and local-network limitations](docs/direct-phone.md). The separate Tizen 9+ Direct edition serves the phone UI itself and supports TV-approved pairing that is remembered for 30 days of use (silent reconnect across tab closes and TV restarts, forgettable from either device), text entry, button or swipe-touchpad navigation, native and provider playback control, provider touchpad control, and browsing the catalog with Play on TV / Open on TV casting. In Direct, Play opens external providers immediately in full-screen cursor mode, with no mode chooser or persistent instruction bar; the pointer hides after five idle seconds. QE65S90F/Tizen 9.0 LAN and VidSrc playback/control checks are recorded in [device validation](docs/reviews/2026-10-30-device-validation.md).
