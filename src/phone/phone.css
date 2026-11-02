@@ -291,3 +291,53 @@ small {
 .browse-status {
   color: #9fd7a8;
 }
+
+#now-playing {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: #15212d;
+  border: 1px solid #3c4b58;
+  border-radius: 14px;
+  padding: 10px;
+  margin-top: 20px;
+}
+#now-playing img {
+  width: 64px;
+  height: 96px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #0b131a;
+  flex: none;
+}
+#now-playing > div {
+  flex: 1;
+  min-width: 0;
+}
+#now-playing h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+#now-playing p {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+}
+#now-playing button {
+  min-height: 44px;
+  padding: 10px 14px;
+  background: #eac38b;
+  border-color: #eac38b;
+  color: #101923;
+}
+.now-playing-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: #3a4854;
+  overflow: hidden;
+  margin: 0 0 8px;
+}
+.now-playing-progress span {
+  display: block;
+  height: 100%;
+  background: #eac38b;
+}

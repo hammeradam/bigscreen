@@ -393,6 +393,78 @@ test("provider playback shows the scrubber and sends an absolute position", asyn
   await context.close();
 });
 
+const nowPlaying = {
+  title: "The Last of Us",
+  poster: "https://image.tmdb.org/t/p/w342/poster.jpg",
+  type: "tv",
+  season: 2,
+  episode: 5,
+  episodeTitle: "When We Are in Need",
+  hasNext: true,
+};
+
+test("shows the now-playing card and sends next", async ({ browser }) => {
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState({
+      mode: "provider",
+      title: "VidSrc player",
+      nowPlaying,
+      playback: { playing: true, time: 60, duration: 120, muted: false },
+    }),
+  );
+  await expect(phone.locator("#now-playing h3")).toHaveText("The Last of Us");
+  await expect(phone.locator("#now-playing img")).toHaveAttribute(
+    "src",
+    nowPlaying.poster,
+  );
+  await expect(phone.locator("#now-playing")).toContainText(
+    "S2 · E5 · When We Are in Need",
+  );
+  await expect(
+    phone.locator("#now-playing [role=progressbar]"),
+  ).toHaveAttribute("aria-valuenow", "60");
+  await expect(
+    phone.locator("#now-playing [role=progressbar]"),
+  ).toHaveAttribute("aria-valuemax", "120");
+  await phone.getByRole("button", { name: "Next episode" }).click();
+  await expect
+    .poll(() => commands.some((command) => command.type === "next"))
+    .toBe(true);
+  await context.close();
+});
+
+test("hides the now-playing card without now-playing and hides next for movies", async ({
+  browser,
+}) => {
+  const absent = await openMockPhone(browser, appState());
+  await expect(absent.phone.locator("#now-playing")).toBeHidden();
+  await absent.context.close();
+
+  const movie = await openMockPhone(
+    browser,
+    appState({
+      mode: "provider",
+      nowPlaying: {
+        ...nowPlaying,
+        type: "movie",
+        season: null,
+        episode: null,
+        episodeTitle: null,
+        hasNext: false,
+      },
+    }),
+  );
+  await expect(movie.phone.locator("#now-playing h3")).toHaveText(
+    "The Last of Us",
+  );
+  await expect(movie.phone.locator("#now-playing p")).toHaveCount(0);
+  await expect(
+    movie.phone.getByRole("button", { name: "Next episode" }),
+  ).toHaveCount(0);
+  await movie.context.close();
+});
+
 test("a two-finger swipe seeks during provider playback", async ({
   browser,
 }) => {

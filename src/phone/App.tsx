@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Browse } from "./components/Browse";
 import { Dpad } from "./components/Dpad";
 import { LayoutSwitch } from "./components/LayoutSwitch";
+import { NowPlayingCard } from "./components/NowPlaying";
 import { Pairing } from "./components/Pairing";
 import { Playback } from "./components/Playback";
 import { TextEntry } from "./components/TextEntry";
@@ -111,6 +112,14 @@ export default function App() {
             status={remote.status}
             disabled={!remote.connected}
             command={remote.actions.command}
+          />
+          <NowPlayingCard
+            nowPlaying={remote.status?.nowPlaying ?? null}
+            playback={playback}
+            seekValue={remote.seekValue}
+            seekMax={remote.seekMax}
+            disabled={!remote.connected}
+            onNext={() => void remote.actions.command({ type: "next" })}
           />
           <Playback
             playback={playback}
