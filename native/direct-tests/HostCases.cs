@@ -24,7 +24,7 @@ internal static class HostCases
         f.Host.OpenProvider("https://vidsrc.buzz/embed/tv/100088/2/5", "launch-1");
         check(f.Remote.Activations.SequenceEqual(new[] { "launch-1" }), "the launched provider activates its matching context");
         f.Host.OpenProvider("https://vidsrc.buzz/embed/tv/100088/2/5", "launch-2");
-        check(f.Remote.Activations.Last() == "launch-2", "a provider without a matching context activates nothing");
+        check(f.Remote.Activations.Last() == "launch-2", "an accepted launch forwards its id to the session");
         f.Host.OpenProvider("https://www.cinezo.st/watch/tv/100088", "launch-3");
         check(f.Remote.Activations.Last() == "launch-2", "a rejected provider URL does not activate a context");
         f.Log.Clear();

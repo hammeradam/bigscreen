@@ -149,7 +149,10 @@ public sealed class RemoteSession : IDisposable
             }
             else
             {
+                // The pending context was published for a launch that is not
+                // opening; discard it so a later activation cannot revive it.
                 activeContext = null;
+                pendingContext = null;
             }
         }
     }

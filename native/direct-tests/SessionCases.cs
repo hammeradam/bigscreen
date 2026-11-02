@@ -193,6 +193,16 @@ internal static class SessionCases
         server.UpdateProviderState("VidSrc player");
         var cancelled = await fixture.Json(await fixture.Send("/api/state", token: token), check);
         check(cancelled.GetProperty("nowPlaying").ValueKind == JsonValueKind.Null, "a cancelled launch has no provider card");
+
+        server.SetAppMode();
+        server.SetProviderContext(new HostProviderContext("launch-1", nowPlaying, "tv", 5, 2, 6));
+        server.ActivateProviderContext("launch-2");
+        server.UpdateProviderState("VidSrc player");
+        var mismatched = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(mismatched.GetProperty("nowPlaying").ValueKind == JsonValueKind.Null, "a mismatched launch does not activate the pending context");
+        server.ActivateProviderContext("launch-1");
+        var noResurrection = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(noResurrection.GetProperty("nowPlaying").ValueKind == JsonValueKind.Null, "a mismatched launch consumes the pending context");
     }
 
     private sealed class FakeStore : IPhoneSessionStore
