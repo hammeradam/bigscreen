@@ -104,7 +104,7 @@ test("automatic loading continues from the first appended title when More titles
   const cards = page.locator(".catalog-grid .media-card");
   await expect(cards).toHaveCount(20);
   await cards.nth(12).focus();
-  expect(requested).toEqual([1, 2]);
+  await expect.poll(() => requested).toEqual([1, 2]);
   // Keep pressing Down while page 2 is in flight so focus reaches More titles.
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
