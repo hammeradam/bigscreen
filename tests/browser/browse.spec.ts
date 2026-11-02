@@ -150,7 +150,7 @@ test("automatic loading failure moves focus from More titles to Try again", asyn
   const cards = page.locator(".catalog-grid .media-card");
   await expect(cards).toHaveCount(20);
   await cards.nth(12).focus();
-  expect(requested).toEqual([1, 2]);
+  await expect.poll(() => requested).toEqual([1, 2]);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(page.locator('[data-focus="browse-more"]')).toBeFocused();
