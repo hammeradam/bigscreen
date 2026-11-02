@@ -403,11 +403,11 @@ public sealed class HostController : IDisposable
     {
         if (disposed || !active)
             return;
-        // Only the context published for this exact launch may caption the
-        // provider, even when the URL itself is rejected below.
-        remote.ActivateProviderContext(launchId ?? "");
         if (!CursorPolicy.Allowed(url))
             return;
+        // Only the context published for this exact launch may caption the
+        // provider that is actually opening.
+        remote.ActivateProviderContext(launchId ?? "");
         Advance(HostMode.ProviderLoading, url);
         Trace(HostStage.ProviderOpen);
         surface.Evaluate("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-provider-opening'));");
