@@ -22,7 +22,6 @@ import {
 } from "./types";
 import { captureScroll, type ViewMemory } from "./lib/viewMemory";
 import { isWatched } from "./lib/progress";
-import { image } from "./lib/tmdb";
 import { storage } from "./lib/storage";
 import { Button, Loading, Modal } from "./components/UI";
 import { Brand } from "./components/Brand";
@@ -31,7 +30,10 @@ import { isDirectHost } from "./platform/runtime";
 import type { RemoteCommand } from "./platform/directProtocol";
 import { postNativeMessage } from "./platform/nativeBridge";
 import { setPhoneNotice } from "./features/phone/controller";
-import { publishNowPlaying } from "./features/phone/nowPlaying";
+import {
+  nativeNowPlaying,
+  publishNowPlaying,
+} from "./features/phone/nowPlaying";
 import {
   catalogTokenMessage,
   progressMessage,
@@ -271,22 +273,15 @@ export default function App() {
     })();
   }, [client, controller, initial.next, navigate, queryClient, ready]);
   useEffect(() => {
-    if (playback?.provider !== "native") {
-      publishNowPlaying(null);
-      return;
-    }
-    const media = playback.media;
-    const episode = playback.episode;
-    const series = media.type === "tv";
-    publishNowPlaying({
-      title: media.title.slice(0, 160),
-      poster: image(media.poster, "w342") ?? null,
-      type: media.type,
-      season: series ? (episode?.season ?? null) : null,
-      episode: series ? (episode?.number ?? null) : null,
-      episodeTitle: series ? (episode?.title.slice(0, 160) ?? null) : null,
-      hasNext: Boolean(nextPlayback),
-    });
+    publishNowPlaying(
+      playback?.provider === "native"
+        ? nativeNowPlaying(
+            playback.media,
+            playback.episode,
+            Boolean(nextPlayback),
+          )
+        : null,
+    );
     return () => publishNowPlaying(null);
   }, [playback, nextPlayback]);
   const homeResult = useQuery({
