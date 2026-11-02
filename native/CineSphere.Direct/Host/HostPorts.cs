@@ -31,6 +31,9 @@ public interface IUiScheduler { IDisposable Schedule(TimeSpan delay, Action acti
 // no top-level video (for example, when it failed over to a cross-origin frame).
 public sealed record HostPlayback(bool Present, bool Playing, double Time, double Duration, bool Muted);
 public sealed record HostNowPlaying(string Title, string? Poster, string Type, int? Season, int? Episode, string? EpisodeTitle, bool HasNext);
+// Published by the app just before it opens a provider. It is activated only
+// for the launch id it names, so a stale page can never caption a new provider.
+public sealed record HostProviderContext(string LaunchId, HostNowPlaying NowPlaying, string TitleType, long TitleId, int? NextSeason, int? NextEpisode);
 public sealed record HostCatalogAuth(string Token, string Language);
 public sealed record HostProgressEntry(string Key, bool Watched, long UpdatedAt);
 public interface IHostRemote
@@ -42,6 +45,9 @@ public interface IHostRemote
     void ReportProviderPage(string value);
     void ReportProviderPlayback(HostPlayback value);
     void SetNowPlaying(HostNowPlaying? value);
+    void SetProviderContext(HostProviderContext value);
+    void ActivateProviderContext(string launchId);
+    void ClearProviderContext();
     void SetCatalogAuth(HostCatalogAuth? value);
     void SetProgress(IReadOnlyList<HostProgressEntry> value);
     void PublishHostHealth(HostHealth value);

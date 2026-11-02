@@ -162,7 +162,25 @@ public sealed class HostController : IDisposable
             ReportHandover(message);
             return;
         }
+        if (message.Contains("\"kind\":\"provider-context\""))
+        {
+            ReportProviderContext(message);
+            return;
+        }
         ReportFocus(message);
+    }
+    // The app document is the only trusted publisher. The query is ignored so
+    // both the plain app URL and the player-return URLs qualify, while provider
+    // pages never do.
+    public static bool IsAppDocument(string? url)
+    {
+        if (url == null || !Uri.TryCreate(url, UriKind.Absolute, out var candidate)
+            || !Uri.TryCreate(AppUrl, UriKind.Absolute, out var app))
+            return false;
+        return string.Equals(candidate.Scheme, app.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(candidate.Host, app.Host, StringComparison.OrdinalIgnoreCase)
+            && candidate.Port == app.Port
+            && candidate.AbsolutePath == app.AbsolutePath;
     }
     private static readonly Regex ProgressKeyPattern = new("^(movie|tv):[1-9]\\d*(?::[1-9]\\d*:[1-9]\\d*)?$", RegexOptions.Compiled);
     // The app hands over its catalog token and progress over the same rooted
@@ -172,7 +190,7 @@ public sealed class HostController : IDisposable
     {
         // Mode alone is not enough: during the provider-to-app transition the
         // old provider document can still post after the mode already flipped.
-        if (ProviderMode || (documentUrl != AppUrl && documentUrl != ReturnUrl))
+        if (ProviderMode || !IsAppDocument(documentUrl))
             return;
         try
         {
@@ -208,6 +226,20 @@ public sealed class HostController : IDisposable
                 }
                 remote.SetProgress(list);
             }
+        }
+        catch (JsonException) { }
+    }
+    // The context may arrive after the launch already opened the provider (the
+    // session activates it then), so only the document, not the mode, gates it.
+    private void ReportProviderContext(string message)
+    {
+        if (!IsAppDocument(documentUrl))
+            return;
+        try
+        {
+            using var document = JsonDocument.Parse(message);
+            if (RemoteProtocol.TryProviderContext(document.RootElement, out var context))
+                remote.SetProviderContext(context);
         }
         catch (JsonException) { }
     }
@@ -288,7 +320,7 @@ public sealed class HostController : IDisposable
         }) + "));try{const e=document.activeElement;const s=getComputedStyle(e);window.cinesphereDirect.postMessage(JSON.stringify({key:" + JsonSerializer.Serialize(key) + ",active:e.dataset.focus,hasFocus:document.hasFocus(),matches:e.matches(':focus'),outline:s.outline,rect:e.getBoundingClientRect().toJSON()}))}catch(_){}})()");
         remote.RecordKeyAcknowledged(sequence);
     }
-    private bool ObsoletePage(string url) => url == AppUrl || url == ReturnUrl || url == "about:blank" || (retiredUrls.Contains(url) && url != providerUrl);
+    private bool ObsoletePage(string url) => IsAppDocument(url) || url == "about:blank" || (retiredUrls.Contains(url) && url != providerUrl);
     public void PageLoaded(string url)
     {
         // Track the loaded document even when the load is not a provider page:
@@ -362,14 +394,19 @@ public sealed class HostController : IDisposable
             return;
         }
         if (remote.TryDequeueProviderLaunch(out var launch) && !remote.IsLaunchCancelled(launch.LaunchId))
-            OpenProvider(launch.Url);
+            OpenProvider(launch.Url, launch.LaunchId);
         for (int count = 0; count < 8 && remote.TryDequeueNative(out var command); count++)
             NativeCommand(command);
         Publish();
     }
-    public void OpenProvider(string url)
+    public void OpenProvider(string url, string? launchId = null)
     {
-        if (disposed || !active || !CursorPolicy.Allowed(url))
+        if (disposed || !active)
+            return;
+        // Only the context published for this exact launch may caption the
+        // provider, even when the URL itself is rejected below.
+        remote.ActivateProviderContext(launchId ?? "");
+        if (!CursorPolicy.Allowed(url))
             return;
         Advance(HostMode.ProviderLoading, url);
         Trace(HostStage.ProviderOpen);

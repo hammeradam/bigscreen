@@ -10,6 +10,9 @@ internal static class HostCases
         f.Host.Initialize();
         check(f.Log.SequenceEqual(new[] { "load:" + HostController.AppUrl, "hide-banner", "focus-app" }), "host startup preserves load/banner/focus order");
         f.Host.PageLoaded(HostController.AppUrl);
+        var context = "{\"kind\":\"provider-context\",\"launchId\":\"launch-1\",\"nowPlaying\":{\"title\":\"The Last of Us\",\"poster\":\"https://image.tmdb.org/t/p/w342/p.jpg\",\"type\":\"tv\",\"season\":2,\"episode\":5,\"episodeTitle\":\"When We Are in Need\",\"hasNext\":true},\"titleType\":\"tv\",\"titleId\":100088,\"next\":{\"season\":2,\"episode\":6}}";
+        f.Host.ReportMessage(context);
+        check(f.Remote.Contexts.Count == 1 && f.Remote.Contexts[0].LaunchId == "launch-1", "the app can publish a provider context");
         f.Host.ReportMessage("{\"kind\":\"catalog-token\",\"token\":\"tmdb-token\",\"language\":\"en-US\"}");
         check(f.Remote.CatalogAuth is { Token: "tmdb-token", Language: "en-US" }, "the app can publish the catalog token");
         f.Host.ReportMessage("{\"kind\":\"progress\",\"entries\":[{\"key\":\"tv:5:1:2\",\"watched\":true,\"updatedAt\":10}]}");
@@ -17,6 +20,11 @@ internal static class HostCases
         f.Host.ReportMessage("{\"kind\":\"progress\",\"entries\":[{\"key\":\"bad\",\"watched\":true,\"updatedAt\":10}]}");
         check(f.Remote.Progress.Count == 1, "an invalid progress key is dropped");
         check(f.Remote.Inputs.All(value => !value.Contains("tmdb-token")), "the catalog token never reaches native input diagnostics");
+        f.Log.Clear();
+        f.Host.OpenProvider("https://vidsrc.buzz/embed/tv/100088/2/5", "launch-1");
+        check(f.Remote.Activations.SequenceEqual(new[] { "launch-1" }), "the launched provider activates its matching context");
+        f.Host.OpenProvider("https://www.cinezo.st/watch/tv/100088", "launch-2");
+        check(f.Remote.Activations.Last() == "launch-2", "a provider without a matching context activates nothing");
         f.Log.Clear();
         f.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1");
         check(f.Log.SequenceEqual(new[] { "pause-app", "resize", "show", "hide-banner", "pointer:True", "opacity:1", "place:960,540", "move", "provider", "load:https://vidsrc.buzz/embed/movie/1" }), "provider transition preserves one-surface pointer/focus/load order");
@@ -27,6 +35,8 @@ internal static class HostCases
         f.Host.ReportMessage("{\"kind\":\"catalog-token\",\"token\":\"provider-token\",\"language\":\"en-US\"}");
         f.Host.ReportMessage("{\"kind\":\"progress\",\"entries\":[]}");
         check(f.Remote.CatalogAuth is { Token: "tmdb-token" } && f.Remote.Progress.Count == 1, "provider pages cannot publish the catalog token or progress");
+        f.Host.ReportMessage(context);
+        check(f.Remote.Contexts.Count == 1, "a provider document cannot publish a provider context");
         f.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");
         f.Host.Drain();
         check(f.Log.Count(s => s == "hardware") == 1, "hardware video is not repeatedly enabled");
@@ -70,6 +80,13 @@ internal static class HostCases
         g.Host.ReportMessage("{\"kind\":\"catalog-token\",\"token\":\"app-token\",\"language\":\"en-US\"}");
         check(g.Remote.CatalogAuth is { Token: "app-token" }, "the reloaded app page can publish again");
         g.Host.Dispose();
+
+        var h = new Fixture();
+        h.Host.Initialize();
+        h.Host.PageLoaded(HostController.AppUrl + "?playerReturn=1&next=tv%3A100088%3A2%3A6");
+        h.Host.ReportMessage("{\"kind\":\"catalog-token\",\"token\":\"next-token\",\"language\":\"en-US\"}");
+        check(h.Remote.CatalogAuth is { Token: "next-token" }, "the next return document is still the app");
+        h.Host.Dispose();
     }
 
     internal sealed class Fixture
@@ -134,6 +151,8 @@ internal static class HostCases
         public readonly Queue<RemoteCommand> Commands = new();
         public readonly List<string> Inputs = new(), Pages = new();
         public readonly List<HostPlayback> Playbacks = new();
+        public readonly List<HostProviderContext> Contexts = new();
+        public readonly List<string> Activations = new();
         public HostNowPlaying? NowPlaying;
         public HostCatalogAuth? CatalogAuth;
         public IReadOnlyList<HostProgressEntry> Progress = Array.Empty<HostProgressEntry>();
@@ -147,6 +166,9 @@ internal static class HostCases
         public void ReportProviderPage(string value) => Pages.Add(value);
         public void ReportProviderPlayback(HostPlayback value) => Playbacks.Add(value);
         public void SetNowPlaying(HostNowPlaying? value) => NowPlaying = value;
+        public void SetProviderContext(HostProviderContext value) => Contexts.Add(value);
+        public void ActivateProviderContext(string launchId) => Activations.Add(launchId);
+        public void ClearProviderContext() { }
         public void SetCatalogAuth(HostCatalogAuth? value) => CatalogAuth = value;
         public void SetProgress(IReadOnlyList<HostProgressEntry> value) => Progress = value;
         public void PublishHostHealth(HostHealth value) => Health = value;

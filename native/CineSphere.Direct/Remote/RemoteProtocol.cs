@@ -139,6 +139,34 @@ public static class RemoteProtocol
         value = new HostNowPlaying(text, poster, type, season, episode, episodeTitle, hasNext.GetBoolean());
         return true;
     }
+    public static bool TryProviderContext(JsonElement element, out HostProviderContext value)
+    {
+        value = null!;
+        if (element.ValueKind != JsonValueKind.Object) return false;
+        if (!element.TryGetProperty("launchId", out var launchIdValue) || launchIdValue.ValueKind != JsonValueKind.String) return false;
+        string launchId = launchIdValue.GetString() ?? "";
+        if (!ValidLaunchId(launchId)) return false;
+        if (!element.TryGetProperty("nowPlaying", out var nowPlayingValue) || !TryNowPlaying(nowPlayingValue, out var nowPlaying)) return false;
+        if (!element.TryGetProperty("titleType", out var typeValue) || typeValue.ValueKind != JsonValueKind.String) return false;
+        string titleType = typeValue.GetString()!;
+        if (titleType is not ("movie" or "tv") || titleType != nowPlaying.Type) return false;
+        if (!element.TryGetProperty("titleId", out var idValue) || idValue.ValueKind != JsonValueKind.Number
+            || !idValue.TryGetInt64(out long titleId) || titleId is < 1 or > 1_000_000_000) return false;
+        int? nextSeason = null, nextEpisode = null;
+        if (element.TryGetProperty("next", out var nextValue) && nextValue.ValueKind != JsonValueKind.Null)
+        {
+            // Next is a tv episode immediately after the one playing.
+            if (titleType != "tv" || nextValue.ValueKind != JsonValueKind.Object) return false;
+            if (!TryEpisodeField(nextValue, "season", out nextSeason) || nextSeason == null) return false;
+            if (!TryEpisodeField(nextValue, "episode", out nextEpisode) || nextEpisode == null) return false;
+            if (nowPlaying.Season is not int season || nowPlaying.Episode is not int episode) return false;
+            if (nextSeason < season || (nextSeason == season && nextEpisode <= episode)) return false;
+        }
+        // The card's Next button and the stored target must agree.
+        if (nowPlaying.HasNext != (nextSeason != null)) return false;
+        value = new HostProviderContext(launchId, nowPlaying, titleType, titleId, nextSeason, nextEpisode);
+        return true;
+    }
     private static bool TryEpisodeField(JsonElement element, string name, out int? value)
     {
         value = null;

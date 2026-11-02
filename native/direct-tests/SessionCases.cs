@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using CineSphere.Direct.Host;
 using CineSphere.Direct.Remote;
 
 internal static class SessionCases
@@ -7,6 +8,7 @@ internal static class SessionCases
     public static async Task Run(Action<bool, string> check)
     {
         await NowPlaying(check);
+        await ProviderContext(check);
         var now = DateTimeOffset.UtcNow;
         var store = new FakeStore();
         string token;
@@ -161,6 +163,36 @@ internal static class SessionCases
         fixture.Server.SetActive(true);
         var cleared = await fixture.Json(await fixture.Send("/api/state", token: token), check);
         check(cleared.GetProperty("nowPlaying").ValueKind == JsonValueKind.Null, "pausing the app clears now-playing");
+    }
+
+    private static async Task ProviderContext(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        var token = await fixture.Pair(check);
+        var server = fixture.Server;
+        var nowPlaying = new HostNowPlaying("The Last of Us", "https://image.tmdb.org/t/p/w342/p.jpg", "tv", 2, 5, "When We Are in Need", true);
+        server.SetProviderContext(new HostProviderContext("launch-1", nowPlaying, "tv", 5, 2, 6));
+        server.ActivateProviderContext("launch-1");
+        server.UpdateProviderState("VidSrc player");
+        var providerState = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(providerState.GetProperty("nowPlaying").GetProperty("title").GetString() == "The Last of Us", "provider mode exposes the launch context");
+        server.SetAppMode();
+        var appState = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(appState.GetProperty("nowPlaying").ValueKind == JsonValueKind.Null, "returning to the app clears the provider card");
+
+        server.UpdateProviderState("VidSrc player");
+        server.ActivateProviderContext("launch-1");
+        server.SetProviderContext(new HostProviderContext("launch-1", nowPlaying, "tv", 5, 2, 6));
+        var late = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(late.GetProperty("nowPlaying").GetProperty("title").GetString() == "The Last of Us", "a late context adopts the active launch");
+
+        server.SetAppMode();
+        server.SetProviderContext(new HostProviderContext("launch-cancelled", nowPlaying, "tv", 5, 2, 6));
+        await fixture.Send("/tv/provider/cancel", new { launchId = "launch-cancelled" }, tv: true);
+        server.ActivateProviderContext("launch-cancelled");
+        server.UpdateProviderState("VidSrc player");
+        var cancelled = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(cancelled.GetProperty("nowPlaying").ValueKind == JsonValueKind.Null, "a cancelled launch has no provider card");
     }
 
     private sealed class FakeStore : IPhoneSessionStore

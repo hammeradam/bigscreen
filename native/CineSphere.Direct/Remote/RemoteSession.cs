@@ -32,6 +32,10 @@ public sealed class RemoteSession : IDisposable
     private HashSet<string> fieldIds = new();
     private object? playback;
     private HostNowPlaying? appNowPlaying;
+    // The provider context is published before the provider navigates. It is
+    // held in a pending slot until the matching launch activates it.
+    private HostProviderContext? pendingContext, activeContext;
+    private string activeLaunchId = "";
     private HostCatalogAuth? catalogAuth;
     private IReadOnlyList<HostProgressEntry> progressEntries = Array.Empty<HostProgressEntry>();
     private string notice = "";
@@ -120,6 +124,44 @@ public sealed class RemoteSession : IDisposable
         }
     }
     public void SetNowPlaying(HostNowPlaying? value) { lock (gate) appNowPlaying = value; }
+    public void SetProviderContext(HostProviderContext value)
+    {
+        lock (gate)
+        {
+            pendingContext = value;
+            // A message can arrive after the launch already opened the provider.
+            if (mode == "provider" && value.LaunchId == activeLaunchId)
+            {
+                activeContext = value;
+                pendingContext = null;
+            }
+        }
+    }
+    public void ActivateProviderContext(string launchId)
+    {
+        lock (gate)
+        {
+            activeLaunchId = launchId;
+            if (pendingContext != null && pendingContext.LaunchId == launchId)
+            {
+                activeContext = pendingContext;
+                pendingContext = null;
+            }
+            else
+            {
+                activeContext = null;
+            }
+        }
+    }
+    public void ClearProviderContext()
+    {
+        lock (gate)
+        {
+            pendingContext = null;
+            activeContext = null;
+            activeLaunchId = "";
+        }
+    }
     public void SetActive(bool value)
     {
         lock (gate)
@@ -137,10 +179,13 @@ public sealed class RemoteSession : IDisposable
                 title = "CineSphere";
                 playback = null;
                 appNowPlaying = null;
+                pendingContext = null;
+                activeContext = null;
+                activeLaunchId = "";
             }
         }
     }
-    public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; appNowPlaying = null; } }
+    public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; appNowPlaying = null; pendingContext = null; activeContext = null; activeLaunchId = ""; } }
     public bool IsAuthorized(string? authorization) { lock (gate) return active && sessionToken != null && Bearer(authorization, sessionToken); }
     public bool IsPaired(string? authorization) { lock (gate) return sessionToken != null && Bearer(authorization, sessionToken); }
     public bool Active { get { lock (gate) return active; } }
@@ -298,7 +343,7 @@ public sealed class RemoteSession : IDisposable
         {
             string pendingNotice = notice;
             notice = "";
-            return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback, nowPlaying = appNowPlaying, notice = pendingNotice };
+            return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback, nowPlaying = mode == "provider" ? activeContext?.NowPlaying : appNowPlaying, notice = pendingNotice };
         }
         if (verb == "POST" && path == "/api/disconnect") { Revoke(); return new { accepted = true }; }
         if (verb == "POST" && path == "/api/command")
@@ -367,6 +412,9 @@ public sealed class RemoteSession : IDisposable
             if (launch.LaunchId != launchId) kept.Add(launch);
         }
         foreach (var launch in kept) launches.Enqueue(launch);
+        // Cancelling a launch also discards the context published for it; an
+        // already-active context belongs to a provider that is still open.
+        if (pendingContext?.LaunchId == launchId) pendingContext = null;
         return new { cancelled = true, launchId, hostRevision = Revision() };
     }
     private void Revoke()
@@ -456,6 +504,9 @@ public sealed class RemoteSession : IDisposable
             launches.Clear();
             exitRequested = false;
             appNowPlaying = null;
+            pendingContext = null;
+            activeContext = null;
+            activeLaunchId = "";
         }
     }
 }
