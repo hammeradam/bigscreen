@@ -30,6 +30,18 @@ The Direct edition uses a separate local profile at `http://127.0.0.1:9376/app/i
 
 Only one phone is remembered at a time. Either device can forget it: Disconnect on the phone, or **Forget phone** in TV Settings. Pairing links expire after two minutes. A remembered pairing reconnects silently for 30 days after its last use, across tab closes and TV app restarts, and using it slides the expiry forward. Hiding or leaving the Direct app keeps the remembered phone but rejects pending pairing, discards unsent actions and queued launches, and stops provider playback; the phone shows that the TV is paused and keeps retrying. Clearing the app's data or the phone's browser storage forgets the pairing. The connection stays unencrypted local HTTP: anyone on the same trusted network who holds the remembered token can control the TV while the app runs.
 
+## Now-playing card and Next episode
+
+While something is playing, the phone shows a now-playing card above the playback controls: the poster, the title, the season and episode with the episode title for shows, and a thin progress bar from the position the TV already reports. The phone fetches the poster from `image.tmdb.org` over the internet; the TV sends only the image URL, so the card appears without a poster if the phone cannot reach TMDB.
+
+The card covers both playback paths. In provider playback (VidSrc) the app publishes display metadata to the host immediately before it opens the provider, bound to that exact launch; the host keeps it for as long as the provider page is open and the app is not running. A launch without matching metadata — Cinezo publishes none — gets no card. In native playback the app publishes the card from the player state while the player is mounted.
+
+**Next episode** appears on the card when a following episode exists and the phone is connected. In provider playback, Next briefly returns the TV to CineSphere: the host loads the app with a one-time next marker, the app resolves the episode from the catalog, starts it in VidSrc and reopens the provider automatically. The phone shows "Starting next episode…" during this, and the brief app screen is expected. In native playback, Next uses the same saved next-episode source as the TV's own next action; if the following episode has no saved source, Next is not offered.
+
+At the last episode of the last known season, or when the title's season data has no following episode, the card has no Next button and no command is sent. Movies show no season line and never show Next. The card is hidden when nothing is playing, and Next is hidden while the phone is disconnected.
+
+Only display fields are added to the phone state: title, poster URL, title type, season and episode numbers, episode title and whether a next episode exists. Text-field values, credentials and the session token are unchanged, as is the unencrypted-local-HTTP limitation below.
+
 ## Local transport and pairing limits
 
 The connection is **unencrypted local HTTP**, including any API token or URL entered from the phone. Use only trusted home networking; this is not suitable for untrusted/shared Wi-Fi. TV and phone explicitly display this limitation. No credentials are logged, sent to a relay, or included in reported TV field values. Phone text is cleared only after acceptance.

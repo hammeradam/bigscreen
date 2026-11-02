@@ -5,7 +5,8 @@ approved design. Effort is a rough size for one experienced builder: **S** hours
 **M** a few days, **L** a week or more.
 
 Implemented 2026-11-02: hold-to-repeat, playback scrubber, pad gestures,
-haptics, hidden-tab polling and connection quality.
+haptics, hidden-tab polling and connection quality, now-playing card and Next
+episode.
 
 Context: [Direct phone controls](direct-phone.md).
 
@@ -18,6 +19,8 @@ Context: [Direct phone controls](direct-phone.md).
 - Control native playback: play, pause, relative seek, absolute position
   scrubbing, mute.
 - In provider cursor mode, drag a proportional touchpad and click.
+- See a now-playing card with poster, title and season/episode, and start the
+  next episode during native or provider playback.
 
 ## Constraints to keep in mind
 
@@ -53,7 +56,7 @@ Context: [Direct phone controls](direct-phone.md).
 | One-handed / larger layouts | Won't do | — | — |
 | Pause polling when hidden + quality indicator | Implemented | S | None |
 | Browse and cast from the phone | Implemented | L | Catalog endpoint + cast command |
-| Now-playing card and Next episode | Medium | M | Richer state + next command |
+| Now-playing card and Next episode | Implemented | M | Richer state + next command |
 | Live typing and field navigation | Medium | M | New text command |
 | Persistent pairing / auto-reconnect | Implemented | M–L | 30-day sliding token |
 | Tracks, speed and sleep timer | Won't do | — | Not needed (decided 2026-11-02) |
@@ -148,6 +151,14 @@ keeping secret fields and credentials out of responses; stale selections when
 the TV changes screens.
 
 ### Now-playing card and Next episode
+
+**Status:** implemented 2026-11-02. The card shows poster, title,
+season/episode and progress during native and provider playback. Protocol
+version 5 adds a `next` command accepted in both modes. Native playback uses
+the saved next-episode source. In provider playback the app publishes display
+metadata before launching VidSrc, and Next briefly returns the TV to the app to
+resolve the episode and reopen VidSrc for it; that brief app screen is the
+accepted cost of chaining episodes without a second WebView.
 
 **What:** show poster, title, season/episode and progress on the phone, with a
 Next episode action during series playback. **Why:** the phone currently shows
