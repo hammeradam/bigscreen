@@ -25,11 +25,11 @@ internal static class ProtocolCases
             server.PublishHostHealth(new HostHealth("App", 5, true, 0, 0, false, false));
             var token = await Pair();
             var status = await Json(await Send("/tv/status", tv: true));
-            check(status.GetProperty("protocolVersion").GetInt32() == 4, "status advertises protocol version four");
+            check(status.GetProperty("protocolVersion").GetInt32() == 5, "status advertises protocol version five");
             check(status.GetProperty("hostRevision").GetInt64() == 5, "status exposes the host revision");
             check(status.GetProperty("pairing").ValueKind == JsonValueKind.Null, "pairing URL is cleared after approval");
             var state = await Json(await Send("/api/state", token: token));
-            check(state.GetProperty("protocolVersion").GetInt32() == 4 && state.GetProperty("hostRevision").GetInt64() == 5, "phone state carries protocol and host revision");
+            check(state.GetProperty("protocolVersion").GetInt32() == 5 && state.GetProperty("hostRevision").GetInt64() == 5, "phone state carries protocol and host revision");
 
             var legacy = await Send("/api/command", new { type = "key", key = "Enter" }, token);
             var legacyBody = JsonDocument.Parse(await legacy.Content.ReadAsStringAsync()).RootElement;
@@ -41,6 +41,15 @@ internal static class ProtocolCases
             check(accepted.GetProperty("hostRevision").GetInt64() == 5 && accepted.GetProperty("acceptedAt").GetInt64() == now.ToUnixTimeMilliseconds(), "accepted commands carry revision, id and server time");
             var commands = await Json(await Send("/tv/commands", tv: true));
             check(commands.GetProperty("commands").GetArrayLength() == 1 && commands.GetProperty("commands")[0].GetProperty("id").GetInt64() == accepted.GetProperty("id").GetInt64(), "a valid app command is delivered once");
+
+            var next = await Json(await Send("/api/command", new { type = "next", hostRevision = 5 }, token));
+            check(next.GetProperty("accepted").GetBoolean(), "an app-mode next command is accepted");
+            var nextCommands = await Json(await Send("/tv/commands", tv: true));
+            check(nextCommands.GetProperty("commands").EnumerateArray()
+                .Any(c => c.GetProperty("type").GetString() == "next"), "next is delivered to the app");
+            await Json(await Send("/api/command", new { type = "next", key = "Enter", hostRevision = 5 }, token));
+            var scrubbed = (await Json(await Send("/tv/commands", tv: true))).GetProperty("commands")[0];
+            check(scrubbed.GetProperty("type").GetString() == "next" && scrubbed.GetProperty("key").ValueKind == JsonValueKind.Null, "next drops an unrelated key");
 
             await Json(await Send("/api/command", new { type = "key", key = "ArrowDown", hostRevision = 5 }, token));
             now = now.AddMilliseconds(2001);

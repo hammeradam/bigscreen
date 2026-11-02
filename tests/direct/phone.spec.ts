@@ -5,7 +5,7 @@ test.beforeEach(async ({ request }) => {
   await request.post("/tv/disconnect", { headers, data: {} });
 });
 const appState = (overrides: Record<string, unknown> = {}) => ({
-  protocolVersion: 4,
+  protocolVersion: 5,
   hostRevision: 0,
   pairing: null,
   pending: null,

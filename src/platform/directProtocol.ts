@@ -1,9 +1,18 @@
-export const directProtocolVersion = 4;
+export const directProtocolVersion = 5;
 export const commandTextLimit = 8192;
 export const commandPositionLimit = 86400;
 export type RemoteField = { id: string; label: string; type: string };
 export type DirectPairing = { url: string; expiresAt: string | number };
 export type DirectPending = { id: string; name: string; code: string };
+export type NowPlaying = {
+  title: string;
+  poster: string | null;
+  type: "movie" | "tv";
+  season?: number | null;
+  episode?: number | null;
+  episodeTitle?: string | null;
+  hasNext: boolean;
+};
 export type DirectStatus = {
   protocolVersion?: number;
   hostRevision?: number;
@@ -20,6 +29,7 @@ export type DirectStatus = {
     duration: number;
     muted: boolean;
   } | null;
+  nowPlaying?: NowPlaying | null;
   notice?: string;
 };
 export type RemoteCommand = {

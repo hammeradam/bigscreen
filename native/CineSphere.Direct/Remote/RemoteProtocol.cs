@@ -42,7 +42,7 @@ public sealed class RemoteRequestError : Exception
 
 public static class RemoteProtocol
 {
-    public const int Version = 4;
+    public const int Version = 5;
     public const int QueueLimit = 128;
     public const int LaunchLimit = 4;
     public const int TextLimit = 8192;
@@ -67,6 +67,7 @@ public static class RemoteProtocol
     public static void ValidateCommand(RemoteCommand command, string mode, HashSet<string> fieldIds)
     {
         bool key = command.Type == "key" && command.Key is "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown" or "Enter" or "Escape";
+        bool next = command.Type == "next";
         bool position = command.Type == "position" && command.Position is double seconds && double.IsFinite(seconds) && seconds >= 0 && seconds <= PositionLimit;
         bool transport = command.Type is "play" or "pause" or "mute" || position || (command.Type == "seek" && double.IsFinite(command.Delta) && Math.Abs(command.Delta) <= 60);
         bool cast = command.Type == "cast"
@@ -79,7 +80,7 @@ public static class RemoteProtocol
             && (command.TitleType == "tv" || (command.Season == null && command.Episode == null));
         bool valid = mode == "provider"
             ? key || transport || command.Type == "click" || (command.Type == "pointer" && double.IsFinite(command.Dx) && double.IsFinite(command.Dy) && Math.Abs(command.Dx) <= 200 && Math.Abs(command.Dy) <= 200)
-            : key || transport || cast || (command.Type == "text" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length <= TextLimit);
+            : key || next || transport || cast || (command.Type == "text" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length <= TextLimit);
         if (!valid) throw new RemoteRequestError(400);
         // Drop irrelevant client properties, so secrets cannot hitchhike on navigation commands.
         if (command.Type != "text") { command.Text = null; command.FieldId = null; }
