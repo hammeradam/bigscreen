@@ -173,6 +173,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     public bool TryDequeueExit() => session.TryDequeueExit();
     public bool TryDequeueNative(out RemoteCommand command) => session.TryDequeueNative(out command);
     public bool TryDequeueProviderLaunch(out ProviderLaunchRequest launch) => session.TryDequeueProviderLaunch(out launch);
+    public bool TryDequeueNext(out ProviderNextTarget target) => session.TryDequeueNext(out target);
     public bool IsLaunchCancelled(string launchId) => session.IsLaunchCancelled(launchId);
     private static IPAddress[] DiscoverAddresses() => NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up)
         .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)

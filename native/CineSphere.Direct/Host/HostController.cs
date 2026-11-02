@@ -393,6 +393,13 @@ public sealed class HostController : IDisposable
             chrome.Exit();
             return;
         }
+        // The target is consumed even outside provider mode, so a press can
+        // never fire after the host has already returned to the app.
+        if (remote.TryDequeueNext(out var next) && ProviderMode)
+        {
+            ReturnToApp(AppUrl + "?playerReturn=1&next=" + Uri.EscapeDataString($"{next.TitleType}:{next.TitleId}:{next.Season}:{next.Episode}"));
+            return;
+        }
         if (remote.TryDequeueProviderLaunch(out var launch) && !remote.IsLaunchCancelled(launch.LaunchId))
             OpenProvider(launch.Url, launch.LaunchId);
         for (int count = 0; count < 8 && remote.TryDequeueNative(out var command); count++)
@@ -423,7 +430,7 @@ public sealed class HostController : IDisposable
         remote.UpdateProviderState(new Uri(url).Host.Contains("vidsrc") ? "VidSrc player" : "Cinezo player");
         surface.Load(url);
     }
-    public void ReturnToApp()
+    public void ReturnToApp(string? url = null)
     {
         if (disposed)
             return;
@@ -438,7 +445,7 @@ public sealed class HostController : IDisposable
         surface.Show();
         surface.FocusApp();
         surface.Resize();
-        surface.Load(ReturnUrl);
+        surface.Load(url ?? ReturnUrl);
     }
     private void WakePointer()
     {

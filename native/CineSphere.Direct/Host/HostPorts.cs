@@ -57,5 +57,6 @@ public interface IHostRemote
     bool TryDequeueExit();
     bool TryDequeueNative(out RemoteCommand command);
     bool TryDequeueProviderLaunch(out ProviderLaunchRequest launch);
+    bool TryDequeueNext(out ProviderNextTarget target);
     bool IsLaunchCancelled(string launchId);
 }

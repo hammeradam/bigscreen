@@ -62,6 +62,13 @@ internal static class HostCases
         check(f.Surface.Evaluated.Any(x => x.Contains(".play()")), "a provider play starts the page video");
         check(f.Surface.Evaluated.Any(x => x.Contains(".muted=!")), "a provider mute toggles the page video");
         check(f.Surface.Callbacks.Count == 0, "provider playback controls register no callbacks");
+        f.Remote.Nexts.Enqueue(new ProviderNextTarget("tv", 100088, 2, 6));
+        f.Host.Drain();
+        check(f.Host.State.Mode == HostMode.App, "provider next returns to the app");
+        check(f.Log.Last() == "load:" + HostController.AppUrl + "?playerReturn=1&next=tv%3A100088%3A2%3A6", "provider next loads the one-shot next marker");
+        check(f.Log.Contains("app"), "the app mode is restored before the load");
+        f.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1");
+        f.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");
         f.Host.Pause();
         check(f.Host.State.Mode == HostMode.ProviderSuspended && !f.Host.State.Active, "pause suspends the current provider");
         f.Host.Resume();
@@ -150,6 +157,7 @@ internal static class HostCases
     {
         private readonly List<string> log;
         public readonly Queue<ProviderLaunchRequest> Launches = new();
+        public readonly Queue<ProviderNextTarget> Nexts = new();
         public readonly Queue<RemoteCommand> Commands = new();
         public readonly List<string> Inputs = new(), Pages = new();
         public readonly List<HostPlayback> Playbacks = new();
@@ -180,6 +188,7 @@ internal static class HostCases
         public bool TryDequeueExit() => false;
         public bool TryDequeueNative(out RemoteCommand command) { if (Commands.TryDequeue(out var value)) { command = value; return true; } command = null!; return false; }
         public bool TryDequeueProviderLaunch(out ProviderLaunchRequest launch) { if (Launches.TryDequeue(out var value)) { launch = value; return true; } launch = null!; return false; }
+        public bool TryDequeueNext(out ProviderNextTarget target) { if (Nexts.TryDequeue(out var value)) { target = value; return true; } target = null!; return false; }
         public bool IsLaunchCancelled(string launchId) => false;
     }
 }

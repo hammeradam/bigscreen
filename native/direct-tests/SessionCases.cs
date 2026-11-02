@@ -9,6 +9,7 @@ internal static class SessionCases
     {
         await NowPlaying(check);
         await ProviderContext(check);
+        await ProviderNext(check);
         var now = DateTimeOffset.UtcNow;
         var store = new FakeStore();
         string token;
@@ -203,6 +204,43 @@ internal static class SessionCases
         server.ActivateProviderContext("launch-1");
         var noResurrection = await fixture.Json(await fixture.Send("/api/state", token: token), check);
         check(noResurrection.GetProperty("nowPlaying").ValueKind == JsonValueKind.Null, "a mismatched launch consumes the pending context");
+    }
+
+    private static async Task ProviderNext(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        var token = await fixture.Pair(check);
+        var server = fixture.Server;
+        var nowPlaying = new HostNowPlaying("The Last of Us", null, "tv", 2, 5, "When We Are in Need", true);
+        server.SetProviderContext(new HostProviderContext("launch-1", nowPlaying, "tv", 5, 2, 6));
+        server.ActivateProviderContext("launch-1");
+        server.UpdateProviderState("VidSrc player");
+        var accepted = await fixture.Json(await fixture.Send("/api/command", new { type = "next", hostRevision = fixture.Server.HostRevision }, token), check);
+        check(accepted.GetProperty("accepted").GetBoolean(), "provider next is accepted");
+        check(!server.TryDequeueNative(out _), "a provider next never reaches the native command queue");
+        check(server.TryDequeueNext(out var target) && target is { TitleId: 5, Season: 2, Episode: 6 }, "provider next queues the next target");
+        check(!server.TryDequeueNext(out _), "a next target is delivered once");
+        var state = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(state.GetProperty("notice").GetString() == "Starting next episode…", "the phone sees the transition notice");
+
+        await fixture.Json(await fixture.Send("/api/command", new { type = "next", hostRevision = fixture.Server.HostRevision }, token), check);
+        await fixture.Json(await fixture.Send("/api/command", new { type = "next", hostRevision = fixture.Server.HostRevision }, token), check);
+        check(server.TryDequeueNext(out var repeated) && repeated == new ProviderNextTarget("tv", 5, 2, 6), "a second next still yields the same target");
+        check(!server.TryDequeueNext(out _), "a repeated next delivers one target");
+
+        server.SetAppMode();
+        server.UpdateProviderState("VidSrc player");
+        var missing = await fixture.Send("/api/command", new { type = "next", hostRevision = fixture.Server.HostRevision }, token);
+        check(missing.StatusCode == HttpStatusCode.Conflict, "provider next without a target is rejected");
+        var error = JsonDocument.Parse(await missing.Content.ReadAsStringAsync()).RootElement;
+        check(error.GetProperty("error").GetString() == "no-next", "a rejected next reports no-next");
+
+        server.SetProviderContext(new HostProviderContext("launch-2", nowPlaying, "tv", 5, 2, 6));
+        server.ActivateProviderContext("launch-2");
+        server.UpdateProviderState("VidSrc player");
+        await fixture.Json(await fixture.Send("/api/command", new { type = "next", hostRevision = fixture.Server.HostRevision }, token), check);
+        server.SetAppMode();
+        check(!server.TryDequeueNext(out _), "returning to the app discards a queued next");
     }
 
     private sealed class FakeStore : IPhoneSessionStore

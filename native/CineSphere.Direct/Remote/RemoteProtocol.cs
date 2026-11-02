@@ -34,6 +34,10 @@ public sealed class ProviderLaunchRequest
     public long AcceptedAt { get; set; }
 }
 
+// The next episode the active provider context points at, resolved by the
+// session so the host can relaunch the app with the marker it understands.
+public sealed record ProviderNextTarget(string TitleType, long TitleId, int Season, int Episode);
+
 public sealed class RemoteRequestError : Exception
 {
     public readonly int Status;
@@ -80,7 +84,7 @@ public static class RemoteProtocol
             && (command.TitleType == "movie" || command.Action == "open" || (command.Season != null && command.Episode != null))
             && (command.TitleType == "tv" || (command.Season == null && command.Episode == null));
         bool valid = mode == "provider"
-            ? key || transport || command.Type == "click" || (command.Type == "pointer" && double.IsFinite(command.Dx) && double.IsFinite(command.Dy) && Math.Abs(command.Dx) <= 200 && Math.Abs(command.Dy) <= 200)
+            ? key || next || transport || command.Type == "click" || (command.Type == "pointer" && double.IsFinite(command.Dx) && double.IsFinite(command.Dy) && Math.Abs(command.Dx) <= 200 && Math.Abs(command.Dy) <= 200)
             : key || next || transport || cast || (command.Type == "text" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length <= TextLimit);
         if (!valid) throw new RemoteRequestError(400);
         // Drop irrelevant client properties, so secrets cannot hitchhike on navigation commands.

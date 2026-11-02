@@ -35,6 +35,9 @@ public sealed class RemoteSession : IDisposable
     // The provider context is published before the provider navigates. It is
     // held in a pending slot until the matching launch activates it.
     private HostProviderContext? pendingContext, activeContext;
+    // A provider next press is a single slot: the target is resolved once on
+    // accept, so a repeated press before the host drains it is idempotent.
+    private ProviderNextTarget? nextRequested;
     private string activeLaunchId = "";
     private HostCatalogAuth? catalogAuth;
     private IReadOnlyList<HostProgressEntry> progressEntries = Array.Empty<HostProgressEntry>();
@@ -184,11 +187,12 @@ public sealed class RemoteSession : IDisposable
                 appNowPlaying = null;
                 pendingContext = null;
                 activeContext = null;
+                nextRequested = null;
                 activeLaunchId = "";
             }
         }
     }
-    public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; appNowPlaying = null; pendingContext = null; activeContext = null; activeLaunchId = ""; } }
+    public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; appNowPlaying = null; pendingContext = null; activeContext = null; nextRequested = null; activeLaunchId = ""; } }
     public bool IsAuthorized(string? authorization) { lock (gate) return active && sessionToken != null && Bearer(authorization, sessionToken); }
     public bool IsPaired(string? authorization) { lock (gate) return sessionToken != null && Bearer(authorization, sessionToken); }
     public bool Active { get { lock (gate) return active; } }
@@ -236,6 +240,7 @@ public sealed class RemoteSession : IDisposable
             fields = Array.Empty<object>();
             fieldIds.Clear();
             playback = null;
+            nextRequested = null;
         }
     }
     public bool TryDequeueExit() { lock (gate) { bool requested = exitRequested; exitRequested = false; return requested; } }
@@ -252,6 +257,20 @@ public sealed class RemoteSession : IDisposable
             }
             command = null!;
             return false;
+        }
+    }
+    public bool TryDequeueNext(out ProviderNextTarget target)
+    {
+        lock (gate)
+        {
+            if (nextRequested == null)
+            {
+                target = null!;
+                return false;
+            }
+            target = nextRequested;
+            nextRequested = null;
+            return true;
         }
     }
     public bool TryDequeueProviderLaunch(out ProviderLaunchRequest launch)
@@ -356,6 +375,19 @@ public sealed class RemoteSession : IDisposable
             if (revision != Revision()) throw RemoteProtocol.StaleRevision(Revision());
             RemoteCommand command = body.Deserialize<RemoteCommand>(RemoteProtocol.JsonOptions) ?? throw new RemoteRequestError(400);
             RemoteProtocol.ValidateCommand(command, mode, fieldIds);
+            if (command.Type == "next" && mode == "provider")
+            {
+                // The provider player cannot advance on its own: resolve the
+                // active context's next episode and hand it to the host.
+                if (activeContext?.NextSeason is not int season || activeContext.NextEpisode is not int episode)
+                    throw new RemoteRequestError(409, new { error = "no-next" });
+                nextRequested = new ProviderNextTarget(activeContext.TitleType, activeContext.TitleId, season, episode);
+                notice = "Starting next episode…";
+                command.Id = ++sequence;
+                command.HostRevision = Revision();
+                command.AcceptedAt = clock().ToUnixTimeMilliseconds();
+                return new { id = command.Id, accepted = true, hostRevision = command.HostRevision, acceptedAt = command.AcceptedAt };
+            }
             var queue = mode == "provider" ? nativeCommands : appCommands;
             if (queue.Count >= RemoteProtocol.QueueLimit) throw new RemoteRequestError(429);
             command.Id = ++sequence;
@@ -429,6 +461,7 @@ public sealed class RemoteSession : IDisposable
         nativeCommands.Clear();
         launches.Clear();
         exitRequested = false;
+        nextRequested = null;
         store?.Clear();
     }
     private void Expire()
@@ -509,6 +542,7 @@ public sealed class RemoteSession : IDisposable
             appNowPlaying = null;
             pendingContext = null;
             activeContext = null;
+            nextRequested = null;
             activeLaunchId = "";
         }
     }
