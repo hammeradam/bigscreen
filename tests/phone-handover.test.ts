@@ -114,4 +114,25 @@ describe("phone handover messages", () => {
     expect(parsed.next).toEqual({ season: 2, episode: 6 });
     expect(parsed.titleId).toBe(1);
   });
+
+  it("clamps the titles to the host limit", () => {
+    const episode = {
+      id: 2,
+      season: 2,
+      number: 5,
+      title: "t".repeat(200),
+    } as Episode;
+    const parsed = JSON.parse(
+      providerContextMessage(
+        "launch-3",
+        { ...media, type: "tv", title: "T".repeat(200) } as Media,
+        episode,
+        null,
+      ),
+    );
+    expect(parsed.nowPlaying.title).toHaveLength(160);
+    expect(parsed.nowPlaying.episodeTitle).toHaveLength(160);
+    expect(parsed.nowPlaying.title).toBe("T".repeat(160));
+    expect(parsed.nowPlaying.episodeTitle).toBe("t".repeat(160));
+  });
 });
