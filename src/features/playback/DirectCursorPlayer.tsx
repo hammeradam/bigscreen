@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { launchCursorPlayer } from "../../lib/cursorPlayer";
+import { nextEpisodeOf } from "../../lib/nextEpisode";
+import { createLaunchId } from "../../platform/directProtocol";
+import { postNativeMessage } from "../../platform/nativeBridge";
+import { providerContextMessage } from "../phone/handover";
 import { rememberPlayerDetails } from "../../lib/playerReturn";
 import { focusById } from "../../lib/remote";
 import { messageOf } from "../../lib/errors";
@@ -19,12 +23,18 @@ export function DirectCursorPlayer({
     setError("");
     rememberPlayerDetails(media, episode);
     const request = new AbortController();
-    void launchCursorPlayer(url, { signal: request.signal }).catch(
-      (reason: unknown) => {
-        if (active && !request.signal.aborted)
-          setError(messageOf(reason, "The player could not open."));
-      },
-    );
+    const launchId = createLaunchId();
+    const next = nextEpisodeOf(media, episode);
+    // Only the VidSrc open carries a card; Cinezo has no provider Next.
+    if (new URL(url).host === "vidsrc.buzz")
+      postNativeMessage(providerContextMessage(launchId, media, episode, next));
+    void launchCursorPlayer(url, {
+      signal: request.signal,
+      launchId,
+    }).catch((reason: unknown) => {
+      if (active && !request.signal.aborted)
+        setError(messageOf(reason, "The player could not open."));
+    });
     return () => {
       active = false;
       request.abort();

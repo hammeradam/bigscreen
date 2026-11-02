@@ -1,6 +1,38 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { asDirectHost } from "./direct";
+
+/** Capture direct-host messages before the app boots. */
+async function captureDirectMessages(page: Page) {
+  await page.addInitScript(() => {
+    (window as unknown as { __directMessages: string[] }).__directMessages = [];
+    (
+      window as unknown as {
+        cinesphereDirect: { postMessage: (message: string) => void };
+      }
+    ).cinesphereDirect = {
+      postMessage: (message: string) =>
+        (
+          window as unknown as { __directMessages: string[] }
+        ).__directMessages.push(message),
+    };
+  });
+}
+
+async function providerContexts(page: Page) {
+  return page.evaluate(
+    () =>
+      (window as unknown as { __directMessages: string[] }).__directMessages
+        .map((message) => JSON.parse(message))
+        .filter((message) => message.kind === "provider-context") as Array<{
+        launchId: string;
+        nowPlaying: Record<string, unknown>;
+        titleType: string;
+        titleId: number;
+        next: { season: number; episode: number } | null;
+      }>,
+  );
+}
 
 for (const provider of ["cinezo", "vidsrc"] as const) {
   test(`Direct Play opens ${provider} cursor mode automatically without other viewing modes`, async ({
@@ -135,4 +167,118 @@ test("Direct cursor launch failure offers retry and Back without starting a prev
   await expect(page.locator("iframe")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator('[data-focus="details-play"]')).toBeVisible();
+});
+
+test("publishes the movie provider context with the launch id before opening VidSrc", async ({
+  page,
+}) => {
+  await asDirectHost(page);
+  await captureDirectMessages(page);
+  const launches: Array<{ launchId: string; url: string }> = [];
+  await page.route("**/tv/provider", async (route) => {
+    launches.push(route.request().postDataJSON());
+    await route.fulfill({ json: { accepted: true } });
+  });
+  await page.route("**/tv/status", (route) =>
+    route.fulfill({ json: { mode: "app", paired: false } }),
+  );
+  await page.route("**/tv/commands", (route) =>
+    route.fulfill({ json: { commands: [], paired: false } }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator('[data-focus="settings-provider-vidsrc"]').click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.locator('[data-focus="hero-details"]').click();
+  await page.locator('[data-focus="details-play"]').click();
+  await expect.poll(() => launches.length).toBe(1);
+  const contexts = await providerContexts(page);
+  expect(contexts).toHaveLength(1);
+  expect(contexts[0].launchId).toBe(launches[0].launchId);
+  expect(contexts[0].nowPlaying).toMatchObject({
+    title: "Dune: Part Two",
+    poster: "https://image.tmdb.org/t/p/w342/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg",
+    type: "movie",
+    season: null,
+    episode: null,
+    episodeTitle: null,
+    hasNext: false,
+  });
+  expect(contexts[0].titleType).toBe("movie");
+  expect(contexts[0].titleId).toBe(693134);
+  expect(contexts[0].next).toBeNull();
+});
+
+test("publishes the series provider context with the next episode", async ({
+  page,
+}) => {
+  await asDirectHost(page);
+  await captureDirectMessages(page);
+  const launches: Array<{ launchId: string; url: string }> = [];
+  await page.route("**/tv/provider", async (route) => {
+    launches.push(route.request().postDataJSON());
+    await route.fulfill({ json: { accepted: true } });
+  });
+  await page.route("**/tv/status", (route) =>
+    route.fulfill({ json: { mode: "app", paired: false } }),
+  );
+  await page.route("**/tv/commands", (route) =>
+    route.fulfill({ json: { commands: [], paired: false } }),
+  );
+  await page.route("https://api.themoviedb.org/3/tv/100088?**", (route) =>
+    route.fulfill({
+      json: {
+        id: 100088,
+        name: "The Last of Us",
+        first_air_date: "2023-01-01",
+        genres: [],
+        seasons: [
+          { season_number: 1, name: "Season 1", episode_count: 3 },
+          { season_number: 2, name: "Season 2", episode_count: 2 },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    "https://api.themoviedb.org/3/tv/100088/season/*",
+    (route) => {
+      const season = Number(
+        new URL(route.request().url()).pathname.split("/").pop(),
+      );
+      return route.fulfill({
+        json: {
+          episodes: [1, 2, 3].map((number) => ({
+            id: season * 100 + number,
+            episode_number: number,
+            season_number: season,
+            name: `Season ${season} episode ${number}`,
+          })),
+        },
+      });
+    },
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator('[data-focus="settings-provider-vidsrc"]').click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Details for The Last of Us", exact: true })
+    .click();
+  await page.locator('[data-focus="episode-3"]').click();
+  await expect.poll(() => launches.length).toBe(1);
+  const contexts = await providerContexts(page);
+  expect(contexts).toHaveLength(1);
+  expect(contexts[0].launchId).toBe(launches[0].launchId);
+  expect(contexts[0].nowPlaying).toMatchObject({
+    title: "The Last of Us",
+    type: "tv",
+    season: 1,
+    episode: 3,
+    episodeTitle: "Season 1 episode 3",
+    hasNext: true,
+  });
+  expect(contexts[0].titleType).toBe("tv");
+  expect(contexts[0].titleId).toBe(100088);
+  expect(contexts[0].next).toEqual({ season: 2, episode: 1 });
 });

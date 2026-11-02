@@ -1,11 +1,39 @@
 import { isWatched } from "../../lib/progress";
-import type { Progress } from "../../types";
+import { image } from "../../lib/tmdb";
+import type { Episode, Media, Progress } from "../../types";
 
 export function catalogTokenMessage(token: string, language: string): string {
   return JSON.stringify({
     kind: "catalog-token",
     token: token.slice(0, 4096),
     language: language.slice(0, 16),
+  });
+}
+
+// The host pairs this card with the launch id of the provider open that
+// follows it, so the phone only sees the title the TV is about to play.
+export function providerContextMessage(
+  launchId: string,
+  media: Media,
+  episode: Episode | undefined,
+  next: { season: number; episode: number } | null,
+): string {
+  const tv = media.type === "tv";
+  return JSON.stringify({
+    kind: "provider-context",
+    launchId,
+    nowPlaying: {
+      title: media.title,
+      poster: image(media.poster, "w342") ?? null,
+      type: media.type,
+      season: tv ? (episode?.season ?? null) : null,
+      episode: tv ? (episode?.number ?? null) : null,
+      episodeTitle: tv ? (episode?.title ?? null) : null,
+      hasNext: Boolean(next),
+    },
+    titleType: media.type,
+    titleId: media.id,
+    next: next ?? null,
   });
 }
 

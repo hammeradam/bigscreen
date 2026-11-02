@@ -3,7 +3,7 @@ import { createLaunchId, type DirectStatus } from "../platform/directProtocol";
 import { directProviderEvent, isDirectHost } from "../platform/runtime";
 export async function launchCursorPlayer(
   url: string,
-  options: { signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal; launchId?: string } = {},
 ): Promise<void> {
   const parsed = new URL(url);
   if (
@@ -18,7 +18,7 @@ export async function launchCursorPlayer(
       "Provider cursor controls are only available in CineSphere Direct.",
     );
   window.dispatchEvent(new Event(directProviderEvent));
-  const launchId = createLaunchId();
+  const launchId = options.launchId ?? createLaunchId();
   const cancel = () =>
     void directRequest(
       "/tv/provider/cancel",

@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   catalogTokenMessage,
   progressMessage,
+  providerContextMessage,
 } from "../src/features/phone/handover";
-import type { Media, Progress } from "../src/types";
+import type { Episode, Media, Progress } from "../src/types";
 
 const media = { id: 1, type: "movie", title: "Alien" } as Media;
 
@@ -59,5 +60,58 @@ describe("phone handover messages", () => {
       token: "tmdb-token",
       language: "en-GB",
     });
+  });
+
+  it("builds the provider context with the next target and no secrets", () => {
+    const message = providerContextMessage(
+      "launch-1",
+      media as Media,
+      undefined,
+      null,
+    );
+    expect(JSON.parse(message)).toEqual({
+      kind: "provider-context",
+      launchId: "launch-1",
+      nowPlaying: {
+        title: "Alien",
+        poster: null,
+        type: "movie",
+        season: null,
+        episode: null,
+        episodeTitle: null,
+        hasNext: false,
+      },
+      titleType: "movie",
+      titleId: 1,
+      next: null,
+    });
+    expect(message).not.toContain("token");
+  });
+
+  it("carries the playing episode and the next target for a series", () => {
+    const episode = {
+      id: 2,
+      season: 2,
+      number: 5,
+      title: "When We Are in Need",
+    } as Episode;
+    const parsed = JSON.parse(
+      providerContextMessage(
+        "launch-2",
+        { ...media, type: "tv" } as Media,
+        episode,
+        { season: 2, episode: 6 },
+      ),
+    );
+    expect(parsed.nowPlaying).toMatchObject({
+      title: "Alien",
+      type: "tv",
+      season: 2,
+      episode: 5,
+      episodeTitle: "When We Are in Need",
+      hasNext: true,
+    });
+    expect(parsed.next).toEqual({ season: 2, episode: 6 });
+    expect(parsed.titleId).toBe(1);
   });
 });
