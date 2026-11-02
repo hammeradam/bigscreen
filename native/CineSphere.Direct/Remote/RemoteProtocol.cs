@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using CineSphere.Direct.Host;
 
 namespace CineSphere.Direct.Remote;
 
@@ -100,4 +101,50 @@ public static class RemoteProtocol
         return result;
     }
     public static string Limit(string text, int length) => text.Length > length ? text.Substring(0, length) : text;
+    public static bool ValidPoster(string value) =>
+        value.Length <= 2048 && Uri.TryCreate(value, UriKind.Absolute, out var uri)
+        && uri.Scheme == Uri.UriSchemeHttps && uri.Host == "image.tmdb.org"
+        && uri.AbsolutePath.StartsWith("/t/p/", StringComparison.Ordinal);
+    public static bool TryNowPlaying(JsonElement element, out HostNowPlaying value)
+    {
+        value = null!;
+        if (element.ValueKind != JsonValueKind.Object) return false;
+        if (!element.TryGetProperty("title", out var title) || title.ValueKind != JsonValueKind.String) return false;
+        string text = title.GetString()!;
+        if (text.Length is < 1 or > 160) return false;
+        string? poster = null;
+        if (element.TryGetProperty("poster", out var posterValue) && posterValue.ValueKind != JsonValueKind.Null)
+        {
+            if (posterValue.ValueKind != JsonValueKind.String) return false;
+            poster = posterValue.GetString();
+            if (poster == null || !ValidPoster(poster)) return false;
+        }
+        if (!element.TryGetProperty("type", out var typeValue) || typeValue.ValueKind != JsonValueKind.String) return false;
+        string type = typeValue.GetString()!;
+        if (type is not ("movie" or "tv")) return false;
+        if (!TryEpisodeField(element, "season", out int? season) || !TryEpisodeField(element, "episode", out int? episode)) return false;
+        if (type == "tv")
+        {
+            if (season == null || episode == null) return false;
+        }
+        else if (season != null || episode != null) return false;
+        string? episodeTitle = null;
+        if (element.TryGetProperty("episodeTitle", out var episodeTitleValue) && episodeTitleValue.ValueKind != JsonValueKind.Null)
+        {
+            if (type != "tv" || episodeTitleValue.ValueKind != JsonValueKind.String) return false;
+            episodeTitle = episodeTitleValue.GetString();
+            if (episodeTitle == null || episodeTitle.Length > 160) return false;
+        }
+        if (!element.TryGetProperty("hasNext", out var hasNext) || hasNext.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
+        value = new HostNowPlaying(text, poster, type, season, episode, episodeTitle, hasNext.GetBoolean());
+        return true;
+    }
+    private static bool TryEpisodeField(JsonElement element, string name, out int? value)
+    {
+        value = null;
+        if (!element.TryGetProperty(name, out var property) || property.ValueKind == JsonValueKind.Null) return true;
+        if (property.ValueKind != JsonValueKind.Number || !property.TryGetInt32(out int number) || number is < 1 or > 1000) return false;
+        value = number;
+        return true;
+    }
 }

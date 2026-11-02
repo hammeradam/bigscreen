@@ -1,10 +1,12 @@
 using System.Net;
+using System.Text.Json;
 using CineSphere.Direct.Remote;
 
 internal static class SessionCases
 {
     public static async Task Run(Action<bool, string> check)
     {
+        await NowPlaying(check);
         var now = DateTimeOffset.UtcNow;
         var store = new FakeStore();
         string token;
@@ -95,6 +97,70 @@ internal static class SessionCases
         {
             Directory.Delete(directory, true);
         }
+    }
+
+    private static async Task NowPlaying(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        var token = await fixture.Pair(check);
+        await fixture.Send("/tv/state", new
+        {
+            title = "Home",
+            fields = Array.Empty<object>(),
+            nowPlaying = new
+            {
+                title = "Dune: Part Two",
+                poster = "https://image.tmdb.org/t/p/w342/poster.jpg",
+                type = "movie",
+                season = (int?)null,
+                episode = (int?)null,
+                episodeTitle = (string?)null,
+                hasNext = false
+            }
+        }, tv: true);
+        var state = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(state.GetProperty("nowPlaying").GetProperty("title").GetString() == "Dune: Part Two", "app now-playing reaches the phone");
+        check(!state.GetProperty("nowPlaying").GetProperty("hasNext").GetBoolean(), "a movie has no next episode");
+
+        var rejected = await fixture.Send("/tv/state", new { title = "Home", fields = Array.Empty<object>(), nowPlaying = new { title = "Bad", poster = "http://evil.test/x.jpg", type = "movie", hasNext = false } }, tv: true);
+        check(rejected.StatusCode == HttpStatusCode.BadRequest, "a non-TMDB poster is rejected");
+        var after = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(after.GetProperty("nowPlaying").GetProperty("title").GetString() == "Dune: Part Two", "a rejected report does not replace the last valid card");
+
+        var longTitle = await fixture.Send("/tv/state", new { title = "Home", fields = Array.Empty<object>(), nowPlaying = new { title = new string('x', 161), poster = (string?)null, type = "movie", hasNext = false } }, tv: true);
+        check(longTitle.StatusCode == HttpStatusCode.BadRequest, "an overlong title is rejected");
+        var missingEpisode = await fixture.Send("/tv/state", new { title = "Home", fields = Array.Empty<object>(), nowPlaying = new { title = "The Last of Us", poster = (string?)null, type = "tv", season = 2, hasNext = true } }, tv: true);
+        check(missingEpisode.StatusCode == HttpStatusCode.BadRequest, "a tv card requires an episode");
+        var movieSeason = await fixture.Send("/tv/state", new { title = "Home", fields = Array.Empty<object>(), nowPlaying = new { title = "Dune", poster = (string?)null, type = "movie", season = 1, hasNext = false } }, tv: true);
+        check(movieSeason.StatusCode == HttpStatusCode.BadRequest, "a movie card rejects a season");
+
+        await fixture.Send("/tv/state", new
+        {
+            title = "Home",
+            fields = Array.Empty<object>(),
+            nowPlaying = new
+            {
+                title = "The Last of Us",
+                poster = (string?)null,
+                type = "tv",
+                season = 2,
+                episode = 5,
+                episodeTitle = "When We Are in Need",
+                hasNext = true
+            }
+        }, tv: true);
+        var tvState = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(tvState.GetProperty("nowPlaying").GetProperty("season").GetInt32() == 2 && tvState.GetProperty("nowPlaying").GetProperty("episode").GetInt32() == 5, "a tv card carries its season and episode");
+
+        await fixture.Send("/tv/state", new { title = "Home", fields = Array.Empty<object>() }, tv: true);
+        var absent = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(absent.GetProperty("nowPlaying").ValueKind == JsonValueKind.Null, "a state without now-playing clears the card");
+
+        await fixture.Send("/tv/state", new { title = "Home", fields = Array.Empty<object>(), nowPlaying = new { title = "Dune: Part Two", poster = (string?)null, type = "movie", hasNext = false } }, tv: true);
+        fixture.Server.SetActive(false);
+        fixture.Server.SetActive(true);
+        var cleared = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(cleared.GetProperty("nowPlaying").ValueKind == JsonValueKind.Null, "pausing the app clears now-playing");
     }
 
     private sealed class FakeStore : IPhoneSessionStore

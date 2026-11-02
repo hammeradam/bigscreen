@@ -134,6 +134,7 @@ internal static class HostCases
         public readonly Queue<RemoteCommand> Commands = new();
         public readonly List<string> Inputs = new(), Pages = new();
         public readonly List<HostPlayback> Playbacks = new();
+        public HostNowPlaying? NowPlaying;
         public HostCatalogAuth? CatalogAuth;
         public IReadOnlyList<HostProgressEntry> Progress = Array.Empty<HostProgressEntry>();
         public HostHealth? Health;
@@ -145,6 +146,7 @@ internal static class HostCases
         public void ReportNativeInput(string value) => Inputs.Add(value);
         public void ReportProviderPage(string value) => Pages.Add(value);
         public void ReportProviderPlayback(HostPlayback value) => Playbacks.Add(value);
+        public void SetNowPlaying(HostNowPlaying? value) => NowPlaying = value;
         public void SetCatalogAuth(HostCatalogAuth? value) => CatalogAuth = value;
         public void SetProgress(IReadOnlyList<HostProgressEntry> value) => Progress = value;
         public void PublishHostHealth(HostHealth value) => Health = value;

@@ -161,6 +161,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     public void ReportNativeInput(string value) => session.ReportNativeInput(value);
     public void ReportProviderPage(string value) => session.ReportProviderPage(value);
     public void ReportProviderPlayback(HostPlayback value) => session.ReportProviderPlayback(value);
+    public void SetNowPlaying(HostNowPlaying? value) => session.SetNowPlaying(value);
     public void SetCatalogAuth(HostCatalogAuth? value) => session.SetCatalogAuth(value);
     public void SetProgress(IReadOnlyList<HostProgressEntry> value) => session.SetProgress(value);
     public void SetActive(bool value) => session.SetActive(value);

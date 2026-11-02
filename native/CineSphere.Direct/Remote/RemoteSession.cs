@@ -31,6 +31,7 @@ public sealed class RemoteSession : IDisposable
     private object[] fields = Array.Empty<object>();
     private HashSet<string> fieldIds = new();
     private object? playback;
+    private HostNowPlaying? appNowPlaying;
     private HostCatalogAuth? catalogAuth;
     private IReadOnlyList<HostProgressEntry> progressEntries = Array.Empty<HostProgressEntry>();
     private string notice = "";
@@ -118,6 +119,7 @@ public sealed class RemoteSession : IDisposable
                 : null;
         }
     }
+    public void SetNowPlaying(HostNowPlaying? value) { lock (gate) appNowPlaying = value; }
     public void SetActive(bool value)
     {
         lock (gate)
@@ -134,10 +136,11 @@ public sealed class RemoteSession : IDisposable
                 mode = "app";
                 title = "CineSphere";
                 playback = null;
+                appNowPlaying = null;
             }
         }
     }
-    public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; } }
+    public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; appNowPlaying = null; } }
     public bool IsAuthorized(string? authorization) { lock (gate) return active && sessionToken != null && Bearer(authorization, sessionToken); }
     public bool IsPaired(string? authorization) { lock (gate) return sessionToken != null && Bearer(authorization, sessionToken); }
     public bool Active { get { lock (gate) return active; } }
@@ -295,7 +298,7 @@ public sealed class RemoteSession : IDisposable
         {
             string pendingNotice = notice;
             notice = "";
-            return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback, notice = pendingNotice };
+            return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback, nowPlaying = appNowPlaying, notice = pendingNotice };
         }
         if (verb == "POST" && path == "/api/disconnect") { Revoke(); return new { accepted = true }; }
         if (verb == "POST" && path == "/api/command")
@@ -418,11 +421,15 @@ public sealed class RemoteSession : IDisposable
         // A delayed app heartbeat must not switch the native provider back into app mode.
         if (mode == "app")
         {
+            HostNowPlaying? nextNowPlaying = null;
+            if (body.TryGetProperty("nowPlaying", out var nowPlaying) && nowPlaying.ValueKind != JsonValueKind.Null)
+                nextNowPlaying = RemoteProtocol.TryNowPlaying(nowPlaying, out var parsed) ? parsed : throw new RemoteRequestError(400);
             appHeartbeatAt = clock();
             title = nextTitle;
             fields = nextFields.ToArray();
             fieldIds = ids;
             playback = nextPlayback;
+            appNowPlaying = nextNowPlaying;
             if (nextNotice.Length > 0) notice = nextNotice;
         }
     }
@@ -448,6 +455,7 @@ public sealed class RemoteSession : IDisposable
             nativeCommands.Clear();
             launches.Clear();
             exitRequested = false;
+            appNowPlaying = null;
         }
     }
 }
