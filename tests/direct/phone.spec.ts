@@ -465,6 +465,32 @@ test("hides the now-playing card without now-playing and hides next for movies",
   await movie.context.close();
 });
 
+test("hides next when the phone disconnects", async ({ browser }) => {
+  const { context, phone } = await openMockPhone(
+    browser,
+    appState({
+      mode: "provider",
+      nowPlaying,
+      playback: { playing: true, time: 60, duration: 120, muted: false },
+    }),
+  );
+  await expect(
+    phone.getByRole("button", { name: "Next episode" }),
+  ).toBeVisible();
+  await phone.unroute("**/api/state");
+  await phone.route("**/api/state", (route) =>
+    route.fulfill({ status: 503, json: { error: "sleeping" } }),
+  );
+  await expect(phone.locator("#connection")).toContainText("Disconnected", {
+    timeout: 5000,
+  });
+  await expect(phone.locator("#now-playing")).toBeVisible();
+  await expect(phone.getByRole("button", { name: "Next episode" })).toHaveCount(
+    0,
+  );
+  await context.close();
+});
+
 test("a two-finger swipe seeks during provider playback", async ({
   browser,
 }) => {

@@ -44,8 +44,8 @@ export function NowPlayingCard({
             />
           </div>
         )}
-        {nowPlaying.hasNext && (
-          <button data-command="next" disabled={disabled} onClick={onNext}>
+        {nowPlaying.hasNext && !disabled && (
+          <button data-command="next" onClick={onNext}>
             Next episode
           </button>
         )}
