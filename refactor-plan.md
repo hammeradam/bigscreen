@@ -1,5 +1,11 @@
 # CineSphere Responsive Styling Refactoring Plan
 
+> **Superseded (2026-11-04).** The fluid 1080p/4K layout work described here
+> shipped through the
+> [fluid TV layout plan](docs/superpowers/plans/2026-10-23-fluid-tv-layout.md)
+> and the split stylesheets in `src/styles/`. This file is kept as historical
+> context and is not an open plan.
+
 ## Current Problems
 1. Heavy use of fixed positioning and exact pixel values throughout 
 2. Hardcoded dimensions that don't adapt to different screen sizes or resolutions

@@ -8,6 +8,8 @@ Review began on 2026-10-31 and completed on 2026-11-01. Reviewed the **current w
 
 This is a proposed improvement specification. It does not approve a rewrite or a new cursor implementation. The implementation sequence is in [the code-quality plan](../superpowers/plans/2026-11-01-code-quality-improvement.md).
 
+> **Status (2026-11-04):** findings CQ-01–CQ-10 were implemented through Tasks 1–10 and the physical acceptance was signed off. Tasks 11–12 remain open in the [ordered backlog](../backlog.md). The WGT edition referenced below was removed on 2026-11-01. File paths in the findings describe the reviewed revision (`0c3f660`) and may have moved since.
+
 ## Verified baseline
 
 Environment: Node `26.5.0`, .NET SDK `6.0.428`. Fresh results:

@@ -18,8 +18,15 @@ React remains 18.3.1. Installation reports zero known vulnerabilities. No new ru
 - `node tests/compatibility/library-probe/run.mjs`: builds through the real Vite configuration with `chrome76` and IIFE output; executes Query fetch/cancellation, Store selector update and Zod decoding in Chromium 156.0.8078.4. No uncaught page errors. The temporary probe build goes to ignored `artifacts/library-probe-dist` and never becomes application UI.
 - `npm run build:direct`: native SDK compilation and development TPK packaging passed; no TV contacted. This includes the Direct-native checks.
 
-## Pending release acceptance
+## Release acceptance
 
-Task 0 is **not complete** until the packaged behavior is checked on the Direct TV and a Chrome 76-compatible WGT runtime. Transpilation and a modern desktop pass do not establish runtime API compatibility. Do not infer physical remote or NUI behavior from these results. No TV installation was performed.
+The WGT edition and its Chrome 76-compatible host were removed on 2026-11-01, so
+Direct on the target TV is the only supported runtime. The packaged Direct app
+has run on QE65S90F since; startup, catalog fetch and selector-driven views were
+exercised by normal use and the phone browse/cast flow, cancellation is covered
+by the automated browser suite, and the physical checks were signed off on
+2026-11-04. Record runtime/build identity with the next release (Task 12).
+Transpilation and a modern desktop pass alone still do not establish runtime API
+compatibility on another model or engine.
 
-The QueryClient provider is bootstrapped once per application lifecycle. Tests create independent clients. Feature stores will be introduced alongside their first real workflow in Task 3, rather than adding an unused empty global store. Existing catalog, navigation and playback flows have not yet been migrated.
+The QueryClient provider is bootstrapped once per application lifecycle. Tests create independent clients. Feature stores were introduced with their first real workflow in Task 3, and the catalog, navigation and playback flows were migrated in Tasks 3–6 and 10.

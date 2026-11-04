@@ -1,5 +1,32 @@
 # QE65S90F device validation — 2026-10-30
 
+## Outstanding physical checks — signed off 2026-11-04
+
+The user confirmed on 2026-11-04 that the physical checks still listed as
+pending in the sections below passed. Those sections keep their original
+wording as a historical record; where they say a check "remains for the user to
+confirm", read it as confirmed on this date.
+
+- [x] Real handset: QR scan, pairing approval and a full control session.
+- [x] Provider now-playing card and poster loading during VidSrc playback.
+- [x] Provider Next mid-episode, across a season boundary, and no Next on the
+      final known episode.
+- [x] Remembered pairing: silent reconnect after a tab close and after a TV app
+      restart.
+- [x] Rapid provider Click presses.
+- [x] VidSrc scrubbing and the provider playback controls.
+- [x] Browse and cast on the physical TV.
+- [x] Held-arrow cursor feel and precision on small provider controls.
+- [x] Normal TV operation: open/play/pause/Back, repeated provider transitions and
+      held/tapped arrows (Task 7 acceptance).
+
+Still open, and not part of the sign-off above:
+
+- **Freeze root cause.** The recovered journals end without a managed exception
+  or lifecycle event, so the termination mechanism is still unknown.
+- **Other hardware.** Other Samsung models, Tizen versions and emulators remain
+  unverified.
+
 ## Freeze diagnostics update — 2026-10-31
 
 ### Subsequent freeze: recovered record and Settings mitigation

@@ -1,6 +1,11 @@
 # Phone now-playing card and Next episode — design
 
-2026-11-02. CineSphere Direct phone companion. Status: proposed.
+> **Implementation note (2026-11-04):** this feature shipped in protocol v5. The
+> host populates the phone card through the app's `/tv/state` report; the unused
+> `SetNowPlaying` and `ClearProviderContext` methods named below were removed in
+> `376e4c9`. The rest of this file is the original design record.
+
+2026-11-02. CineSphere Direct phone companion. Status: implemented.
 
 ## Intent
 

@@ -281,13 +281,19 @@ Wi-Fi, and platform capture restrictions. Low priority.
 - **A standalone PWA install story:** blocked on the HTTPS work above; treat it
   as an unlock, not a separate project.
 
-## Suggested order
+## Remaining order
 
-1. Scrubber and hold-to-repeat: implemented 2026-11-02.
-2. Pad gestures and haptics: implemented 2026-11-02.
-3. Browse and cast: the largest usability gain, but the largest mobile UI.
-4. Persistent pairing with an explicit privacy decision and security review.
-5. HTTPS only if encryption, PWA install or wake lock justify the trust cost.
+The quick wins, browse/cast, persistent pairing and now-playing items are
+implemented. The remaining ideas are ordered, with effort and dependencies, in
+the [open backlog](backlog.md):
+
+1. Live typing and field navigation.
+2. Volume and power.
+3. Push instead of polling.
+4. HTTPS and secure context.
+5. Phone-side library and queue.
+6. Multi-phone / family remotes.
+7. TV screen preview.
 
 Every new command or state field needs: validation in
 `RemoteProtocol.ValidateCommand`, host integration cases in `native/direct-tests`,

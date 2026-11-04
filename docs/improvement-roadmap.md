@@ -1,6 +1,11 @@
 # CineSphere improvement roadmap
 
-Reviewed 2026-10-23. Baseline: TypeScript, 9 unit tests and 16 browser tests passed; physical TV/provider behavior unverified.
+> **Status (2026-11-04):** this file records completed phases and their
+> validation. The code backlog below was superseded by the
+> [2026-11-01 code-quality plan](superpowers/plans/2026-11-01-code-quality-improvement.md);
+> all open work is consolidated in the [ordered backlog](backlog.md).
+
+Reviewed 2026-10-23. Baseline at that date: TypeScript, 9 unit tests and 16 browser tests passed; physical TV/provider behavior was unverified (later validated — see [device validation](reviews/2026-10-30-device-validation.md)).
 
 ## Phase 1 — playback reliability (implemented 2026-10-23)
 
@@ -44,16 +49,16 @@ Validation: 9 unit tests and 26 browser tests passed; TypeScript and production 
 
 ## Code backlog
 
-- Unify native/external playback into a discriminated session model with explicit provider capabilities.
-- Extract Home, navigation/focus and playback orchestration from App; Browse is now a dedicated component.
-- Typed validation of TMDB responses, cancellation of obsolete requests, bounded/pruned cache.
-- Configurable SDK path, signing profile and TV target; separate packaging and installation.
-- Keep README/provider documentation synchronized with actual behavior.
+- Done (Task 3): unify native/external playback into a discriminated session model with explicit provider capabilities.
+- Done (Task 10): extract Home, navigation/focus and playback orchestration from App; Browse is a dedicated component.
+- Done (Tasks 5–6): typed validation of TMDB responses, cancellation of obsolete requests, bounded/pruned cache.
+- Partially done (Task 12): `scripts/build-tv.sh` accepts `--profile`, `--device`, `--connect`, `--no-sign` and `--no-deploy`. Dry-run packaging checks, artifact-derived manifests and an acceptance checklist are still open.
+- Ongoing: keep README/provider documentation synchronized with actual behavior.
 
-## Suggested order after phase 1
+## Suggested order after phase 1 (completed)
 
-1. Native player viewing experience and series continuation.
-2. Catalog filtering and browsing.
-3. Broader state/data refactoring and portable packaging.
+1. Native player viewing experience and series continuation — done.
+2. Catalog filtering and browsing — done.
+3. Broader state/data refactoring — done; portable release packaging remains open (Task 12).
 
 Scope excludes live provider integration guarantees, timestamp synchronization with third-party iframes, TV installation and publishing.

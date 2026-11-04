@@ -19,7 +19,7 @@ Open http://127.0.0.1:5173. Use arrow keys, Enter and Escape, or click. The inte
 - First-run onboarding guides you through obtaining a TMDB API Read Access Token, checks it directly with TMDB, and saves it on this device. There is no bundled movie catalog. Existing connections skip setup; disconnecting returns to setup.
 - Direct TMDB requests power catalog, search, details, recommendations and episodes. Use your **API Read Access Token**, not the shorter v3 API key. Connection changes are validated before saving. Responses are cached in IndexedDB for 30 minutes, with stale-cache fallback after network errors.
 - IndexedDB stores settings, saved titles, per-episode media sources and viewing progress. No localStorage or backend is used. The app has one local profile.
-- External web-player modes: Cinezo (default) and VidSrc open a movie/episode page without a stream URL prompt. Both share loading/slow-load status, Reload, Use native player and Watch fullscreen. Frames are display-only: CineSphere retains remote focus, Back/OK reveals controls, and the next Back returns to Details. Provider page controls cannot be operated; use native playback for remote playback controls. Hiding the app removes the iframe and returning requires manual reload. Third-party players manage their own playback and ads; availability and timestamp sync remain unverified. These providers may require interaction or ignore autoplay preferences.
+- External web-player modes: Cinezo and VidSrc open a movie/episode page without a stream URL prompt. Both share loading/slow-load status, Reload, Use native player and Watch fullscreen. In Direct, VidSrc opens full-screen in cursor mode, so the TV remote and paired phone can move the pointer, click, and control a top-level video; Cinezo remains a display-only frame. In the retained WGT rollback build both are display-only: CineSphere retains remote focus, Back/OK reveals controls, and the next Back returns to Details. Hiding the app removes the iframe and returning requires manual reload. Third-party players manage their own playback and ads; availability and timestamp sync remain unverified. These providers may require interaction or ignore autoplay preferences.
 
 - Native HTML video playback from a user-supplied HTTPS source. Choose Native player in Settings, or Use native player from the external-player toolbar. The first Play opens the source editor for an HTTPS video URL and optional WebVTT subtitle URL. Subsequent Play and Continue Watching launch a saved valid source directly; Continue Watching uses native playback regardless of the preferred provider. Edit source in the player, or Playback options on Details when native progress exists, opens the editor with Start over. Missing or invalid saved sources open the editor. Supports pause, mute, subtitles, ten-second seek, resume, start over, playback errors and replay.
 - Continue Watching includes Manage, per-entry Remove and Undo for the latest removal. Removal clears that entry’s resume progress while retaining saved video sources; changes persist on this device.
@@ -166,23 +166,28 @@ Unit checks cover directional navigation, media URL validation and IndexedDB per
 
 ## Project map
 
-- `src/App.tsx`: routes, catalog state, saved titles and playback orchestration.
-- `src/components/`: TV views and shared controls.
+- `src/App.tsx`: routes, screen wiring and playback/cast orchestration.
+- `src/features/`: feature views and hooks (`catalog`, `home`, `library`, `onboarding`, `phone`, `playback`, `settings`).
+- `src/app/`: app-level hooks such as the phone remote-command channel.
+- `src/phone/`: React phone companion (`components`, framework-free `core`).
+- `src/platform/`: Direct protocol, transport, runtime detection and the native bridge.
+- `src/components/`: shared UI controls.
+- `src/styles/`: design tokens and feature stylesheets.
 - `src/lib/remote.ts`: geometric remote focus and Tizen key registration.
 - `src/lib/storage.ts`: IndexedDB schema and transactions.
 - `src/lib/tmdb.ts`: direct authenticated API client, normalization and cache.
-- `src/lib/providers.ts`, `src/lib/cinezo.ts` and `src/components/WebPlayer.tsx`: provider URLs and the shared external-player boundary.
-- `src/components/Onboarding.tsx`, `src/lib/connection.ts`: guided setup and uncached token validation.
+- `src/lib/providers.ts`, `src/lib/cinezo.ts` and `src/features/playback/WebPlayer.tsx`: provider URLs and the shared external-player boundary.
+- `src/features/onboarding/Onboarding.tsx`, `src/lib/connection.ts`: guided setup and uncached token validation.
 - `tests/fixtures/catalog.ts`: test-only sample titles served through mocked TMDB endpoints; excluded from the app bundle.
 - `output/cinesphere/`: original concept images and interaction notes.
 
 ## Limits and next steps
 
-The Direct edition has been tested on a QE65S90F running Tizen 9.0; see [device validation and remaining limitations](docs/reviews/2026-10-30-device-validation.md). Other Samsung models and emulator compatibility remain unverified. Signed installation requires your own Samsung certificate and device information. Video codecs, HTTPS certificates and CORS depend on the TV and media host. Adaptive streaming, DRM, native Samsung AVPlay, track enumeration, seeking thumbnails and multiple profiles are not implemented. Phone pairing is available in Direct through Settings (and during first-run setup). The native player uses one optional external subtitle track; catalog language does not imply media audio availability.
+The Direct edition has been tested on a QE65S90F running Tizen 9.0, including the phone companion on a real handset; the outstanding checks were signed off on 2026-11-04. See [device validation and remaining limitations](docs/reviews/2026-10-30-device-validation.md). Other Samsung models and emulator compatibility remain unverified. Signed installation requires your own Samsung certificate and device information. Video codecs, HTTPS certificates and CORS depend on the TV and media host. Adaptive streaming, DRM, native Samsung AVPlay, track enumeration, seeking thumbnails and multiple profiles are not implemented. Phone pairing is available in Direct through Settings (and during first-run setup). The native player uses one optional external subtitle track; catalog language does not imply media audio availability.
 
 The direct client token is readable by someone with access to the app/device. Do not ship a shared secret in a public bundle. Saved data is local to the installed app/origin and is not synced between devices. Clearing the app’s data or uninstalling may remove it. Cached JSON does not make images or streams available offline.
 
-Before wider distribution, confirm the target TV year/model, choose a media-source integration, review TMDB commercial terms, and run the physical-device checklist. No native-player quality badges such as Dolby Vision or 4K are shown without actual source capability information. VidSrc runs its own UI and source selection. CineSphere does not extract its stream URLs, intercept its ads, or claim progress from undocumented messages. See [provider integration notes](docs/providers.md).
+Before wider distribution, confirm the target TV year/model, choose a media-source integration, review TMDB commercial terms, and repeat the physical-device checklist for that hardware. No native-player quality badges such as Dolby Vision or 4K are shown without actual source capability information. VidSrc runs its own UI and source selection. CineSphere does not extract its stream URLs, intercept its ads, or claim progress from undocumented messages. See [provider integration notes](docs/providers.md).
 
 ## References and credits
 
@@ -194,7 +199,7 @@ See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Improvement roadmap
 
-See [the persisted review and roadmap](docs/improvement-roadmap.md) and [phase 1 implementation plan](docs/superpowers/plans/2026-10-23-playback-phase-1.md).
+Open work is tracked in one ordered list: [open backlog](docs/backlog.md). Historical context lives in [the persisted review and roadmap](docs/improvement-roadmap.md) and [phase 1 implementation plan](docs/superpowers/plans/2026-10-23-playback-phase-1.md).
 
 Whole-codebase review: [findings and remaining limitations](docs/reviews/2026-10-29-codebase-review.md).
 
