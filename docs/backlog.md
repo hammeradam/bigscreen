@@ -14,16 +14,15 @@ were signed off on 2026-11-04; see the
 
 ## Order
 
-The order is: cheap measurements that remove an unknown, then release
-confidence, then product work by user value, then the large or speculative
-items.
+The order is: release confidence, then product work by user value, then work
+that needs a TV session or new hardware, then the large or speculative items.
 
 | # | Task | Effort | Track | Source |
 | --- | --- | --- | --- | --- |
-| 1 | Measure long-session navigation and record the rendering decision | S | Engineering | Plan Task 11 |
-| 2 | Finish release and acceptance tooling | M | Engineering | Plan Task 12 |
-| 3 | Live typing and field navigation | M | Phone | Phone ideas |
-| 4 | Volume and power | M | Phone | Phone ideas |
+| 1 | Finish release and acceptance tooling | M | Engineering | Plan Task 12 |
+| 2 | Live typing and field navigation | M | Phone | Phone ideas |
+| 3 | Volume and power | M | Phone | Phone ideas |
+| 4 | Measure catalog navigation on the TV and add a row window if needed | S–M | Engineering | Plan Task 11 follow-up |
 | 5 | Push instead of polling | M–L | Phone | Phone ideas |
 | 6 | Refresh LAN addresses on interface or DHCP changes | S | Engineering | Review, deferred |
 | 7 | Details selected-season snapshot for recommendation/web-player Back | S–M | Engineering | Review, deferred |
@@ -36,18 +35,7 @@ items.
 
 ## Details and done-when
 
-### 1. Long-session navigation measurement
-
-Record DOM count and remote-key latency for 1, 10 and 50 loaded pages at 1080p
-and 4K, separating DOM handler time from native dispatch. Add tests for partial
-final rows, one next-page request in flight, final-page stop, retry on the same
-page and selection preservation. Proposed guardrails: **50 ms p95 DOM navigation**
-and **90 rendered cards**. If either is exceeded, add a row window that preserves
-logical focus IDs, metadata and scroll restoration; otherwise record the decision
-to keep the simpler implementation. Verify navigation across window edges and
-Back after opening a title outside the initial window.
-
-### 2. Release and acceptance tooling
+### 1. Release and acceptance tooling
 
 Add dry-run packaging checks with a fake CLI that records arguments: paths with
 spaces, edition/profile/target selection, unsigned packages not mistaken for the
@@ -59,18 +47,29 @@ accepted. Add a concise acceptance checklist (build ID, tested TV, observations,
 rollback artifact) and update README/current docs to the real layout and command
 names.
 
-### 3. Live typing and field navigation
+### 2. Live typing and field navigation
 
 Type into the TV field as you type, with next/previous field and submit actions,
 instead of replacing the whole value. Add an insert/edit-at-cursor text command
 or coalesced per-keystroke events. Masked fields stay one-way; keep protocol text
 limits and secret scrubbing intact.
 
-### 4. Volume and power
+### 3. Volume and power
 
 Volume up/down/mute and TV power from the native host using Tizen audio/power
 APIs, not the web app. Verify permissions and model differences on the TV; power
 may be reserved by the platform.
+
+### 4. TV catalog measurement and row window
+
+The 2026-11-04 desktop run met the 50 ms p95 navigation target (3.4 ms at 1000
+cards) but exceeded the 90-rendered-card trigger from 10 pages. Repeat the
+measurement on the QE65S90F with the same harness, separating DOM handling from
+native dispatch. If the TV p95 or the card trigger still demands it, add a row
+window that preserves logical focus IDs, metadata, scroll restoration and Back
+restoration; non-focusable spacers must not enter spatial navigation. Otherwise
+record the decision to keep the full render. See
+[catalog limits](reviews/2026-11-04-catalog-limits.md).
 
 ### 5. Push instead of polling
 

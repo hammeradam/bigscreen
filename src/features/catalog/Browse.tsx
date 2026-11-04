@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { browseQuery, genresQuery } from "./queries";
+import { shouldPrefetch } from "./pagination";
 import { ArrowRight } from "lucide-react";
 import type { ViewMemory } from "../../lib/viewMemory";
 import { mediaKey, type Media, type MediaType } from "../../types";
@@ -228,11 +229,7 @@ function BrowseResults({
           const columns = getComputedStyle(grid)
             .gridTemplateColumns.trim()
             .split(/\s+/).length;
-          const penultimateRow = Math.max(
-            0,
-            Math.ceil(data.items.length / columns) - 2,
-          );
-          if (Math.floor(index / columns) >= penultimateRow) more();
+          if (shouldPrefetch(index, data.items.length, columns)) more();
         }}
       >
         {data.items.map((media) => (
