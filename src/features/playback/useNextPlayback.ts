@@ -7,6 +7,7 @@ import {
   type Source,
 } from "../../types";
 import type { CatalogClient } from "../../lib/tmdb";
+import { airedNextEpisode, nextSeasonNumber } from "../../lib/nextEpisode";
 import { seasonQuery } from "../catalog/queries";
 import { storage } from "../../lib/storage";
 export type NativePlayback = {
@@ -29,26 +30,32 @@ export function useNextPlayback(
     const current = playback;
     void (async () => {
       const episode = current.episode!;
-      const episodes = await queryClient.fetchQuery(
+      const currentSeason = await queryClient.fetchQuery(
         seasonQuery(client, current.media, episode.season),
       );
-      let next = episodes.find((e) => e.number === episode.number + 1);
-      if (!next) {
-        const nextSeason = current.media.seasons?.find(
-          (s) => s.number === episode.season + 1,
-        );
-        if (nextSeason)
-          next = (
-            await queryClient.fetchQuery(
-              seasonQuery(client, current.media, nextSeason.number),
+      // Reuse the provider path's rules: only look at another season when this
+      // one has no following episode, and let the shared helper choose it.
+      const sameSeasonFollows = currentSeason.some(
+        (item) => item.number > episode.number,
+      );
+      const following = nextSeasonNumber(current.media, episode.season);
+      const nextSeason =
+        !sameSeasonFollows && following !== null
+          ? await queryClient.fetchQuery(
+              seasonQuery(client, current.media, following),
             )
-          )[0];
-      }
-      if (
-        !next ||
-        (next.airDate && new Date(next.airDate).getTime() > Date.now())
-      )
-        return;
+          : undefined;
+      const target = airedNextEpisode({
+        media: current.media,
+        episode,
+        currentSeason,
+        nextSeason,
+      });
+      if (!target) return;
+      const next = (
+        target.season === episode.season ? currentSeason : nextSeason
+      )?.find((item) => item.number === target.episode);
+      if (!next) return;
       const source = await storage.source(playbackKey(current.media, next));
       if (source && active)
         setNextPlayback({

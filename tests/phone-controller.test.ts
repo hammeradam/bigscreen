@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  applyRemoteCommand,
   createPhoneController,
+  remoteState,
   type PhoneControllerPorts,
   type PhoneControllerState,
 } from "../src/features/phone/controller";
@@ -41,6 +43,7 @@ function setup(overrides: Partial<PhoneControllerPorts> = {}) {
 }
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 describe("phone controller", () => {
   it("commits one batched command before dispatching the next", async () => {
@@ -223,5 +226,43 @@ describe("phone controller", () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(dispatched).toEqual([11]);
     controller.stop();
+  });
+});
+
+describe("remote commands", () => {
+  it("waits for an async cast before completing the command", async () => {
+    let release: (() => void) | undefined;
+    const cast = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    let settled = false;
+    const applied = applyRemoteCommand(
+      { id: 1, type: "cast", action: "open", titleType: "tv", titleId: 5 },
+      cast,
+    ).then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(cast).toHaveBeenCalledTimes(1);
+    expect(settled).toBe(false);
+    release?.();
+    await applied;
+    expect(settled).toBe(true);
+  });
+
+  it("prefers an open dialog title over the route heading", () => {
+    const text = (value: string) => ({ textContent: value });
+    vi.stubGlobal("document", {
+      querySelector: (selector: string) => {
+        if (selector === "[role=dialog] h2") return text("Set up playback");
+        if (selector === "main h1, main h2") return text("Home");
+        return null;
+      },
+      querySelectorAll: () => [],
+    });
+    expect(remoteState().title).toBe("Set up playback");
   });
 });

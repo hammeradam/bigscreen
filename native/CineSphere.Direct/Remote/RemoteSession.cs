@@ -126,7 +126,6 @@ public sealed class RemoteSession : IDisposable
                 : null;
         }
     }
-    public void SetNowPlaying(HostNowPlaying? value) { lock (gate) appNowPlaying = value; }
     public void SetProviderContext(HostProviderContext value)
     {
         lock (gate)
@@ -157,15 +156,6 @@ public sealed class RemoteSession : IDisposable
                 activeContext = null;
                 pendingContext = null;
             }
-        }
-    }
-    public void ClearProviderContext()
-    {
-        lock (gate)
-        {
-            pendingContext = null;
-            activeContext = null;
-            activeLaunchId = "";
         }
     }
     public void SetActive(bool value)

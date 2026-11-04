@@ -219,17 +219,19 @@ export function remoteFields(): Array<{
       };
     });
 }
-export function applyRemoteCommand(
+export async function applyRemoteCommand(
   command: RemoteCommand,
-  cast?: (command: RemoteCommand) => void,
-  next?: () => void,
+  cast?: (command: RemoteCommand) => void | Promise<void>,
+  next?: () => void | Promise<void>,
 ) {
   if (command.type === "cast") {
-    cast?.(command);
+    // Navigation and provider setup are async. Await them so the batch commit
+    // and the following command cannot overtake the cast target.
+    await cast?.(command);
     return;
   }
   if (command.type === "next") {
-    next?.();
+    await next?.();
     return;
   }
   if (command.type === "key") {
@@ -311,8 +313,9 @@ export function remoteState() {
   phoneNotice = "";
   return {
     title: (
-      document.querySelector("[role=dialog] h2, main h1, main h2")
-        ?.textContent || "CineSphere"
+      document.querySelector("[role=dialog] h2")?.textContent ||
+      document.querySelector("main h1, main h2")?.textContent ||
+      "CineSphere"
     ).slice(0, 160),
     fields: remoteFields().map(({ field }) => field),
     nowPlaying: currentNowPlaying(),

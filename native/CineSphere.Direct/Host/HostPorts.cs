@@ -44,10 +44,8 @@ public interface IHostRemote
     void ReportNativeInput(string value);
     void ReportProviderPage(string value);
     void ReportProviderPlayback(HostPlayback value);
-    void SetNowPlaying(HostNowPlaying? value);
     void SetProviderContext(HostProviderContext value);
     void ActivateProviderContext(string launchId);
-    void ClearProviderContext();
     void SetCatalogAuth(HostCatalogAuth? value);
     void SetProgress(IReadOnlyList<HostProgressEntry> value);
     void PublishHostHealth(HostHealth value);

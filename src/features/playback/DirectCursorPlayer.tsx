@@ -42,6 +42,9 @@ export function DirectCursorPlayer({
     const request = new AbortController();
     const launchId = createLaunchId();
     void (async () => {
+      // Only the VidSrc open carries a card; Cinezo has no provider Next, so it
+      // must not wait on a season lookup it will discard.
+      const providerNext = new URL(url).host === "vidsrc.buzz";
       // Season lists come from the cache the details flow already filled.
       const following =
         episode === undefined ? null : nextSeasonNumber(media, episode.season);
@@ -57,20 +60,25 @@ export function DirectCursorPlayer({
         episode !== undefined &&
         currentSeason?.some((item) => item.number > episode.number);
       const nextSeason =
-        episode && currentSeason && following !== null && !sameSeasonFollows
+        providerNext &&
+        episode &&
+        currentSeason &&
+        following !== null &&
+        !sameSeasonFollows
           ? await withTimeout(
               queryClient.fetchQuery(seasonQuery(client, media, following)),
             ).catch(() => undefined)
           : undefined;
-      const next = airedNextEpisode({
-        media,
-        episode,
-        currentSeason,
-        nextSeason,
-      });
+      const next = providerNext
+        ? airedNextEpisode({
+            media,
+            episode,
+            currentSeason,
+            nextSeason,
+          })
+        : null;
       if (!active || request.signal.aborted) return;
-      // Only the VidSrc open carries a card; Cinezo has no provider Next.
-      if (new URL(url).host === "vidsrc.buzz")
+      if (providerNext)
         postNativeMessage(
           providerContextMessage(launchId, media, episode, next),
         );

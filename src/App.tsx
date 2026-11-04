@@ -212,6 +212,7 @@ export default function App() {
   const nextAction = useRef<() => void>(() => {});
   const handleNext = useCallback(() => nextAction.current(), []);
   const startedNext = useRef(false);
+  const [nextAttempt, setNextAttempt] = useState(0);
   useRemoteCommandChannel({
     registerDispatch,
     setEnabled: setPhoneEnabled,
@@ -261,17 +262,38 @@ export default function App() {
           { media: { ...media, type: "tv" }, episode },
           "vidsrc",
         );
+        report("");
       } catch (error) {
-        setPhoneNotice(
+        const message =
           error instanceof Error
             ? error.message
-            : "The TV could not open that title.",
-        );
-        if (media)
+            : "The TV could not open that title.";
+        setPhoneNotice(message);
+        // Surface the failure on the TV too: without this the phone's accepted
+        // Next silently leaves the TV on the restored screen.
+        report(message);
+        if (media) {
           navigate({ page: "details", media, initialSeason: target.season });
+          return;
+        }
+        // The one-shot target is consumed by the initial render, so re-run the
+        // effect once instead of leaving Next permanently dead.
+        if (nextAttempt < 1) {
+          startedNext.current = false;
+          setNextAttempt((attempt) => attempt + 1);
+        }
       }
     })();
-  }, [client, controller, initial.next, navigate, queryClient, ready]);
+  }, [
+    client,
+    controller,
+    initial.next,
+    navigate,
+    nextAttempt,
+    queryClient,
+    ready,
+    report,
+  ]);
   useEffect(() => {
     publishNowPlaying(
       playback?.provider === "native"

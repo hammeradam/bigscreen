@@ -76,6 +76,7 @@ export function Details({
   );
   const continuation = continuationResult.episode;
   const continuationBusy = continuationResult.busy;
+  const continuationError = continuationResult.error;
   const isSaved = saved.has(mediaKey(media));
   return (
     <main className="details-page scroll-page">
@@ -137,7 +138,9 @@ export function Details({
                   ? "Finding next episode…"
                   : continuation
                     ? `${latest ? "Continue" : "Play"} S${continuation.season} · E${continuation.number}`
-                    : "No next episode available"
+                    : continuationError
+                      ? "Next episode unavailable"
+                      : "No next episode available"
                 : latest && !isWatched(latest) && !external
                   ? "Resume"
                   : "Play"}
@@ -165,6 +168,17 @@ export function Details({
               </Button>
             )}
           </div>
+          {details.type === "tv" && continuationError && (
+            <div className="inline-error">
+              {continuationError}
+              <Button
+                id="continuation-retry"
+                onClick={continuationResult.retry}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
           <div className="credit-grid">
             {details.director && (
               <div>

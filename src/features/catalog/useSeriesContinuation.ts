@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Media, Progress } from "../../types";
 import { mediaKey, playbackKey } from "../../types";
 import { isWatched, latestProgress } from "../../lib/progress";
+import { messageOf } from "../../lib/errors";
 import type { CatalogClient } from "../../lib/tmdb";
 import { seasonQuery } from "./queries";
 
@@ -57,8 +58,18 @@ export function useSeriesContinuation(
   }, [advance, signature, index]);
   return {
     episode,
+    // A failed scan is not proof that the series has no next episode. Keep it
+    // separate so Details can offer a retry instead of disabling Play forever.
+    error:
+      !episode && result.isError
+        ? messageOf(result.error, "The next episode could not be loaded.")
+        : "",
+    retry: () => void result.refetch(),
     busy:
       media.type === "tv" &&
-      (!enabled || (!resume && !!candidate && (result.isPending || advance))),
+      (!enabled ||
+        (!resume &&
+          !!candidate &&
+          (result.isPending || (!episode && result.isFetching) || advance))),
   };
 }

@@ -13,8 +13,8 @@ export function useRemoteCommandChannel({
   registerDispatch: (dispatch: DispatchCommand) => void;
   setEnabled: (enabled: boolean) => void;
   enabled: boolean;
-  onCast?: (command: RemoteCommand) => void;
-  onNext?: () => void;
+  onCast?: (command: RemoteCommand) => void | Promise<void>;
+  onNext?: () => void | Promise<void>;
 }) {
   const [, commitVersion] = useReducer((value: number) => value + 1, 0);
   const commitWaiters = useRef<Array<() => void>>([]);
@@ -56,7 +56,7 @@ export function useRemoteCommandChannel({
   );
   const dispatchRemote = useCallback(
     async (command: RemoteCommand) => {
-      applyRemoteCommand(command, onCast, onNext);
+      await applyRemoteCommand(command, onCast, onNext);
       await commit();
       // Route focus is restored on a short timer. Wait for a focusable
       // destination before a later batched key acts on the wrong screen.

@@ -163,7 +163,6 @@ internal static class HostCases
         public readonly List<HostPlayback> Playbacks = new();
         public readonly List<HostProviderContext> Contexts = new();
         public readonly List<string> Activations = new();
-        public HostNowPlaying? NowPlaying;
         public HostCatalogAuth? CatalogAuth;
         public IReadOnlyList<HostProgressEntry> Progress = Array.Empty<HostProgressEntry>();
         public HostHealth? Health;
@@ -175,10 +174,8 @@ internal static class HostCases
         public void ReportNativeInput(string value) => Inputs.Add(value);
         public void ReportProviderPage(string value) => Pages.Add(value);
         public void ReportProviderPlayback(HostPlayback value) => Playbacks.Add(value);
-        public void SetNowPlaying(HostNowPlaying? value) => NowPlaying = value;
         public void SetProviderContext(HostProviderContext value) => Contexts.Add(value);
         public void ActivateProviderContext(string launchId) => Activations.Add(launchId);
-        public void ClearProviderContext() { }
         public void SetCatalogAuth(HostCatalogAuth? value) => CatalogAuth = value;
         public void SetProgress(IReadOnlyList<HostProgressEntry> value) => Progress = value;
         public void PublishHostHealth(HostHealth value) => Health = value;
