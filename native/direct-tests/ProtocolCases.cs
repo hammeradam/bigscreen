@@ -87,6 +87,20 @@ internal static class ProtocolCases
             var pairingUrl = reprepared.GetProperty("pairing").GetProperty("url").GetString()!;
             check(pairingUrl.StartsWith($"http://10.0.0.6:{fixture.Port}/#pair="), "pairing refreshes the advertised LAN address");
             check((await Send("/tv/status", tv: true)).IsSuccessStatusCode, "the loopback origin remains usable after an address change");
+
+            addresses = new[] { "10.0.0.8" };
+            now = now.AddSeconds(31);
+            var staleHost = new HttpRequestMessage(HttpMethod.Get, "/tv/status");
+            staleHost.Headers.Add("X-CineSphere-TV", "1");
+            staleHost.Headers.Host = $"10.0.0.8:{fixture.Port}";
+            check((await fixture.Client.SendAsync(staleHost)).StatusCode == HttpStatusCode.Forbidden, "a renewed LAN address is rejected before the cache refreshes");
+            var refreshedStatus = await Json(await Send("/tv/status", tv: true));
+            var refreshedUrl = refreshedStatus.GetProperty("pairing").GetProperty("url").GetString()!;
+            check(refreshedUrl.StartsWith($"http://10.0.0.8:{fixture.Port}/#pair="), "status refreshes the advertised LAN address after the cache expires");
+            var freshHost = new HttpRequestMessage(HttpMethod.Get, "/tv/status");
+            freshHost.Headers.Add("X-CineSphere-TV", "1");
+            freshHost.Headers.Host = $"10.0.0.8:{fixture.Port}";
+            check((await fixture.Client.SendAsync(freshHost)).IsSuccessStatusCode, "the refreshed LAN address is accepted without re-pairing");
         }
         await AddressRefreshDoesNotBlock(check);
         await ResponseWriteTimeout(check);

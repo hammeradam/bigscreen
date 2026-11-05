@@ -37,8 +37,10 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     private readonly HashSet<string> allowedHosts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (DateTimeOffset Start, int Count)> rates = new(), pairRates = new();
     private string advertiseHost = "127.0.0.1";
+    private static readonly TimeSpan AddressRefreshInterval = TimeSpan.FromSeconds(30);
     private bool disposed;
     private int activeRequests;
+    private DateTimeOffset addressesRefreshedAt = DateTimeOffset.MinValue;
     private Task? acceptTask;
 
     public CrashJournal? Diagnostics { get; set; }
@@ -246,7 +248,14 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             allowedHosts.Add("localhost");
             advertiseHost = advertiseHostOverride ?? selected;
             allowedHosts.Add(advertiseHost);
+            addressesRefreshedAt = clock();
         }
+    }
+    private void RefreshAddressesIfStale()
+    {
+        bool stale;
+        lock (gate) stale = clock() - addressesRefreshedAt >= AddressRefreshInterval;
+        if (stale) RefreshAddresses();
     }
     private async Task AcceptLoop()
     {
@@ -303,7 +312,11 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                     await StreamEvents(context).ConfigureAwait(false);
                     return;
                 }
-                // Discover LAN addresses before entering the session lock.
+                // Discover LAN addresses before entering the session lock. Pairing
+                // always re-enumerates; status refreshes on a short TTL so a DHCP
+                // change updates the displayed QR without enumerating on every poll.
+                if (path == "/tv/status" && request.HttpMethod == "GET")
+                    RefreshAddressesIfStale();
                 if (path == "/tv/pairing" && request.HttpMethod == "POST")
                     RefreshAddresses();
                 object result = path.StartsWith("/api/catalog/", StringComparison.Ordinal)
