@@ -52,13 +52,13 @@ Validation: 9 unit tests and 26 browser tests passed; TypeScript and production 
 - Done (Task 3): unify native/external playback into a discriminated session model with explicit provider capabilities.
 - Done (Task 10): extract Home, navigation/focus and playback orchestration from App; Browse is a dedicated component.
 - Done (Tasks 5–6): typed validation of TMDB responses, cancellation of obsolete requests, bounded/pruned cache.
-- Partially done (Task 12): `scripts/build-tv.sh` accepts `--profile`, `--device`, `--connect`, `--no-sign` and `--no-deploy`. Dry-run packaging checks, artifact-derived manifests and an acceptance checklist are still open.
+- Done (Task 12): `scripts/build-tv.sh` and `scripts/release.mjs` separate packaging from signing and installation, reject unsigned or development packages, record a content-derived build manifest, keep a rollback copy, verify the running build, and support the [TV acceptance checklist](acceptance.md). Physical acceptance remains a device step, not a desktop test.
 - Ongoing: keep README/provider documentation synchronized with actual behavior.
 
 ## Suggested order after phase 1 (completed)
 
 1. Native player viewing experience and series continuation — done.
 2. Catalog filtering and browsing — done.
-3. Broader state/data refactoring — done; portable release packaging remains open (Task 12).
+3. Broader state/data refactoring — done; portable release packaging is done, with physical acceptance recorded separately.
 
 Scope excludes live provider integration guarantees, timestamp synchronization with third-party iframes, TV installation and publishing.

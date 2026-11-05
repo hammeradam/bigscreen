@@ -44,6 +44,8 @@ Options:
 Environment:
   DIRECT_DOTNET     .NET 6 SDK with the Samsung Tizen workload
                     (default: .local/dotnet6/dotnet).
+  TIZEN_CLI         Tizen CLI (default: tizen).
+  SDB_CLI           SDB CLI (default: sdb).
 USAGE
 }
 
@@ -52,7 +54,7 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 cleanup() {
   if [ "$FORWARDED" = 1 ]; then
-    sdb -s "$SERIAL" forward --remove "tcp:$LOCAL_PORT" >/dev/null 2>&1 || true
+    "$SDB" -s "$SERIAL" forward --remove "tcp:$LOCAL_PORT" >/dev/null 2>&1 || true
   fi
 }
 
@@ -100,11 +102,13 @@ if [ -z "$DOTNET" ]; then
 fi
 [ -n "$DOTNET" ] || die "set DIRECT_DOTNET to a .NET 6 SDK with the Samsung Tizen workload 9.0.104"
 "$DOTNET" --version >/dev/null 2>&1 || die "not a usable .NET SDK: $DOTNET"
+TIZEN=${TIZEN_CLI:-tizen}
+SDB=${SDB_CLI:-sdb}
 if [ "$DO_SIGN" = 1 ] || [ "$DO_DEPLOY" = 1 ]; then
-  command -v tizen >/dev/null 2>&1 || die "tizen is not on PATH"
+  command -v "$TIZEN" >/dev/null 2>&1 || [ -x "$TIZEN" ] || die "tizen is not on PATH (set TIZEN_CLI to its full path)"
 fi
 if [ "$DO_DEPLOY" = 1 ]; then
-  command -v sdb >/dev/null 2>&1 || die "sdb is not on PATH"
+  command -v "$SDB" >/dev/null 2>&1 || [ -x "$SDB" ] || die "sdb is not on PATH (set SDB_CLI to its full path)"
 fi
 
 step "Building the TV web app"
@@ -128,26 +132,54 @@ fi
 
 step "Building the Tizen package"
 "$DOTNET" build native/CineSphere.Direct/CineSphere.Direct.csproj -c Release
+DLL=native/CineSphere.Direct/bin/Release/net6.0-tizen8.0/CineSphere.Direct.dll
+[ -f "$DLL" ] || die "expected native assembly not found: $DLL"
+mkdir -p artifacts
+
+step "Recording the build identity"
+node scripts/release.mjs manifest \
+  --root "$PWD" \
+  --native "$PWD/$DLL" \
+  --out "$PWD/native/CineSphere.Direct/res/app/build-manifest.json" >/dev/null
+
+step "Repackaging with the build identity"
+"$DOTNET" build native/CineSphere.Direct/CineSphere.Direct.csproj -c Release --no-incremental
 TPK="native/CineSphere.Direct/bin/Release/net6.0-tizen8.0/$PACKAGE_ID-$VERSION.tpk"
 [ -f "$TPK" ] || die "expected Tizen package not found: $TPK"
-mkdir -p artifacts
+if command -v unzip >/dev/null 2>&1; then
+  unzip -l "$TPK" | grep -q "build-manifest.json" || die "the package is missing build-manifest.json"
+fi
 ARTIFACT=artifacts/CineSphere-Direct-$VERSION-dev.tpk
 cp "$TPK" "$ARTIFACT"
 SIGNED=$ARTIFACT
 
 if [ "$DO_SIGN" = 1 ]; then
-  step "Signing with the $PROFILE profile"
   SIGN_DIR=$PWD/artifacts/tv-update
+  SIGNED=$SIGN_DIR/CineSphere-Direct-$VERSION-signed.tpk
   mkdir -p "$SIGN_DIR"
-  tizen package -t tpk -s "$PROFILE" -o "$SIGN_DIR" -- "$PWD/$ARTIFACT"
-  SIGNED=$SIGN_DIR/$(basename "$ARTIFACT")
+
+  step "Preserving the previous signed package"
+  node scripts/release.mjs rollback \
+    --signed "$SIGNED" \
+    --dir "$PWD/artifacts/rollback" \
+    --manifest "$SIGN_DIR/build-manifest.json"
+
+  step "Signing with the $PROFILE profile"
+  node scripts/release.mjs sign \
+    --tizen "$TIZEN" \
+    --artifact "$PWD/$ARTIFACT" \
+    --profile "$PROFILE" \
+    --out "$SIGN_DIR" \
+    --name "$(basename "$SIGNED")"
   [ -f "$SIGNED" ] || die "signing did not produce $SIGNED"
+  node scripts/release.mjs check-signed --path "$SIGNED" >/dev/null || die "the signed package did not pass its signature check"
+  cp native/CineSphere.Direct/res/app/build-manifest.json "$SIGN_DIR/build-manifest.json"
 fi
 
 if [ "$DO_DEPLOY" = 1 ]; then
   step "Looking for the TV"
-  [ -z "$CONNECT" ] || sdb connect "$CONNECT" >/dev/null 2>&1 || true
-  DEVICES=$(sdb devices | awk 'NR > 1 && $2 == "device" { print $1 "\t" ($3 == "" ? $1 : $3) }')
+  [ -z "$CONNECT" ] || "$SDB" connect "$CONNECT" >/dev/null 2>&1 || true
+  DEVICES=$("$SDB" devices | awk 'NR > 1 && $2 == "device" { print $1 "\t" ($3 == "" ? $1 : $3) }')
   if [ -n "$DEVICE" ]; then
     TARGET=$(printf '%s\n' "$DEVICES" | awk -F '\t' -v want="$DEVICE" '$1 == want || $2 == want { print $2; exit }')
     [ -n "$TARGET" ] || die "no connected TV matches --device $DEVICE (signed package: $SIGNED)"
@@ -161,19 +193,19 @@ if [ "$DO_DEPLOY" = 1 ]; then
   trap 'exit 143' TERM
 
   step "Installing on $TARGET (over the existing app, not uninstalling)"
-  if ! tizen install -n "$SIGNED" -t "$TARGET"; then
+  if ! node scripts/release.mjs install --tizen "$TIZEN" --signed "$SIGNED" --development "$PWD/$ARTIFACT" --device "$TARGET"; then
     step "Install transport failed; reconnecting to $SERIAL and retrying"
-    sdb disconnect "$SERIAL" >/dev/null 2>&1 || true
-    sdb connect "$SERIAL" >/dev/null 2>&1 || true
-    tizen install -n "$SIGNED" -t "$TARGET"
+    "$SDB" disconnect "$SERIAL" >/dev/null 2>&1 || true
+    "$SDB" connect "$SERIAL" >/dev/null 2>&1 || true
+    node scripts/release.mjs install --tizen "$TIZEN" --signed "$SIGNED" --development "$PWD/$ARTIFACT" --device "$TARGET"
   fi
 
   step "Launching $PACKAGE_ID"
-  tizen run -p "$PACKAGE_ID" -t "$TARGET"
+  node scripts/release.mjs run --tizen "$TIZEN" --package "$PACKAGE_ID" --device "$TARGET"
 
   step "Checking startup health"
-  sdb -s "$SERIAL" forward --remove "tcp:$LOCAL_PORT" >/dev/null 2>&1 || true
-  sdb -s "$SERIAL" forward "tcp:$LOCAL_PORT" tcp:9376 >/dev/null
+  "$SDB" -s "$SERIAL" forward --remove "tcp:$LOCAL_PORT" >/dev/null 2>&1 || true
+  "$SDB" -s "$SERIAL" forward "tcp:$LOCAL_PORT" tcp:9376 >/dev/null
   FORWARDED=1
   node --input-type=module -e '
 const url = `http://127.0.0.1:${process.argv[1]}/tv/status`;
@@ -199,6 +231,11 @@ while (Date.now() < deadline) {
 console.error(`health check failed: ${reason}`);
 process.exit(1);
 ' "$LOCAL_PORT" || die "the TV did not report healthy startup; check that CineSphere Direct is running"
+
+  step "Verifying the installed build identity"
+  node scripts/release.mjs verify \
+    --manifest "$PWD/artifacts/tv-update/build-manifest.json" \
+    --url "http://127.0.0.1:$LOCAL_PORT" || die "the TV is not serving the build that was just installed"
 fi
 
 step "Done"

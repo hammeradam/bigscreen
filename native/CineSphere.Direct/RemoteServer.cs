@@ -247,7 +247,9 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                     ? await CatalogRoute(request).ConfigureAwait(false)
                     : path == "/tv/diagnostics"
                         ? Diagnostics?.Snapshot() ?? new { available = false }
-                        : session.Route(request.HttpMethod, path, body, request.Headers["Authorization"]);
+                        : path == "/tv/build"
+                            ? BuildIdentity()
+                            : session.Route(request.HttpMethod, path, body, request.Headers["Authorization"]);
                 await Respond(context, 200, JsonSerializer.SerializeToUtf8Bytes(result, RemoteProtocol.JsonOptions), "application/json").ConfigureAwait(false);
             }
             else
@@ -297,6 +299,20 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             if (origin != null && origin != $"http://127.0.0.1:{port}") throw new RemoteRequestError(403);
         }
         else if (origin != null && origin != $"http://{url.Authority}") throw new RemoteRequestError(403);
+    }
+    private object BuildIdentity()
+    {
+        try
+        {
+            string path = Path.Combine(appDirectory, "build-manifest.json");
+            if (!File.Exists(path)) return new { available = false };
+            using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+            return new { available = true, manifest = document.RootElement.Clone() };
+        }
+        catch (JsonException)
+        {
+            return new { available = false };
+        }
     }
     private async Task ServeAsset(HttpListenerContext context, string path)
     {

@@ -11,6 +11,7 @@ if (args.FirstOrDefault() == "--serve")
 }
 var directory = Path.Combine(Path.GetTempPath(), "direct-tests-" + Guid.NewGuid());
 Directory.CreateDirectory(directory); File.WriteAllText(Path.Combine(directory, "index.html"), "<html><head></head><body>fixture</body></html>");
+File.WriteAllText(Path.Combine(directory, "build-manifest.json"), "{\"schema\":1,\"edition\":\"direct\",\"buildId\":\"test-build\",\"commit\":\"test-commit\",\"dirty\":false,\"sourceDigest\":\"s\",\"bundleDigest\":\"b\",\"phoneDigest\":\"p\",\"nativeDigest\":\"n\"}");
 var port = 19000 + Random.Shared.Next(20000);
 var now = DateTimeOffset.UtcNow;
 using var server = new RemoteServer(directory, directory, port, "127.0.0.1", () => now);
@@ -114,6 +115,10 @@ try
     cursorTime = 14000;
     Check(!cursorIdle.Visible, "cursor hides again after the reset window");
     Check((await Send("/tv/status")).StatusCode == HttpStatusCode.Forbidden, "TV endpoints need header");
+    Check((await Send("/tv/build")).StatusCode == HttpStatusCode.Forbidden, "build identity needs the TV header");
+    var buildIdentity = await Json(await Send("/tv/build", tv: true));
+    Check(buildIdentity.GetProperty("available").GetBoolean(), "build identity is available");
+    Check(buildIdentity.GetProperty("manifest").GetProperty("buildId").GetString() == "test-build", "build identity exposes the packaged build id");
     var freshHealth = (await Json(await Send("/tv/status", tv: true))).GetProperty("health");
     Check(freshHealth.GetProperty("nativeTickAgeMs").ValueKind == JsonValueKind.Null, "no native tick is unknown, not healthy");
     server.RecordNativeTick();
