@@ -40,6 +40,8 @@ async function openMockPhone(
   });
   if (routes) await routes(phone);
   await phone.goto("/");
+  // Pointer dispatch bypasses Playwright's auto-wait for enabled controls.
+  await expect(phone.locator("#connection")).toHaveText("Connected to your TV");
   return { context, phone, commands };
 }
 async function dispatchPointer(
@@ -182,6 +184,40 @@ test("live typing sends inserts, backspaces, field moves and submit", async ({
   await expect
     .poll(() => commands.filter((entry) => entry.type === "text").length)
     .toBe(0);
+  await context.close();
+});
+
+test("phone adjusts volume and confirms TV power off", async ({ browser }) => {
+  const state = appState({
+    protocolVersion: 7,
+    device: {
+      volume: { level: 20, max: 100, muted: false },
+      canPowerOff: true,
+    },
+  });
+  const { context, phone, commands } = await openMockPhone(browser, state);
+  await phone.getByRole("button", { name: "Volume up" }).click();
+  await expect
+    .poll(() => commands.find((entry) => entry.type === "volume")?.action)
+    .toBe("up");
+  await phone.getByRole("button", { name: "Mute" }).click();
+  await expect
+    .poll(
+      () =>
+        commands.filter(
+          (entry) => entry.type === "volume" && entry.action === "mute",
+        ).length,
+    )
+    .toBe(1);
+  await phone.getByRole("button", { name: "Turn off TV" }).click();
+  await expect(
+    phone.getByRole("button", { name: "Turn off", exact: true }),
+  ).toBeVisible();
+  expect(commands.some((entry) => entry.type === "power")).toBe(false);
+  await phone.getByRole("button", { name: "Turn off", exact: true }).click();
+  await expect
+    .poll(() => commands.find((entry) => entry.type === "power")?.action)
+    .toBe("off");
   await context.close();
 });
 

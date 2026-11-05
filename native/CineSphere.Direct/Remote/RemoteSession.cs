@@ -15,6 +15,7 @@ public sealed class RemoteSession : IDisposable
     private readonly Func<DateTimeOffset> clock;
     private readonly Func<string> origin;
     private readonly IPhoneSessionStore? store;
+    private readonly IDeviceControls device;
     private long lastTouched;
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(30);
     private const long MaxUnixMilliseconds = 253_402_300_799_999;
@@ -54,11 +55,12 @@ public sealed class RemoteSession : IDisposable
         public DateTimeOffset Expires;
     }
 
-    public RemoteSession(Func<DateTimeOffset>? clock = null, Func<string>? origin = null, IPhoneSessionStore? store = null)
+    public RemoteSession(Func<DateTimeOffset>? clock = null, Func<string>? origin = null, IPhoneSessionStore? store = null, IDeviceControls? device = null)
     {
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
         this.origin = origin ?? (() => "http://127.0.0.1:9376");
         this.store = store;
+        this.device = device ?? new UnavailableDeviceControls();
         var record = store?.Load();
         if (record != null && record.LastUsed is >= 0 and <= MaxUnixMilliseconds
             && this.clock() - DateTimeOffset.FromUnixTimeMilliseconds(record.LastUsed) <= SessionLifetime)
@@ -358,7 +360,7 @@ public sealed class RemoteSession : IDisposable
         {
             string pendingNotice = notice;
             notice = "";
-            return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback, nowPlaying = mode == "provider" ? activeContext?.NowPlaying : appNowPlaying, notice = pendingNotice };
+            return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback, nowPlaying = mode == "provider" ? activeContext?.NowPlaying : appNowPlaying, device = DeviceSnapshot(), notice = pendingNotice };
         }
         if (verb == "POST" && path == "/api/disconnect") { Revoke(); return new { accepted = true }; }
         if (verb == "POST" && path == "/api/command")
@@ -368,6 +370,37 @@ public sealed class RemoteSession : IDisposable
             if (revision != Revision()) throw RemoteProtocol.StaleRevision(Revision());
             RemoteCommand command = body.Deserialize<RemoteCommand>(RemoteProtocol.JsonOptions) ?? throw new RemoteRequestError(400);
             RemoteProtocol.ValidateCommand(command, mode, fieldIds);
+            if (command.Type is "volume" or "power")
+            {
+                try
+                {
+                    if (command.Type == "volume")
+                        device.AdjustVolume(command.Action!);
+                    else if (!device.PowerAvailable)
+                        throw new DeviceControlException("Power off is not available on this TV.");
+                    else
+                        device.PowerOff();
+                }
+                catch (Exception ex)
+                {
+                    throw new RemoteRequestError(409, new
+                    {
+                        error = "device",
+                        message = ex is DeviceControlException ? ex.Message : "The TV could not apply that control."
+                    });
+                }
+                command.Id = ++sequence;
+                command.HostRevision = Revision();
+                command.AcceptedAt = clock().ToUnixTimeMilliseconds();
+                return new
+                {
+                    id = command.Id,
+                    accepted = true,
+                    hostRevision = command.HostRevision,
+                    acceptedAt = command.AcceptedAt,
+                    volume = command.Type == "volume" ? device.Volume() : null
+                };
+            }
             if (command.Type == "next" && mode == "provider")
             {
                 // The provider player cannot advance on its own: resolve the
@@ -390,6 +423,19 @@ public sealed class RemoteSession : IDisposable
             return new { id = command.Id, accepted = true, hostRevision = command.HostRevision, acceptedAt = command.AcceptedAt };
         }
         throw new RemoteRequestError(404);
+    }
+    private object DeviceSnapshot()
+    {
+        DeviceVolume? volume;
+        try
+        {
+            volume = device.Volume();
+        }
+        catch
+        {
+            volume = null;
+        }
+        return new { volume, canPowerOff = device.PowerAvailable };
     }
     private RemoteCommand[] TakeAppCommands()
     {

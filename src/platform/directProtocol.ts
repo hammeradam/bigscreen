@@ -1,8 +1,13 @@
-export const directProtocolVersion = 6;
+export const directProtocolVersion = 7;
 export const commandTextLimit = 8192;
 export const commandPositionLimit = 86400;
 export const commandBackspaceLimit = 100;
 export type RemoteField = { id: string; label: string; type: string };
+export type DeviceVolume = { level: number; max: number; muted: boolean };
+export type DeviceControls = {
+  volume?: DeviceVolume | null;
+  canPowerOff?: boolean;
+} | null;
 export type DirectPairing = { url: string; expiresAt: string | number };
 export type DirectPending = { id: string; name: string; code: string };
 export type NowPlaying = {
@@ -31,6 +36,7 @@ export type DirectStatus = {
     muted: boolean;
   } | null;
   nowPlaying?: NowPlaying | null;
+  device?: DeviceControls;
   notice?: string;
 };
 export type RemoteCommand = {
@@ -45,7 +51,7 @@ export type RemoteCommand = {
   position?: number | null;
   dx?: number;
   dy?: number;
-  action?: "play" | "open";
+  action?: "play" | "open" | "up" | "down" | "mute" | "off";
   titleType?: "movie" | "tv";
   titleId?: number;
   season?: number;

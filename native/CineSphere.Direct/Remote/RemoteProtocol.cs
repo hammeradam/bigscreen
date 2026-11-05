@@ -49,7 +49,7 @@ public sealed class RemoteRequestError : Exception
 
 public static class RemoteProtocol
 {
-    public const int Version = 6;
+    public const int Version = 7;
     public const int QueueLimit = 128;
     public const int LaunchLimit = 4;
     public const int TextLimit = 8192;
@@ -91,9 +91,11 @@ public static class RemoteProtocol
         bool backspace = command.Type == "backspace" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Count is int count && count is >= 1 and <= BackspaceLimit;
         bool field = command.Type == "field" && ((command.Direction is "next" or "previous") || (command.FieldId != null && fieldIds.Contains(command.FieldId)));
         bool submit = command.Type == "submit";
+        bool volume = command.Type == "volume" && command.Action is "up" or "down" or "mute";
+        bool power = command.Type == "power" && command.Action is "off";
         bool valid = mode == "provider"
-            ? key || next || transport || command.Type == "click" || (command.Type == "pointer" && double.IsFinite(command.Dx) && double.IsFinite(command.Dy) && Math.Abs(command.Dx) <= 200 && Math.Abs(command.Dy) <= 200)
-            : key || next || transport || cast || text || insert || backspace || field || submit;
+            ? key || next || transport || volume || power || command.Type == "click" || (command.Type == "pointer" && double.IsFinite(command.Dx) && double.IsFinite(command.Dy) && Math.Abs(command.Dx) <= 200 && Math.Abs(command.Dy) <= 200)
+            : key || next || transport || cast || text || insert || backspace || field || submit || volume || power;
         if (!valid) throw new RemoteRequestError(400);
         // Drop irrelevant client properties, so secrets cannot hitchhike on navigation commands.
         if (command.Type is not ("text" or "insert")) command.Text = null;
@@ -102,7 +104,7 @@ public static class RemoteProtocol
         if (command.Type != "field") command.Direction = null;
         if (command.Type != "key") command.Key = null;
         if (command.Type != "position") command.Position = null;
-        if (command.Type != "cast") { command.Action = null; command.TitleType = null; command.TitleId = null; command.Season = null; command.Episode = null; }
+        if (command.Type is not ("cast" or "volume" or "power")) { command.Action = null; command.TitleType = null; command.TitleId = null; command.Season = null; command.Episode = null; }
     }
     public static bool HasRevision(JsonElement body) => body.ValueKind == JsonValueKind.Object && body.TryGetProperty("hostRevision", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _);
     public static long Revision(JsonElement body) => body.GetProperty("hostRevision").GetInt64();

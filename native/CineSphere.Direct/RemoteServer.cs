@@ -43,7 +43,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
 
     public CrashJournal? Diagnostics { get; set; }
 
-    public RemoteServer(string appDirectory, string phoneDirectory, int port = 9376, string? advertiseHost = null, Func<DateTimeOffset>? clock = null, Func<IPAddress[]>? addresses = null, TimeSpan? responseTimeout = null, ICatalogSource? catalog = null, IPhoneSessionStore? store = null)
+    public RemoteServer(string appDirectory, string phoneDirectory, int port = 9376, string? advertiseHost = null, Func<DateTimeOffset>? clock = null, Func<IPAddress[]>? addresses = null, TimeSpan? responseTimeout = null, ICatalogSource? catalog = null, IPhoneSessionStore? store = null, IDeviceControls? device = null)
     {
         this.catalog = catalog;
         this.appDirectory = Path.GetFullPath(appDirectory);
@@ -53,7 +53,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
         this.addressSource = addresses ?? DiscoverAddresses;
         this.responseTimeout = responseTimeout ?? TimeSpan.FromSeconds(5);
-        session = new RemoteSession(this.clock, () => $"http://{this.advertiseHost}:{this.port}", store);
+        session = new RemoteSession(this.clock, () => $"http://{this.advertiseHost}:{this.port}", store, device);
         RefreshAddresses();
         listener.Prefixes.Add($"http://*:{port}/");
     }

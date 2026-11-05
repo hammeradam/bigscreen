@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Browse } from "./components/Browse";
+import { DeviceControls } from "./components/DeviceControls";
 import { Dpad } from "./components/Dpad";
 import { LayoutSwitch } from "./components/LayoutSwitch";
 import { NowPlayingCard } from "./components/NowPlaying";
@@ -120,6 +121,11 @@ export default function App() {
             seekMax={remote.seekMax}
             disabled={!remote.connected}
             onNext={() => void remote.actions.command({ type: "next" })}
+          />
+          <DeviceControls
+            device={remote.status?.device ?? null}
+            disabled={!remote.connected}
+            command={remote.actions.command}
           />
           <Playback
             playback={playback}

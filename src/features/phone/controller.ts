@@ -61,6 +61,17 @@ const sameNowPlaying = (a?: NowPlaying | null, b?: NowPlaying | null) =>
     a.episode === b.episode &&
     a.episodeTitle === b.episodeTitle &&
     a.hasNext === b.hasNext);
+const sameDevice = (a?: DirectStatus["device"], b?: DirectStatus["device"]) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.canPowerOff === b.canPowerOff &&
+    (a.volume === b.volume ||
+      (!!a.volume &&
+        !!b.volume &&
+        a.volume.level === b.volume.level &&
+        a.volume.max === b.volume.max &&
+        a.volume.muted === b.volume.muted)));
 const sameStatus = (a?: DirectStatus, b?: DirectStatus) =>
   a === b ||
   (!!a &&
@@ -75,7 +86,8 @@ const sameStatus = (a?: DirectStatus, b?: DirectStatus) =>
     a.title === b.title &&
     sameFields(a.fields, b.fields) &&
     samePlayback(a.playback, b.playback) &&
-    sameNowPlaying(a.nowPlaying, b.nowPlaying));
+    sameNowPlaying(a.nowPlaying, b.nowPlaying) &&
+    sameDevice(a.device, b.device));
 export function samePhoneState(
   a: PhoneControllerState,
   b: PhoneControllerState,

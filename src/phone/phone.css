@@ -98,6 +98,51 @@ select:focus-visible {
   padding: 12px 6px;
   font-size: 0.9rem;
 }
+#device-controls {
+  margin-top: 18px;
+}
+.device-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: #c8d3dd;
+}
+#volume-level {
+  color: #eac38b;
+  font-variant-numeric: tabular-nums;
+}
+.device-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.device-actions button {
+  padding: 12px 6px;
+  font-size: 0.9rem;
+}
+.device-power-confirm {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #516170;
+  border-radius: 12px;
+  background: #15212d;
+}
+.device-power-confirm span {
+  color: #ffb7b7;
+}
+.device-power-confirm button {
+  padding: 8px 10px;
+  min-height: 40px;
+}
+#power-off-confirm {
+  background: #ffb7b7;
+  color: #101923;
+}
 .screen {
   margin: 20px 0;
 }

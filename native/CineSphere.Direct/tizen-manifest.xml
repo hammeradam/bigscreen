@@ -5,5 +5,5 @@
     <label>CineSphere Direct</label><icon>icon.png</icon><splash-screens/>
     <app-control><operation name="http://tizen.org/appcontrol/operation/view"/><uri name="cinesphere-direct"/></app-control>
   </ui-application>
-  <privileges><privilege>http://tizen.org/privilege/internet</privilege></privileges>
+  <privileges><privilege>http://tizen.org/privilege/internet</privilege><privilege>http://tizen.org/privilege/volume.set</privilege></privileges>
 </manifest>

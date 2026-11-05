@@ -19,7 +19,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 
 | # | Task | Effort | Track | Source |
 | --- | --- | --- | --- | --- |
-| 1 | Volume and power | M | Phone | Phone ideas |
+| 1 | Verify TV volume and power on the QE65S90F | S | Device acceptance | Phone ideas |
 | 2 | Measure catalog navigation on the TV and add a row window if needed | S–M | Engineering | Plan Task 11 follow-up |
 | 3 | Push instead of polling | M–L | Phone | Phone ideas |
 | 4 | Refresh LAN addresses on interface or DHCP changes | S | Engineering | Review, deferred |
@@ -34,11 +34,19 @@ that needs a TV session or new hardware, then the large or speculative items.
 
 ## Details and done-when
 
-### 1. Volume and power
+### 1. Verify TV volume and power
 
-Volume up/down/mute and TV power from the native host using Tizen audio/power
-APIs, not the web app. Verify permissions and model differences on the TV; power
-may be reserved by the platform.
+The native host now exposes protocol version 7 `volume` (`up`/`down`/`mute`) and
+`power` (`off`) commands, prefers the media audio stream, emulates mute with the
+last audible level, declares `http://tizen.org/privilege/volume.set`, and reports
+platform failures to the phone. Desktop and native tests use a fake device.
+
+On the QE65S90F, record the build ID and check: volume up/down/mute changes the
+TV's own audio in app and provider mode; mute survives a volume change; the
+level shown on the phone tracks the TV; **Turn off TV** prompts, powers the set
+off, and a refused or unsupported power call shows a readable error without
+killing the host. Model-specific behavior and any platform-reserved power
+restriction need explicit user sign-off.
 
 ### 2. TV catalog measurement and row window
 

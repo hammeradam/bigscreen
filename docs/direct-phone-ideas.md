@@ -6,7 +6,8 @@ approved design. Effort is a rough size for one experienced builder: **S** hours
 
 Implemented 2026-11-02: hold-to-repeat, playback scrubber, pad gestures,
 haptics, hidden-tab polling and connection quality, now-playing card and Next
-episode. Implemented 2026-11-05: live typing and field navigation.
+episode. Implemented 2026-11-05: live typing and field navigation, plus TV
+volume and power controls (TV verification pending).
 
 Context: [Direct phone controls](direct-phone.md).
 
@@ -19,6 +20,8 @@ Context: [Direct phone controls](direct-phone.md).
   masked secret fields stay one-way.
 - Control native playback: play, pause, relative seek, absolute position
   scrubbing, mute.
+- Adjust the TV's own volume and mute, and turn the TV off after a second
+  confirmation.
 - In provider cursor mode, drag a proportional touchpad and click.
 - See a now-playing card with poster, title and season/episode, and start the
   next episode during native or provider playback.
@@ -38,7 +41,8 @@ Context: [Direct phone controls](direct-phone.md).
   A new command means a protocol version bump and host validation. Protocol
   version 3 adds the absolute `position` command; version 4 adds `cast`;
   version 5 adds `next`; version 6 adds live input, field navigation and
-  submit.
+  submit; version 7 adds device `volume` and `power` commands, accepted in both
+  modes.
 - The phone page polls `/api/state` every 800 ms while connected and 2.5 s while
   disconnected. Commands are queued in the page (8 deep) and in the host.
 - Transport is unencrypted local HTTP, restricted to trusted Wi-Fi. The page is
@@ -68,7 +72,7 @@ Context: [Direct phone controls](direct-phone.md).
 | Tracks, speed and sleep timer | Won't do | — | Not needed (decided 2026-11-02) |
 | Push instead of polling | Medium | M–L | Auth-safe streaming |
 | HTTPS and secure context | Bigger | L | Certificate trust UX |
-| Volume and power | Bigger | M | Tizen platform APIs |
+| Volume and power | Implemented | M | Tizen platform APIs |
 | Multi-phone / family remotes | Bigger | L | Session registry |
 | Phone-side library and queue | Bigger | L | Depends on browse/cast |
 | TV screen preview | Bigger | L | Capture and streaming |
@@ -236,11 +240,14 @@ users; device-specific testing is mandatory. Do not assume platform support.
 
 ### Volume and power
 
-**What:** volume up/down/mute and TV power controls. **Why:** a remote without
-volume feels incomplete. **How:** expose commands from the native host using
-Tizen audio/power APIs rather than the web app. **Effort:** M. **Risks:**
-platform permissions and model differences; must be verified on the TV, and
-power commands may be intentionally reserved by the platform.
+**Status:** implemented 2026-11-05, physical TV verification pending. The native
+host exposes `volume` (`up`/`down`/`mute`) and `power` (`off`) commands, tries
+the media stream before the system stream, emulates mute with the last audible
+level, and reports platform failures to the phone. Protocol version 7 carries the
+commands and `/api/state` exposes the current volume and whether power is
+available. Desktop/native tests use a fake device; the real audio and power
+behavior, the `volume.set` privilege and model differences still need an
+explicit TV sign-off. Power may be reserved by the platform.
 
 ### Multi-phone / family remotes
 
@@ -283,16 +290,15 @@ Wi-Fi, and platform capture restrictions. Low priority.
 
 ## Remaining order
 
-The quick wins, browse/cast, persistent pairing, now-playing and live typing
-items are implemented. The remaining ideas are ordered, with effort and
-dependencies, in the [open backlog](backlog.md):
+The quick wins, browse/cast, persistent pairing, now-playing, live typing and
+volume/power items are implemented. The remaining ideas are ordered, with effort
+and dependencies, in the [open backlog](backlog.md):
 
-1. Volume and power.
-2. Push instead of polling.
-3. HTTPS and secure context.
-4. Phone-side library and queue.
-5. Multi-phone / family remotes.
-6. TV screen preview.
+1. Push instead of polling.
+2. HTTPS and secure context.
+3. Phone-side library and queue.
+4. Multi-phone / family remotes.
+5. TV screen preview.
 
 Every new command or state field needs: validation in
 `RemoteProtocol.ValidateCommand`, host integration cases in `native/direct-tests`,

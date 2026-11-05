@@ -43,6 +43,7 @@ try
     await ProtocolCases.Run(Check);
     await CatalogCases.Run(Check);
     await SessionCases.Run(Check);
+    await DeviceCases.Run(Check);
     var journalDirectory = Path.Combine(directory, "diagnostics");
     using (var journal = new CrashJournal(journalDirectory, server.HealthSnapshot))
     {
