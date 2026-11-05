@@ -254,6 +254,7 @@ small {
   margin: 4px 0 0;
   font-size: 0.8rem;
 }
+.link.live,
 .link.good {
   color: #9fd7a8;
 }

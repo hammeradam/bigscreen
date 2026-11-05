@@ -6,8 +6,9 @@ approved design. Effort is a rough size for one experienced builder: **S** hours
 
 Implemented 2026-11-02: hold-to-repeat, playback scrubber, pad gestures,
 haptics, hidden-tab polling and connection quality, now-playing card and Next
-episode. Implemented 2026-11-05: live typing and field navigation, plus TV
-volume and power controls (TV verification pending).
+episode. Implemented 2026-11-05: live typing and field navigation, TV volume
+and power controls (TV verification pending), and push state updates with a
+polling fallback.
 
 Context: [Direct phone controls](direct-phone.md).
 
@@ -43,8 +44,13 @@ Context: [Direct phone controls](direct-phone.md).
   version 5 adds `next`; version 6 adds live input, field navigation and
   submit; version 7 adds device `volume` and `power` commands, accepted in both
   modes.
-- The phone page polls `/api/state` every 800 ms while connected and 2.5 s while
-  disconnected. Commands are queued in the page (8 deep) and in the host.
+- The phone opens an authenticated `text/event-stream` connection to
+  `/api/events` and receives a full state snapshot whenever it changes. The host
+  sends a `ping` after 15 idle seconds and a `revoked` event when the phone is
+  forgotten. A host or mock without the stream falls back to polling
+  `/api/state` every 800 ms while connected and 2.5 s while disconnected.
+  Commands are still queued in the page (8 deep) and in the host, and command
+  acknowledgements still use `POST /api/command`.
 - Transport is unencrypted local HTTP, restricted to trusted Wi-Fi. The page is
   served from the TV, not from a public origin.
 - One phone is remembered at a time. A pairing lasts 30 days after its last
@@ -70,7 +76,7 @@ Context: [Direct phone controls](direct-phone.md).
 | Live typing and field navigation | Implemented | M | Insert/backspace + field commands |
 | Persistent pairing / auto-reconnect | Implemented | M–L | 30-day sliding token |
 | Tracks, speed and sleep timer | Won't do | — | Not needed (decided 2026-11-02) |
-| Push instead of polling | Medium | M–L | Auth-safe streaming |
+| Push instead of polling | Implemented | M–L | Auth-safe streaming |
 | HTTPS and secure context | Bigger | L | Certificate trust UX |
 | Volume and power | Implemented | M | Tizen platform APIs |
 | Multi-phone / family remotes | Bigger | L | Session registry |
@@ -216,14 +222,22 @@ to the native player; keep them hidden otherwise.
 
 ### Push instead of polling
 
-**What:** stream state changes and command acknowledgements over a long-lived
-connection instead of polling every 800 ms. **Why:** lower latency, fewer
-requests, better battery, and a natural base for progress updates. **How:** add
-an SSE-style or WebSocket endpoint on the host. Note that `EventSource` cannot
-set an `Authorization` header and the project deliberately keeps tokens out of
-URLs, so use authenticated `fetch` streaming or WebSocket subprotocol headers.
-**Effort:** M–L. **Risks:** reconnect/backpressure loops, host lifetime and
-cleanup, and a security review of the new endpoint.
+**Status:** implemented 2026-11-05. The host exposes `GET /api/events`, an
+SSE-style stream authenticated by the same `Authorization` header as the other
+API calls; the token never enters the URL. Each `state` event carries a full
+snapshot, so a slow client applies backpressure and always resumes from the
+newest state instead of replaying stale diffs. The host sends a `ping` after 15
+idle seconds and `revoked` when the phone is forgotten or replaced. The phone
+reconnects with exponential backoff, stops the stream while its tab is hidden,
+and falls back to the existing polling loop when the host or a test mock has no
+stream endpoint. Commands and their acknowledgements remain POST requests.
+
+**What:** stream state changes over a long-lived connection instead of polling
+every 800 ms. **Why:** lower latency, fewer requests, better battery, and a
+natural base for progress updates. **How:** authenticated `fetch` streaming
+rather than `EventSource`, which cannot set an `Authorization` header and would
+put the token in a URL. **Effort:** M–L. **Risks:** reconnect/backpressure
+loops, host lifetime and cleanup, and a security review of the new endpoint.
 
 ## Bigger
 
@@ -290,15 +304,14 @@ Wi-Fi, and platform capture restrictions. Low priority.
 
 ## Remaining order
 
-The quick wins, browse/cast, persistent pairing, now-playing, live typing and
-volume/power items are implemented. The remaining ideas are ordered, with effort
-and dependencies, in the [open backlog](backlog.md):
+The quick wins, browse/cast, persistent pairing, now-playing, live typing,
+volume/power and push items are implemented. The remaining ideas are ordered,
+with effort and dependencies, in the [open backlog](backlog.md):
 
-1. Push instead of polling.
-2. HTTPS and secure context.
-3. Phone-side library and queue.
-4. Multi-phone / family remotes.
-5. TV screen preview.
+1. HTTPS and secure context.
+2. Phone-side library and queue.
+3. Multi-phone / family remotes.
+4. TV screen preview.
 
 Every new command or state field needs: validation in
 `RemoteProtocol.ValidateCommand`, host integration cases in `native/direct-tests`,

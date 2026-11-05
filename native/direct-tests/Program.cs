@@ -44,6 +44,7 @@ try
     await CatalogCases.Run(Check);
     await SessionCases.Run(Check);
     await DeviceCases.Run(Check);
+    await StreamCases.Run(Check);
     var journalDirectory = Path.Combine(directory, "diagnostics");
     using (var journal = new CrashJournal(journalDirectory, server.HealthSnapshot))
     {

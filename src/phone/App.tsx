@@ -37,7 +37,9 @@ export default function App() {
           {remote.link
             ? remote.link.quality === "lost"
               ? "Connection lost"
-              : `${remote.link.ms} ms`
+              : remote.link.quality === "live"
+                ? "Live"
+                : `${remote.link.ms} ms`
             : ""}
         </p>
       </header>

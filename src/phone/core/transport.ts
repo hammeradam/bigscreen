@@ -68,6 +68,67 @@ export async function request(
   }
 }
 
+// Opens the authenticated live stream. A host that predates the endpoint (or a
+// test mock) answers with something other than an event stream; the caller then
+// falls back to polling. The bearer stays in the request header, never the URL.
+export async function openEventStream(
+  bearer: string,
+  signal: AbortSignal,
+): Promise<Response | null> {
+  let response: Response;
+  try {
+    response = await fetch("/api/events", {
+      method: "GET",
+      headers: {
+        Accept: "text/event-stream",
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+      },
+      signal,
+      cache: "no-store",
+    });
+  } catch (failure) {
+    if ((failure as { name?: string })?.name === "AbortError") throw failure;
+    throw new PhoneRequestError(
+      "Request failed. Check the TV connection.",
+      0,
+      false,
+    );
+  }
+  if (!response.ok) {
+    let payload: { reconnect?: boolean; error?: string } | null = null;
+    try {
+      payload = await response.json();
+    } catch {
+      try {
+        await response.body?.cancel();
+      } catch {}
+    }
+    if (response.status === 503 && payload?.error === "sleeping")
+      throw new PhoneRequestError(
+        "The TV app is paused. Open CineSphere on the TV.",
+        503,
+        false,
+      );
+    const reconnect = Boolean(payload && payload.reconnect);
+    const message = reconnect
+      ? "This phone session is out of date. Scan a new QR code on the TV."
+      : response.status === 401 || response.status === 403
+        ? "Pairing ended. Scan a new QR code on the TV."
+        : response.status === 409
+          ? "The TV changed screens. Reconnecting…"
+          : "Request failed. Check the TV connection.";
+    throw new PhoneRequestError(message, response.status, reconnect);
+  }
+  const type = response.headers.get("content-type") ?? "";
+  if (!type.includes("text/event-stream")) {
+    try {
+      await response.body?.cancel();
+    } catch {}
+    return null;
+  }
+  return response;
+}
+
 export function loadToken(): string {
   try {
     const stored = localStorage.getItem("cinesphere-session");

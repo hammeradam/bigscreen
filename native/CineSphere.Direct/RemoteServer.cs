@@ -65,8 +65,8 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             if (disposed) return;
             disposed = true;
         }
-        session.Dispose();
         shutdown.Cancel();
+        session.Dispose();
         listener.Close();
         // One shutdown budget shared by the accept loop and active requests.
         var deadline = Stopwatch.StartNew();
@@ -173,6 +173,64 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     public bool TryDequeueProviderLaunch(out ProviderLaunchRequest launch) => session.TryDequeueProviderLaunch(out launch);
     public bool TryDequeueNext(out ProviderNextTarget target) => session.TryDequeueNext(out target);
     public bool IsLaunchCancelled(string launchId) => session.IsLaunchCancelled(launchId);
+    private async Task StreamEvents(HttpListenerContext context)
+    {
+        // Authenticate before writing headers, so a rejected stream still gets a
+        // normal JSON error response from the outer handler.
+        string token = session.OpenStream(context.Request.Headers["Authorization"]);
+        var response = context.Response;
+        response.StatusCode = 200;
+        response.ContentType = "text/event-stream; charset=utf-8";
+        response.Headers["Cache-Control"] = "no-cache, no-store";
+        response.Headers["X-Content-Type-Options"] = "nosniff";
+        response.Headers["Referrer-Policy"] = "no-referrer";
+        response.SendChunked = true;
+        response.KeepAlive = true;
+        string last = "";
+        try
+        {
+            await WriteEvent(response, "retry", "1000", shutdown.Token).ConfigureAwait(false);
+            while (!shutdown.IsCancellationRequested)
+            {
+                object? snapshot = session.StreamSnapshot(token);
+                if (snapshot == null)
+                {
+                    await WriteEvent(response, "revoked", "{}", shutdown.Token).ConfigureAwait(false);
+                    break;
+                }
+                string json = JsonSerializer.Serialize(snapshot, RemoteProtocol.JsonOptions);
+                if (json != last)
+                {
+                    last = json;
+                    // Writes wait for the phone, so a slow client applies
+                    // backpressure instead of queuing stale snapshots.
+                    await WriteEvent(response, "state", json, shutdown.Token).ConfigureAwait(false);
+                }
+                bool changed;
+                try
+                {
+                    changed = await session.WaitForChangeAsync(15000, shutdown.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { break; }
+                if (!changed)
+                    await WriteEvent(response, "ping", "{}", shutdown.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (HttpListenerException) { }
+        catch (IOException) { }
+        catch (ObjectDisposedException) { }
+        finally
+        {
+            try { response.Close(); } catch { }
+        }
+    }
+    private static async Task WriteEvent(HttpListenerResponse response, string name, string data, CancellationToken token)
+    {
+        byte[] payload = Encoding.UTF8.GetBytes($"event: {name}\ndata: {data}\n\n");
+        await response.OutputStream.WriteAsync(payload, 0, payload.Length, token).ConfigureAwait(false);
+        await response.OutputStream.FlushAsync(token).ConfigureAwait(false);
+    }
     private static IPAddress[] DiscoverAddresses() => NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up)
         .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
         .Where(a => a.AddressFamily == AddressFamily.InterNetwork).ToArray();
@@ -240,6 +298,11 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                     if (body.ValueKind != JsonValueKind.Object) throw new RemoteRequestError(400);
                 }
                 else if (request.HttpMethod != "GET") throw new RemoteRequestError(405);
+                if (path == "/api/events" && request.HttpMethod == "GET")
+                {
+                    await StreamEvents(context).ConfigureAwait(false);
+                    return;
+                }
                 // Discover LAN addresses before entering the session lock.
                 if (path == "/tv/pairing" && request.HttpMethod == "POST")
                     RefreshAddresses();

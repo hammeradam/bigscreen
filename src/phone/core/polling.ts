@@ -2,7 +2,9 @@ import type { DirectStatus } from "../../platform/directProtocol";
 import type { RequestFailure } from "./commands";
 
 export type LinkState =
-  { quality: "good" | "slow"; ms: number } | { quality: "lost" };
+  | { quality: "live" }
+  | { quality: "good" | "slow"; ms: number }
+  | { quality: "lost" };
 
 const connectedIntervalMs = 800;
 const disconnectedIntervalMs = 2500;

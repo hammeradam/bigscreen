@@ -1,0 +1,85 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using CineSphere.Direct.Remote;
+
+internal static class StreamCases
+{
+    private static async Task<(string Name, string Data)> ReadEvent(StreamReader reader)
+    {
+        string? name = null;
+        var data = new StringBuilder();
+        while (true)
+        {
+            var lineTask = reader.ReadLineAsync();
+            if (await Task.WhenAny(lineTask, Task.Delay(5000)) != lineTask)
+                throw new TimeoutException("stream did not produce an event");
+            string? line = await lineTask;
+            if (line == null) return ("closed", "");
+            if (line.Length == 0)
+            {
+                if (name != null) return (name, data.ToString());
+                continue;
+            }
+            if (line.StartsWith("event:", StringComparison.Ordinal)) name = line[6..].Trim();
+            else if (line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                if (data.Length > 0) data.Append('\n');
+                data.Append(line[5..].Trim());
+            }
+        }
+    }
+    private static async Task<JsonElement> NextState(StreamReader reader)
+    {
+        while (true)
+        {
+            var (name, data) = await ReadEvent(reader);
+            if (name == "state") return JsonDocument.Parse(data).RootElement.Clone();
+            if (name is "revoked" or "closed") throw new InvalidOperationException("stream ended before the next state: " + name);
+        }
+    }
+    public static async Task Run(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        var token = await fixture.Pair(check);
+
+        var unauthorized = await fixture.Send("/api/events");
+        check(unauthorized.StatusCode == HttpStatusCode.Unauthorized, "the stream rejects an unpaired phone");
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/events");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        var response = await fixture.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        check(response.IsSuccessStatusCode, "the stream accepts a paired phone");
+        check(response.Content.Headers.ContentType?.MediaType == "text/event-stream", "the stream uses an event-stream content type");
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+
+        var first = await NextState(reader);
+        check(first.GetProperty("protocolVersion").GetInt32() == RemoteProtocol.Version, "the first stream state carries the protocol version");
+        check(first.GetProperty("mode").GetString() == "app", "the first stream state reports app mode");
+
+        await fixture.Json(await fixture.Send("/tv/state", new { title = "Streamed title", fields = new[] { new { id = "search", label = "Search", type = "search" } } }, tv: true), check);
+        var changed = await NextState(reader);
+        check(changed.GetProperty("title").GetString() == "Streamed title", "an app state change is pushed without a client request");
+        check(changed.GetProperty("fields").GetArrayLength() == 1, "pushed state carries the current fields");
+
+        fixture.Server.UpdateProviderState("Provider stream");
+        var provider = await NextState(reader);
+        check(provider.GetProperty("mode").GetString() == "provider" && provider.GetProperty("title").GetString() == "Provider stream", "a provider change is pushed");
+
+        var disconnected = await fixture.Send("/tv/disconnect", new { }, tv: true);
+        check(disconnected.IsSuccessStatusCode, "the TV can revoke the streamed phone");
+        bool revoked = false;
+        try
+        {
+            while (true)
+            {
+                var (name, _) = await ReadEvent(reader);
+                if (name == "revoked" || name == "closed") { revoked = true; break; }
+            }
+        }
+        catch (TimeoutException) { }
+        check(revoked, "revoking the phone ends the stream");
+    }
+}

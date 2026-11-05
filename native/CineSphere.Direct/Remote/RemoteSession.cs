@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using CineSphere.Cursor;
 using CineSphere.Direct.Host;
 
@@ -22,6 +24,9 @@ public sealed class RemoteSession : IDisposable
     private static readonly TimeSpan TouchInterval = TimeSpan.FromHours(1);
     private readonly Queue<RemoteCommand> appCommands = new(), nativeCommands = new();
     private readonly Queue<ProviderLaunchRequest> launches = new();
+    // One pending wake is enough: a stream always reads the newest snapshot, so
+    // changes that arrive while it is writing collapse into the next read.
+    private readonly SemaphoreSlim changed = new(0, 1);
     private readonly HashSet<string> cancelledLaunches = new(StringComparer.Ordinal);
     private readonly Queue<string> cancelledOrder = new();
     private bool active = true, disposed, exitRequested;
@@ -89,6 +94,7 @@ public sealed class RemoteSession : IDisposable
                 launches.Clear();
             }
             hostHealth = value;
+            Pulse();
         }
     }
     public object HealthSnapshot()
@@ -126,6 +132,7 @@ public sealed class RemoteSession : IDisposable
             playback = value.Present
                 ? new { playing = value.Playing, time = Math.Max(0, value.Time), duration = Math.Max(0, value.Duration), muted = value.Muted }
                 : null;
+            Pulse();
         }
     }
     public void SetProviderContext(HostProviderContext value)
@@ -139,6 +146,7 @@ public sealed class RemoteSession : IDisposable
                 activeContext = value;
                 pendingContext = null;
             }
+            Pulse();
         }
     }
     public void ActivateProviderContext(string launchId)
@@ -158,6 +166,7 @@ public sealed class RemoteSession : IDisposable
                 activeContext = null;
                 pendingContext = null;
             }
+            Pulse();
         }
     }
     public void SetActive(bool value)
@@ -182,9 +191,10 @@ public sealed class RemoteSession : IDisposable
                 nextRequested = null;
                 activeLaunchId = "";
             }
+            Pulse();
         }
     }
-    public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; appNowPlaying = null; pendingContext = null; activeContext = null; nextRequested = null; activeLaunchId = ""; } }
+    public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; appNowPlaying = null; pendingContext = null; activeContext = null; nextRequested = null; activeLaunchId = ""; Pulse(); } }
     public bool IsAuthorized(string? authorization) { lock (gate) return active && sessionToken != null && Bearer(authorization, sessionToken); }
     public bool IsPaired(string? authorization) { lock (gate) return sessionToken != null && Bearer(authorization, sessionToken); }
     public bool Active { get { lock (gate) return active; } }
@@ -233,6 +243,7 @@ public sealed class RemoteSession : IDisposable
             fieldIds.Clear();
             playback = null;
             nextRequested = null;
+            Pulse();
         }
     }
     public bool TryDequeueExit() { lock (gate) { bool requested = exitRequested; exitRequested = false; return requested; } }
@@ -358,9 +369,7 @@ public sealed class RemoteSession : IDisposable
         Touch();
         if (verb == "GET" && path == "/api/state")
         {
-            string pendingNotice = notice;
-            notice = "";
-            return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback, nowPlaying = mode == "provider" ? activeContext?.NowPlaying : appNowPlaying, device = DeviceSnapshot(), notice = pendingNotice };
+            return StateSnapshot();
         }
         if (verb == "POST" && path == "/api/disconnect") { Revoke(); return new { accepted = true }; }
         if (verb == "POST" && path == "/api/command")
@@ -392,6 +401,7 @@ public sealed class RemoteSession : IDisposable
                 command.Id = ++sequence;
                 command.HostRevision = Revision();
                 command.AcceptedAt = clock().ToUnixTimeMilliseconds();
+                Pulse();
                 return new
                 {
                     id = command.Id,
@@ -412,6 +422,7 @@ public sealed class RemoteSession : IDisposable
                 command.Id = ++sequence;
                 command.HostRevision = Revision();
                 command.AcceptedAt = clock().ToUnixTimeMilliseconds();
+                Pulse();
                 return new { id = command.Id, accepted = true, hostRevision = command.HostRevision, acceptedAt = command.AcceptedAt };
             }
             var queue = mode == "provider" ? nativeCommands : appCommands;
@@ -436,6 +447,43 @@ public sealed class RemoteSession : IDisposable
             volume = null;
         }
         return new { volume, canPowerOff = device.PowerAvailable };
+    }
+    // The stream endpoint authenticates once, then keeps the token it was opened
+    // with so a revoke or replacement ends the old connection even if the phone
+    // still reports the previous bearer.
+    public string OpenStream(string? authorization)
+    {
+        lock (gate)
+        {
+            if (disposed) throw new RemoteRequestError(503);
+            Expire();
+            if (sessionToken == null || !Bearer(authorization, sessionToken)) throw new RemoteRequestError(401);
+            if (ExpireIfStale()) throw new RemoteRequestError(401);
+            if (!active) throw new RemoteRequestError(503, new { error = "sleeping" });
+            Touch();
+            return sessionToken;
+        }
+    }
+    public bool StreamStillValid(string token) { lock (gate) return active && sessionToken == token; }
+    public object? StreamSnapshot(string token)
+    {
+        lock (gate)
+        {
+            if (!active || sessionToken != token) return null;
+            return StateSnapshot();
+        }
+    }
+    public Task<bool> WaitForChangeAsync(int milliseconds, CancellationToken token) =>
+        changed.WaitAsync(milliseconds, token);
+    private object StateSnapshot()
+    {
+        string pendingNotice = notice;
+        notice = "";
+        return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback, nowPlaying = mode == "provider" ? activeContext?.NowPlaying : appNowPlaying, device = DeviceSnapshot(), notice = pendingNotice };
+    }
+    private void Pulse()
+    {
+        if (changed.CurrentCount == 0) changed.Release();
     }
     private RemoteCommand[] TakeAppCommands()
     {
@@ -502,6 +550,7 @@ public sealed class RemoteSession : IDisposable
         exitRequested = false;
         nextRequested = null;
         store?.Clear();
+        Pulse();
     }
     private void Expire()
     {
@@ -554,6 +603,7 @@ public sealed class RemoteSession : IDisposable
             playback = nextPlayback;
             appNowPlaying = nextNowPlaying;
             if (nextNotice.Length > 0) notice = nextNotice;
+            Pulse();
         }
     }
     private long Revision() => hostHealth?.Generation ?? 0;
@@ -583,6 +633,7 @@ public sealed class RemoteSession : IDisposable
             activeContext = null;
             nextRequested = null;
             activeLaunchId = "";
+            Pulse();
         }
     }
 }

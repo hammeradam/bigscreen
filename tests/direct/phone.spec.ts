@@ -221,6 +221,32 @@ test("phone adjusts volume and confirms TV power off", async ({ browser }) => {
   await context.close();
 });
 
+test("real LAN server pushes TV changes without phone polling", async ({
+  page,
+  browser,
+}) => {
+  const { phone, context } = await connect(page, browser);
+  let polls = 0;
+  // With a live stream the phone must never ask for /api/state. Aborting it
+  // proves the change below arrived over the push connection.
+  await phone.route("**/api/state", (route) => {
+    polls++;
+    return route.abort();
+  });
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(phone.locator("#text-controls")).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Wait for the keyboard state to settle; two back presses in the same tick
+  // both close the keyboard and never leave the search page.
+  await expect(
+    page.getByRole("region", { name: "On-screen keyboard" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(phone.locator("#text-controls")).toBeHidden();
+  expect(polls).toBe(0);
+  await context.close();
+});
+
 test("phone enters secrets without receiving TV values and disconnect revokes control", async ({
   page,
   browser,

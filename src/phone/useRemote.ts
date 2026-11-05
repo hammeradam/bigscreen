@@ -7,11 +7,13 @@ import {
 } from "./core/commands";
 import { createGestures, type GestureAction } from "./core/gestures";
 import { createPolling, type LinkState } from "./core/polling";
+import { createStream } from "./core/stream";
 import { formatTime, seekDisplay, type PendingSeek } from "./core/playback";
 import { readChallenge, type PairingRequest } from "./core/pairing";
 import {
   loadLayout,
   loadToken,
+  openEventStream,
   request,
   saveLayout,
   saveToken,
@@ -95,10 +97,19 @@ function createController(
   let pairTimer: number | undefined;
   let noticeTimer: number | undefined;
   let generation = 0;
+  let mode: "stream" | "polling" | null = null;
 
   const queue = createCommandQueue({
     send: async (body) => {
+      const started = performance.now();
       await request("/api/command", body, token);
+      const elapsed = Math.round(performance.now() - started);
+      commit({
+        link: {
+          quality: elapsed < 400 ? "good" : "slow",
+          ms: elapsed,
+        },
+      });
     },
     onError: (message) => commit({ error: message }),
     onBusy: () =>
@@ -113,6 +124,19 @@ function createController(
     isConnected: () => connected,
     isHidden: () => document.hidden,
     isActive: () => Boolean(token),
+  });
+  const stream = createStream({
+    open: (signal) => openEventStream(token, signal),
+    onState: (next) => render(next),
+    onFailure: (failure) => disconnected(failure),
+    onLink: (link) => commit({ link }),
+    onUnavailable: () => {
+      if (mode !== "stream") return;
+      mode = "polling";
+      polling.start();
+    },
+    isActive: () => Boolean(token),
+    isHidden: () => document.hidden,
   });
   const gestures = createGestures({
     onAction: (action, haptic) => gestureAction(action, haptic),
@@ -217,6 +241,13 @@ function createController(
     });
   }
 
+  function startRealtime() {
+    if (!token) return;
+    polling.stop();
+    mode = "stream";
+    stream.start();
+  }
+
   function startSession(value: string) {
     clearTimeout(pairTimer);
     saveToken(value);
@@ -226,7 +257,7 @@ function createController(
     connected = false;
     queue.setConnected(false);
     commit({ connected: false });
-    polling.start();
+    startRealtime();
   }
 
   async function pollPair(epoch: number) {
@@ -292,7 +323,9 @@ function createController(
   async function disconnect() {
     const bearer = token;
     generation++;
+    stream.stop();
     polling.stop();
+    mode = null;
     connected = false;
     queue.setConnected(false);
     queue.clear();
@@ -351,8 +384,16 @@ function createController(
   }
 
   function onVisibility() {
-    if (document.hidden) polling.stop();
-    else if (token && generation) polling.start();
+    if (document.hidden) {
+      stream.stop();
+      polling.stop();
+    } else if (token && generation) {
+      if (mode === "polling") polling.start();
+      else {
+        mode = "stream";
+        stream.start();
+      }
+    }
   }
 
   function start() {
@@ -374,6 +415,7 @@ function createController(
 
   function dispose() {
     document.removeEventListener("visibilitychange", onVisibility);
+    stream.stop();
     polling.stop();
     clearTimeout(pairTimer);
     if (noticeTimer !== undefined) clearTimeout(noticeTimer);
