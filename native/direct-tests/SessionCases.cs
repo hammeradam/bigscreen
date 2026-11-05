@@ -1,4 +1,5 @@
 using System.Net;
+using System.Linq;
 using System.Text.Json;
 using CineSphere.Direct.Host;
 using CineSphere.Direct.Remote;
@@ -10,6 +11,7 @@ internal static class SessionCases
         await NowPlaying(check);
         await ProviderContext(check);
         await ProviderNext(check);
+        await TextCommands(check);
         var now = DateTimeOffset.UtcNow;
         var store = new FakeStore();
         string token;
@@ -164,6 +166,41 @@ internal static class SessionCases
         fixture.Server.SetActive(true);
         var cleared = await fixture.Json(await fixture.Send("/api/state", token: token), check);
         check(cleared.GetProperty("nowPlaying").ValueKind == JsonValueKind.Null, "pausing the app clears now-playing");
+    }
+
+    private static async Task TextCommands(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        var token = await fixture.Pair(check);
+        await fixture.Json(await fixture.Send("/tv/state", new
+        {
+            title = "Search",
+            fields = new[]
+            {
+                new { id = "search", label = "Search", type = "text" },
+                new { id = "url", label = "URL", type = "url" }
+            }
+        }, tv: true), check);
+        var insert = await fixture.Send("/api/command", new { type = "insert", fieldId = "search", text = "dune" }, token, revision: true);
+        check(insert.IsSuccessStatusCode, "live insert is accepted");
+        var queued = await fixture.Json(await fixture.Send("/tv/commands", tv: true), check);
+        var command = queued.GetProperty("commands")[0];
+        check(command.GetProperty("type").GetString() == "insert" && command.GetProperty("text").GetString() == "dune", "live insert is queued for the app");
+        check((await fixture.Send("/api/command", new { type = "insert", fieldId = "missing", text = "x" }, token, revision: true)).StatusCode == HttpStatusCode.BadRequest, "insert requires a known field");
+        check((await fixture.Send("/api/command", new { type = "insert", fieldId = "search", text = "" }, token, revision: true)).StatusCode == HttpStatusCode.BadRequest, "empty insert is rejected");
+        check((await fixture.Send("/api/command", new { type = "insert", fieldId = "search", text = new string('x', RemoteProtocol.TextLimit + 1) }, token, revision: true)).StatusCode == HttpStatusCode.BadRequest, "insert respects the text limit");
+        check((await fixture.Send("/api/command", new { type = "backspace", fieldId = "search", count = 1 }, token, revision: true)).IsSuccessStatusCode, "backspace is accepted");
+        check((await fixture.Send("/api/command", new { type = "backspace", fieldId = "search", count = RemoteProtocol.BackspaceLimit + 1 }, token, revision: true)).StatusCode == HttpStatusCode.BadRequest, "backspace count is bounded");
+        check((await fixture.Send("/api/command", new { type = "field", direction = "next" }, token, revision: true)).IsSuccessStatusCode, "next-field navigation is accepted");
+        check((await fixture.Send("/api/command", new { type = "field", fieldId = "url" }, token, revision: true)).IsSuccessStatusCode, "direct field focus is accepted");
+        check((await fixture.Send("/api/command", new { type = "field", direction = "sideways" }, token, revision: true)).StatusCode == HttpStatusCode.BadRequest, "invalid field direction is rejected");
+        check((await fixture.Send("/api/command", new { type = "field", fieldId = "missing" }, token, revision: true)).StatusCode == HttpStatusCode.BadRequest, "unknown field focus is rejected");
+        check((await fixture.Send("/api/command", new { type = "submit", text = "secret" }, token, revision: true)).IsSuccessStatusCode, "submit is accepted");
+        var remaining = await fixture.Json(await fixture.Send("/tv/commands", tv: true), check);
+        var later = remaining.GetProperty("commands").EnumerateArray().ToArray();
+        check(later.Any(c => c.GetProperty("type").GetString() == "backspace" && c.GetProperty("count").GetInt32() == 1), "backspace is queued for the app");
+        check(later.Any(c => c.GetProperty("type").GetString() == "field" && c.GetProperty("direction").GetString() == "next"), "field navigation is queued for the app");
+        check(later.Any(c => c.GetProperty("type").GetString() == "submit" && c.GetProperty("text").ValueKind == JsonValueKind.Null), "submit drops an irrelevant text value");
     }
 
     private static async Task ProviderContext(Action<bool, string> check)

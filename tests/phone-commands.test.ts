@@ -103,6 +103,77 @@ describe("command queue", () => {
     expect(f.sent[0]).toMatchObject({ type: "pointer", dx: 50, dy: 5 });
   });
 
+  it("coalesces live typing for the same field into one pending insert", async () => {
+    const f = fixture();
+    f.queue.setConnected(true);
+    f.queue.update(status("app"));
+    const first = f.queue.enqueue({
+      type: "insert",
+      fieldId: "search",
+      text: "d",
+    });
+    const second = f.queue.enqueue({
+      type: "insert",
+      fieldId: "search",
+      text: "u",
+    });
+    const third = f.queue.enqueue({
+      type: "insert",
+      fieldId: "search",
+      text: "ne",
+    });
+    expect(f.sent).toHaveLength(1);
+    expect(f.sent[0]).toMatchObject({ type: "insert", text: "d" });
+    f.pending.shift()!();
+    await f.settle();
+    expect(f.sent).toHaveLength(2);
+    expect(f.sent[1]).toMatchObject({ type: "insert", text: "une" });
+    f.pending.shift()!();
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(true);
+    await expect(third).resolves.toBe(true);
+  });
+
+  it("coalesces backspaces but never mixes fields", async () => {
+    const f = fixture();
+    f.queue.setConnected(true);
+    f.queue.update(status("app"));
+    void f.queue.enqueue({ type: "backspace", fieldId: "search", count: 1 });
+    const first = f.queue.enqueue({
+      type: "backspace",
+      fieldId: "search",
+      count: 1,
+    });
+    const second = f.queue.enqueue({
+      type: "backspace",
+      fieldId: "search",
+      count: 2,
+    });
+    const other = f.queue.enqueue({
+      type: "backspace",
+      fieldId: "url",
+      count: 1,
+    });
+    f.pending.shift()!();
+    await f.settle();
+    expect(f.sent[1]).toMatchObject({
+      type: "backspace",
+      fieldId: "search",
+      count: 3,
+    });
+    f.pending.shift()!();
+    await f.settle();
+    expect(f.sent[2]).toMatchObject({
+      type: "backspace",
+      fieldId: "url",
+      count: 1,
+    });
+    f.pending.shift()!();
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(true);
+    await expect(other).resolves.toBe(true);
+  });
+
   it("clears the queue without replay on a host-revision conflict", async () => {
     const f = fixture({
       status: 409,

@@ -2,6 +2,10 @@ import type {
   DirectStatus,
   RemoteCommand,
 } from "../../platform/directProtocol";
+import {
+  commandBackspaceLimit,
+  commandTextLimit,
+} from "../../platform/directProtocol";
 
 export type OutgoingCommand = Omit<RemoteCommand, "id">;
 export type RequestFailure = {
@@ -22,6 +26,27 @@ type Entry = {
   resolve: (sent: boolean) => void;
   timer: number;
 };
+
+function mergeText(entry: Entry, value: OutgoingCommand): boolean {
+  if (
+    entry.value.type !== value.type ||
+    entry.value.fieldId !== value.fieldId ||
+    (value.type !== "insert" && value.type !== "backspace")
+  )
+    return false;
+  if (value.type === "insert") {
+    const current = entry.value.text ?? "";
+    const extra = value.text ?? "";
+    if (!current || !extra || current.length + extra.length > commandTextLimit)
+      return false;
+    entry.value = { ...entry.value, text: current + extra };
+    return true;
+  }
+  const count = (entry.value.count ?? 1) + (value.count ?? 1);
+  if (count > commandBackspaceLimit) return false;
+  entry.value = { ...entry.value, count };
+  return true;
+}
 
 const queuedTimeoutMs = 1500;
 
@@ -121,6 +146,15 @@ export function createCommandQueue(options: {
   return {
     enqueue(value) {
       if (!connected) return Promise.resolve(false);
+      const last = queue[queue.length - 1];
+      if (last && mergeText(last, value))
+        return new Promise<boolean>((resolve) => {
+          const previous = last.resolve;
+          last.resolve = (sent) => {
+            previous(sent);
+            resolve(sent);
+          };
+        });
       if (queue.length >= max) {
         options.onBusy();
         return Promise.resolve(false);

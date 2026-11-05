@@ -1,4 +1,5 @@
 import {
+  commandBackspaceLimit,
   commandTextLimit,
   type DirectCommands,
   type DirectStatus,
@@ -219,6 +220,94 @@ export function remoteFields(): Array<{
       };
     });
 }
+function fieldTarget(fieldId?: string) {
+  if (!fieldId) return undefined;
+  return remoteFields().find(({ field }) => field.id === fieldId)?.element;
+}
+
+function setFieldValue(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  value: string,
+  caret: number,
+) {
+  const prototype =
+    target instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(target, value);
+  target.dispatchEvent(new Event("input", { bubbles: true }));
+  try {
+    target.setSelectionRange(caret, caret);
+  } catch {
+    // Number and email inputs do not expose a text selection.
+  }
+}
+
+function insertText(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  text: string,
+) {
+  const start = target.selectionStart ?? target.value.length;
+  const end = target.selectionEnd ?? start;
+  const next = target.value.slice(0, start) + text + target.value.slice(end);
+  setFieldValue(target, next, start + text.length);
+}
+
+function backspace(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  count: number,
+) {
+  const start = target.selectionStart ?? target.value.length;
+  const end = target.selectionEnd ?? start;
+  const from = Math.max(0, Math.min(start, end) - count);
+  const next = target.value.slice(0, from) + target.value.slice(end);
+  setFieldValue(target, next, from);
+}
+
+function moveField(command: RemoteCommand) {
+  const fields = remoteFields();
+  const current = fields.findIndex(
+    ({ element }) => element === document.activeElement,
+  );
+  let index = current;
+  if (command.fieldId)
+    index = fields.findIndex(({ field }) => field.id === command.fieldId);
+  else if (command.direction)
+    index =
+      current < 0
+        ? command.direction === "next"
+          ? 0
+          : fields.length - 1
+        : current + (command.direction === "next" ? 1 : -1);
+  const target =
+    fields[Math.max(0, Math.min(fields.length - 1, index))]?.element;
+  if (!target) return;
+  target.focus();
+  try {
+    target.setSelectionRange(target.value.length, target.value.length);
+  } catch {
+    // Number and email inputs do not expose a text selection.
+  }
+}
+
+function submitField() {
+  const target = document.activeElement;
+  if (
+    !(target instanceof HTMLInputElement) &&
+    !(target instanceof HTMLTextAreaElement)
+  )
+    return;
+  const event = new KeyboardEvent("keydown", {
+    key: "Enter",
+    code: "Enter",
+    bubbles: true,
+    cancelable: true,
+  });
+  Object.defineProperty(event, "keyCode", { get: () => 13 });
+  Object.defineProperty(event, "which", { get: () => 13 });
+  if (target.dispatchEvent(event) && target.form) target.form.requestSubmit();
+}
+
 export async function applyRemoteCommand(
   command: RemoteCommand,
   cast?: (command: RemoteCommand) => void | Promise<void>,
@@ -255,25 +344,52 @@ export async function applyRemoteCommand(
     (document.activeElement || document).dispatchEvent(event);
     return;
   }
+  if (command.type === "field") {
+    moveField(command);
+    return;
+  }
+  if (command.type === "submit") {
+    submitField();
+    return;
+  }
+  if (command.type === "insert") {
+    const target = fieldTarget(command.fieldId);
+    if (
+      !target ||
+      typeof command.text !== "string" ||
+      command.text.length === 0 ||
+      command.text.length > commandTextLimit
+    )
+      return;
+    target.focus();
+    insertText(target, command.text);
+    return;
+  }
+  if (command.type === "backspace") {
+    const target = fieldTarget(command.fieldId);
+    const count = command.count;
+    if (
+      !target ||
+      typeof count !== "number" ||
+      !Number.isInteger(count) ||
+      count < 1 ||
+      count > commandBackspaceLimit
+    )
+      return;
+    target.focus();
+    backspace(target, count);
+    return;
+  }
   if (command.type === "text") {
-    const target = remoteFields().find(
-      ({ field }) => field.id === command.fieldId,
-    )?.element;
+    const target = fieldTarget(command.fieldId);
     if (
       !target ||
       typeof command.text !== "string" ||
       command.text.length > commandTextLimit
     )
       return;
-    const prototype =
-      target instanceof HTMLTextAreaElement
-        ? HTMLTextAreaElement.prototype
-        : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
-      target,
-      command.text,
-    );
-    target.dispatchEvent(new Event("input", { bubbles: true }));
+    target.focus();
+    setFieldValue(target, command.text, command.text.length);
     return;
   }
   const video = document.querySelector("video");

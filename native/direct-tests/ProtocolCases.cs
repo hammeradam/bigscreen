@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using CineSphere.Direct;
 using CineSphere.Direct.Host;
+using CineSphere.Direct.Remote;
 
 internal static class ProtocolCases
 {
@@ -25,11 +26,11 @@ internal static class ProtocolCases
             server.PublishHostHealth(new HostHealth("App", 5, true, 0, 0, false, false));
             var token = await Pair();
             var status = await Json(await Send("/tv/status", tv: true));
-            check(status.GetProperty("protocolVersion").GetInt32() == 5, "status advertises protocol version five");
+            check(status.GetProperty("protocolVersion").GetInt32() == RemoteProtocol.Version, "status advertises the current protocol version");
             check(status.GetProperty("hostRevision").GetInt64() == 5, "status exposes the host revision");
             check(status.GetProperty("pairing").ValueKind == JsonValueKind.Null, "pairing URL is cleared after approval");
             var state = await Json(await Send("/api/state", token: token));
-            check(state.GetProperty("protocolVersion").GetInt32() == 5 && state.GetProperty("hostRevision").GetInt64() == 5, "phone state carries protocol and host revision");
+            check(state.GetProperty("protocolVersion").GetInt32() == RemoteProtocol.Version && state.GetProperty("hostRevision").GetInt64() == 5, "phone state carries protocol and host revision");
 
             var legacy = await Send("/api/command", new { type = "key", key = "Enter" }, token);
             var legacyBody = JsonDocument.Parse(await legacy.Content.ReadAsStringAsync()).RootElement;

@@ -6,7 +6,7 @@ approved design. Effort is a rough size for one experienced builder: **S** hours
 
 Implemented 2026-11-02: hold-to-repeat, playback scrubber, pad gestures,
 haptics, hidden-tab polling and connection quality, now-playing card and Next
-episode.
+episode. Implemented 2026-11-05: live typing and field navigation.
 
 Context: [Direct phone controls](direct-phone.md).
 
@@ -15,7 +15,8 @@ Context: [Direct phone controls](direct-phone.md).
 - Pair by QR plus a six-digit code confirmed on the TV, then disconnect or
   reconnect from either side.
 - Send arrows, OK and Back; use a button D-pad or a swipe touchpad.
-- Replace the selected TV text field, including masked secret fields.
+- Type into the selected TV field as you type, move between fields and submit;
+  masked secret fields stay one-way.
 - Control native playback: play, pause, relative seek, absolute position
   scrubbing, mute.
 - In provider cursor mode, drag a proportional touchpad and click.
@@ -31,11 +32,13 @@ Context: [Direct phone controls](direct-phone.md).
 - `RemoteProtocol.ValidateCommand` accepts a narrow command set: six keys,
   mouse click, pointer deltas and `next` in provider mode; the same keys plus
   play/pause/mute, relative seek up to 60 seconds, absolute `position` up to
-  86400 seconds, field text, `next`, and a validated `cast` command (action,
+  86400 seconds, whole-field `text`, live `insert`/`backspace`, `field`
+  navigation and `submit`, `next`, and a validated `cast` command (action,
   title type, numeric id, optional season/episode) in app mode.
   A new command means a protocol version bump and host validation. Protocol
   version 3 adds the absolute `position` command; version 4 adds `cast`;
-  version 5 adds `next`.
+  version 5 adds `next`; version 6 adds live input, field navigation and
+  submit.
 - The phone page polls `/api/state` every 800 ms while connected and 2.5 s while
   disconnected. Commands are queued in the page (8 deep) and in the host.
 - Transport is unencrypted local HTTP, restricted to trusted Wi-Fi. The page is
@@ -60,7 +63,7 @@ Context: [Direct phone controls](direct-phone.md).
 | Pause polling when hidden + quality indicator | Implemented | S | None |
 | Browse and cast from the phone | Implemented | L | Catalog endpoint + cast command |
 | Now-playing card and Next episode | Implemented | M | Richer state + next command |
-| Live typing and field navigation | Medium | M | New text command |
+| Live typing and field navigation | Implemented | M | Insert/backspace + field commands |
 | Persistent pairing / auto-reconnect | Implemented | M–L | 30-day sliding token |
 | Tracks, speed and sleep timer | Won't do | — | Not needed (decided 2026-11-02) |
 | Push instead of polling | Medium | M–L | Auth-safe streaming |
@@ -174,14 +177,11 @@ churn the UI.
 
 ### Live typing and field navigation
 
-**What:** type into the TV field as you type, with next/previous field and
-submit actions, instead of replacing the whole value. **Why:** the current
-"Replace field text" flow is a blunt instrument for search-as-you-type.
-**How:** add a text command that inserts or edits at the cursor, or send
-per-keystroke events; add focus movement commands on top of the existing key
-set. **Effort:** M. **Risks:** masked fields must stay one-way; composition
-input (IME) and rapid keystrokes need coalescing; protocol text limits and
-secret scrubbing must remain intact.
+**Status:** implemented 2026-11-05. The phone sends coalesced `insert` and
+`backspace` commands for the active field, `field` commands for previous/next or
+direct focus and a `submit` command for Enter; whole-value `text` remains as a
+recovery fallback. Masked fields stay one-way and protocol version 6 carries the
+new limits.
 
 ### Persistent pairing / auto-reconnect
 
@@ -283,17 +283,16 @@ Wi-Fi, and platform capture restrictions. Low priority.
 
 ## Remaining order
 
-The quick wins, browse/cast, persistent pairing and now-playing items are
-implemented. The remaining ideas are ordered, with effort and dependencies, in
-the [open backlog](backlog.md):
+The quick wins, browse/cast, persistent pairing, now-playing and live typing
+items are implemented. The remaining ideas are ordered, with effort and
+dependencies, in the [open backlog](backlog.md):
 
-1. Live typing and field navigation.
-2. Volume and power.
-3. Push instead of polling.
-4. HTTPS and secure context.
-5. Phone-side library and queue.
-6. Multi-phone / family remotes.
-7. TV screen preview.
+1. Volume and power.
+2. Push instead of polling.
+3. HTTPS and secure context.
+4. Phone-side library and queue.
+5. Multi-phone / family remotes.
+6. TV screen preview.
 
 Every new command or state field needs: validation in
 `RemoteProtocol.ValidateCommand`, host integration cases in `native/direct-tests`,

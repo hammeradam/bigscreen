@@ -123,8 +123,7 @@ test("real LAN server pairs by TV approval, sends search text and navigates Back
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(phone.locator("#text-controls")).toBeVisible();
   await expect(phone.locator("#field")).toHaveValue("search-input");
-  await phone.getByLabel("Text to send").fill("dune");
-  await phone.getByRole("button", { name: "Replace field text" }).click();
+  await phone.getByLabel("Text to send").pressSequentially("dune");
   await expect(page.getByLabel("Search movies and TV shows")).toHaveValue(
     "dune",
   );
@@ -137,6 +136,52 @@ test("real LAN server pairs by TV approval, sends search text and navigates Back
   ).toHaveCount(0);
   await phone.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.locator('[data-focus="hero-details"]')).toBeVisible();
+  await context.close();
+});
+
+test("live typing sends inserts, backspaces, field moves and submit", async ({
+  browser,
+}) => {
+  const state = appState({
+    protocolVersion: 6,
+    fields: [
+      { id: "search", label: "Search", type: "text" },
+      { id: "url", label: "URL", type: "url" },
+    ],
+  });
+  const { context, phone, commands } = await openMockPhone(browser, state);
+  const input = phone.getByLabel("Text to send");
+  await input.fill("dune");
+  await expect
+    .poll(() => {
+      const inserts = commands.filter((entry) => entry.type === "insert");
+      return inserts[inserts.length - 1];
+    })
+    .toMatchObject({ type: "insert", fieldId: "search", text: "dune" });
+  await input.press("Backspace");
+  await input.press("Backspace");
+  await expect
+    .poll(() =>
+      commands
+        .filter((entry) => entry.type === "backspace")
+        .reduce((total, entry) => total + (entry.count ?? 1), 0),
+    )
+    .toBe(2);
+  await phone.getByRole("button", { name: "Next field" }).click();
+  await expect
+    .poll(() => {
+      const fields = commands.filter((entry) => entry.type === "field");
+      return fields[fields.length - 1];
+    })
+    .toMatchObject({ type: "field", direction: "next" });
+  await expect(phone.locator("#field")).toHaveValue("url");
+  await phone.getByRole("button", { name: "Submit" }).click();
+  await expect
+    .poll(() => commands.filter((entry) => entry.type === "submit").length)
+    .toBe(1);
+  await expect
+    .poll(() => commands.filter((entry) => entry.type === "text").length)
+    .toBe(0);
   await context.close();
 });
 

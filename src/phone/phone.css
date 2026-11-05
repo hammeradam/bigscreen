@@ -88,6 +88,16 @@ select:focus-visible {
   background: #eac38b;
   margin-top: 12px;
 }
+.text-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+.text-actions button {
+  padding: 12px 6px;
+  font-size: 0.9rem;
+}
 .screen {
   margin: 20px 0;
 }

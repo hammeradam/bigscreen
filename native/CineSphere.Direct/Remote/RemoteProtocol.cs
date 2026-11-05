@@ -15,6 +15,8 @@ public sealed class RemoteCommand
     public string? Text { get; set; }
     public double Delta { get; set; }
     public double? Position { get; set; }
+    public int? Count { get; set; }
+    public string? Direction { get; set; }
     public double Dx { get; set; }
     public double Dy { get; set; }
     public string? Action { get; set; }
@@ -47,10 +49,11 @@ public sealed class RemoteRequestError : Exception
 
 public static class RemoteProtocol
 {
-    public const int Version = 5;
+    public const int Version = 6;
     public const int QueueLimit = 128;
     public const int LaunchLimit = 4;
     public const int TextLimit = 8192;
+    public const int BackspaceLimit = 100;
     public const int PositionLimit = 86400;
     public const long CommandLifetimeMs = 2000;
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -83,12 +86,20 @@ public static class RemoteProtocol
             && (command.Episode is null || command.Episode is >= 1 and <= 1000)
             && (command.TitleType == "movie" || command.Action == "open" || (command.Season != null && command.Episode != null))
             && (command.TitleType == "tv" || (command.Season == null && command.Episode == null));
+        bool text = command.Type == "text" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length <= TextLimit;
+        bool insert = command.Type == "insert" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length is > 0 and <= TextLimit;
+        bool backspace = command.Type == "backspace" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Count is int count && count is >= 1 and <= BackspaceLimit;
+        bool field = command.Type == "field" && ((command.Direction is "next" or "previous") || (command.FieldId != null && fieldIds.Contains(command.FieldId)));
+        bool submit = command.Type == "submit";
         bool valid = mode == "provider"
             ? key || next || transport || command.Type == "click" || (command.Type == "pointer" && double.IsFinite(command.Dx) && double.IsFinite(command.Dy) && Math.Abs(command.Dx) <= 200 && Math.Abs(command.Dy) <= 200)
-            : key || next || transport || cast || (command.Type == "text" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length <= TextLimit);
+            : key || next || transport || cast || text || insert || backspace || field || submit;
         if (!valid) throw new RemoteRequestError(400);
         // Drop irrelevant client properties, so secrets cannot hitchhike on navigation commands.
-        if (command.Type != "text") { command.Text = null; command.FieldId = null; }
+        if (command.Type is not ("text" or "insert")) command.Text = null;
+        if (command.Type is not ("text" or "insert" or "backspace" or "field")) command.FieldId = null;
+        if (command.Type != "backspace") command.Count = null;
+        if (command.Type != "field") command.Direction = null;
         if (command.Type != "key") command.Key = null;
         if (command.Type != "position") command.Position = null;
         if (command.Type != "cast") { command.Action = null; command.TitleType = null; command.TitleId = null; command.Season = null; command.Episode = null; }
