@@ -141,6 +141,17 @@ internal static class SessionCases
             check((await delayed.Send("/api/pair/" + id, token: requestToken)).StatusCode == HttpStatusCode.Unauthorized, "an issued approval expires with the pairing window");
         }
 
+        var lateNow = DateTimeOffset.UtcNow;
+        store.Clear();
+        using (var late = new DirectFixture(clock: () => lateNow, store: store))
+        {
+            var (id, requestToken) = await late.RequestPairing(check, "Late phone");
+            await late.Json(await late.Send("/tv/approve", new { id }, tv: true), check);
+            lateNow = lateNow.AddMinutes(3);
+            var expired = await late.Json(await late.Send("/api/pair/" + id, token: requestToken), check);
+            check(expired.GetProperty("status").GetString() == "expired" && expired.GetProperty("token").ValueKind == JsonValueKind.Null, "an approved request expires with its pairing window");
+        }
+
         now = DateTimeOffset.UtcNow;
         store.Clear();
         store.Records = new List<PhoneSessionRecord> { new("bad", "bad", "Phone", long.MaxValue) };

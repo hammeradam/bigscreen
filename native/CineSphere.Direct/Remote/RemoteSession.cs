@@ -705,7 +705,9 @@ public sealed class RemoteSession : IDisposable
     private void Expire()
     {
         if (challenge != null && clock() >= expiresAt) challenge = null;
-        if (pending?.Status == "pending" && clock() >= pending.Expires) pending.Status = "expired";
+        // An approval stays collectable for the same two-minute window as the
+        // challenge; a phone that never polls must request pairing again.
+        if (pending is { Status: "pending" or "approved" } && clock() >= pending.Expires) pending.Status = "expired";
         if (issued.Count > 0)
         {
             var now = clock();
