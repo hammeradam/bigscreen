@@ -39,22 +39,32 @@ export async function directRequest<T>(
       signal: controller.signal,
     });
     if (!response.ok) {
-      let reconnect = false;
+      let payload: {
+        reconnect?: boolean;
+        error?: string;
+        message?: string;
+      } | null = null;
       try {
-        const payload = (await response.json()) as { reconnect?: boolean };
-        reconnect = Boolean(payload.reconnect);
+        payload = await response.json();
       } catch {
         /* A rejected request may not carry a JSON body. */
       }
-      throw new DirectRequestError(
-        reconnect
-          ? "The phone session is out of date. Reconnect the phone."
-          : response.status === 409
-            ? "The TV changed screens. Try again."
-            : "Direct connection unavailable. Try again.",
-        response.status,
-        reconnect,
-      );
+      const reconnect = Boolean(payload?.reconnect);
+      const hostMessage =
+        typeof payload?.message === "string" && payload.message
+          ? payload.message
+          : "";
+      const message = reconnect
+        ? "The phone session is out of date. Reconnect the phone."
+        : response.status === 409 && payload?.error === "phone-limit"
+          ? hostMessage ||
+            "This TV remembers the maximum number of phones. Forget one first."
+          : response.status === 409 && payload?.error === "no-next"
+            ? "No next episode is available."
+            : response.status === 409
+              ? "The TV changed screens. Try again."
+              : "Direct connection unavailable. Try again.";
+      throw new DirectRequestError(message, response.status, reconnect);
     }
     return response.status === 204 ? (undefined as T) : response.json();
   } catch (error) {

@@ -80,4 +80,59 @@ describe("directRequest", () => {
       reconnect: false,
     });
   });
+  it("shows the host message when the TV is at its phone limit", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: "phone-limit",
+              message:
+                "This TV remembers up to 8 phones. Forget one before pairing another.",
+            }),
+            { status: 409, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+    await expect(directRequest("/tv/pairing", {})).rejects.toMatchObject({
+      message:
+        "This TV remembers up to 8 phones. Forget one before pairing another.",
+      status: 409,
+      reconnect: false,
+    });
+  });
+  it("uses a readable fallback for a phone limit without host text", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: "phone-limit" }), {
+            status: 409,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ),
+    );
+    await expect(directRequest("/tv/pairing", {})).rejects.toMatchObject({
+      message:
+        "This TV remembers the maximum number of phones. Forget one first.",
+      status: 409,
+    });
+  });
+  it("keeps the changed-screen message for other conflicts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: "sleeping" }), {
+            status: 409,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ),
+    );
+    await expect(directRequest("/tv/pairing", {})).rejects.toMatchObject({
+      message: "The TV changed screens. Try again.",
+      status: 409,
+    });
+  });
 });

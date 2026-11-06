@@ -104,13 +104,16 @@ internal static class SessionCases
             for (int index = 0; index < 8; index++)
                 await cap.Pair(check, $"Phone {index + 1}");
             check(store.Records.Count == 8, "the host remembers eight phones");
-            var pairing = await cap.Json(await cap.Send("/tv/pairing", new { }, tv: true), check);
-            string code = pairing.GetProperty("pairing").GetProperty("url").GetString()!.Split("#pair=")[1];
+            var blocked = await cap.Send("/tv/pairing", new { }, tv: true);
+            check(blocked.StatusCode == HttpStatusCode.Conflict, "the TV refuses a new pairing at the limit");
+            var blockedBody = JsonDocument.Parse(await blocked.Content.ReadAsStringAsync()).RootElement;
+            check(blockedBody.GetProperty("error").GetString() == "phone-limit" && blockedBody.GetProperty("message").GetString()!.Length > 0, "the TV explains the phone limit");
+            var current = await cap.Json(await cap.Send("/tv/status", tv: true), check);
+            string code = current.GetProperty("pairing").GetProperty("url").GetString()!.Split("#pair=")[1];
             var denied = await cap.Send("/api/pair", new { code, name = "Ninth phone" });
             check(denied.StatusCode == HttpStatusCode.Conflict, "the ninth phone is refused");
             var deniedBody = JsonDocument.Parse(await denied.Content.ReadAsStringAsync()).RootElement;
             check(deniedBody.GetProperty("error").GetString() == "phone-limit", "the phone limit has a clear error");
-            var current = await cap.Json(await cap.Send("/tv/status", tv: true), check);
             string firstId = current.GetProperty("phones")[0].GetProperty("id").GetString()!;
             check((await cap.Send("/tv/disconnect", new { id = firstId }, tv: true)).IsSuccessStatusCode, "a phone can be forgotten at the limit");
             check((await cap.Send("/api/pair", new { code, name = "Ninth phone" })).IsSuccessStatusCode, "pairing works again after forgetting one");

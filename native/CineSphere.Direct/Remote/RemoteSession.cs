@@ -352,6 +352,7 @@ public sealed class RemoteSession : IDisposable
         if (path == "/tv/pairing")
         {
             if (!active || mode != "app") throw new RemoteRequestError(409);
+            if (phones.Count >= MaxPhones) throw PhoneLimit();
             // Rotating the code never revokes a phone. The new challenge stays
             // valid after an approval so several phones can scan the same QR.
             pending = null;
