@@ -109,6 +109,28 @@ internal static class SessionCases
 
         now = DateTimeOffset.UtcNow;
         store.Clear();
+        using (var delayed = new DirectFixture(clock: () => now, store: store))
+        {
+            var (id, requestToken) = await delayed.RequestPairing(check, "Slow phone");
+            await delayed.Json(await delayed.Send("/tv/approve", new { id }, tv: true), check);
+            // A newer request replaces the pending slot before the slow phone polls.
+            await delayed.RequestPairing(check, "Next phone");
+            var collected = await delayed.Json(await delayed.Send("/api/pair/" + id, token: requestToken), check);
+            check(collected.GetProperty("status").GetString() == "approved", "an issued approval survives a newer request");
+            string issuedToken = collected.GetProperty("token").GetString()!;
+            check(!string.IsNullOrEmpty(issuedToken) && (await delayed.Send("/api/state", token: issuedToken)).IsSuccessStatusCode, "a delayed phone can still collect and use its token");
+            check((await delayed.Send("/api/pair/" + id, token: "wrong")).StatusCode == HttpStatusCode.Unauthorized, "an issued approval still requires its request token");
+            var listed = await delayed.Json(await delayed.Send("/tv/status", tv: true), check);
+            string phoneId = listed.GetProperty("phones")[0].GetProperty("id").GetString()!;
+            await delayed.Send("/tv/disconnect", new { id = phoneId }, tv: true);
+            var revoked = await delayed.Json(await delayed.Send("/api/pair/" + id, token: requestToken), check);
+            check(revoked.GetProperty("token").ValueKind == JsonValueKind.Null, "a forgotten phone cannot collect a token");
+            now = now.AddMinutes(3);
+            check((await delayed.Send("/api/pair/" + id, token: requestToken)).StatusCode == HttpStatusCode.Unauthorized, "an issued approval expires with the pairing window");
+        }
+
+        now = DateTimeOffset.UtcNow;
+        store.Clear();
         store.Records = new List<PhoneSessionRecord> { new("bad", "bad", "Phone", long.MaxValue) };
         using (var invalid = new DirectFixture(clock: () => now, store: store))
         {

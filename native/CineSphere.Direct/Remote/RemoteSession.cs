@@ -72,6 +72,18 @@ public sealed class RemoteSession : IDisposable
         public DateTimeOffset Expires;
     }
 
+    // An approval must survive the phone's next poll even if the TV starts a
+    // new pairing first. Issued approvals expire with the challenge and stay
+    // valid only while their phone is remembered.
+    private sealed class Issued
+    {
+        public string RequestToken = "", SessionToken = "";
+        public DateTimeOffset Expires;
+    }
+    private readonly Dictionary<string, Issued> issued = new(StringComparer.Ordinal);
+    private readonly Queue<string> issuedOrder = new();
+    private const int MaxIssued = 16;
+
     public RemoteSession(Func<DateTimeOffset>? clock = null, Func<string>? origin = null, IPhoneSessionStore? store = null, IDeviceControls? device = null)
     {
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
@@ -358,6 +370,7 @@ public sealed class RemoteSession : IDisposable
                 };
                 phones.Add(phone);
                 pending.SessionToken = phone.Token;
+                RememberIssued(pending);
                 SavePhones();
             }
             else
@@ -399,10 +412,19 @@ public sealed class RemoteSession : IDisposable
         }
         if (verb == "GET" && path.StartsWith("/api/pair/", StringComparison.Ordinal))
         {
-            if (pending == null || path.Substring(10) != pending.Id || !Bearer(authorization, pending.RequestToken)) throw new RemoteRequestError(401);
-            // A revoked or capped approval never yields a token.
-            bool issued = pending.Status == "approved" && phones.Any(p => p.Token == pending.SessionToken);
-            return new { status = pending.Status, token = issued ? pending.SessionToken : null };
+            string id = path.Substring(10);
+            if (pending != null && id == pending.Id && Bearer(authorization, pending.RequestToken))
+            {
+                // A revoked or capped approval never yields a token.
+                bool live = pending.Status == "approved" && phones.Any(p => p.Token == pending.SessionToken);
+                return new { status = pending.Status, token = live ? pending.SessionToken : null };
+            }
+            if (issued.TryGetValue(id, out var approval) && Bearer(authorization, approval.RequestToken))
+            {
+                bool live = phones.Any(p => p.Token == approval.SessionToken);
+                return new { status = live ? "approved" : "revoked", token = live ? approval.SessionToken : null };
+            }
+            throw new RemoteRequestError(401);
         }
         var caller = FindPhone(authorization) ?? throw new RemoteRequestError(401);
         if (ExpireIfStale(authorization)) throw new RemoteRequestError(401);
@@ -583,6 +605,7 @@ public sealed class RemoteSession : IDisposable
     private void RevokeAll()
     {
         phones.Clear();
+        issued.Clear();
         challenge = null;
         if (pending != null) pending.Status = "rejected";
         appCommands.Clear();
@@ -592,6 +615,13 @@ public sealed class RemoteSession : IDisposable
         nextRequested = null;
         store?.Clear();
         Pulse();
+    }
+    private void RememberIssued(Pending value)
+    {
+        issued[value.Id] = new Issued { RequestToken = value.RequestToken, SessionToken = value.SessionToken, Expires = value.Expires };
+        issuedOrder.Enqueue(value.Id);
+        while (issuedOrder.Count > MaxIssued)
+            issued.Remove(issuedOrder.Dequeue());
     }
     private void RemovePhone(Phone phone)
     {
@@ -638,6 +668,12 @@ public sealed class RemoteSession : IDisposable
     {
         if (challenge != null && clock() >= expiresAt) challenge = null;
         if (pending?.Status == "pending" && clock() >= pending.Expires) pending.Status = "expired";
+        if (issued.Count > 0)
+        {
+            var now = clock();
+            foreach (string id in issued.Where(entry => now >= entry.Value.Expires).Select(entry => entry.Key).ToArray())
+                issued.Remove(id);
+        }
         ExpirePhones();
     }
     private object Status()
@@ -720,6 +756,7 @@ public sealed class RemoteSession : IDisposable
             disposed = true;
             challenge = null;
             phones.Clear();
+            issued.Clear();
             if (pending != null) pending.Status = "rejected";
             appCommands.Clear();
             nativeCommands.Clear();
