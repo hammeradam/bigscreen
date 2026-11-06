@@ -195,7 +195,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             await WriteEvent(response, "retry", "1000", shutdown.Token).ConfigureAwait(false);
             while (!shutdown.IsCancellationRequested)
             {
-                object? snapshot = session.StreamSnapshot(token);
+                var (snapshot, version) = session.StreamSnapshot(token);
                 if (snapshot == null)
                 {
                     await WriteEvent(response, "revoked", "{}", shutdown.Token).ConfigureAwait(false);
@@ -212,7 +212,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                 bool changed;
                 try
                 {
-                    changed = await session.WaitForChangeAsync(15000, shutdown.Token).ConfigureAwait(false);
+                    changed = await session.WaitForChangeAsync(version, 15000, shutdown.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { break; }
                 if (!changed)

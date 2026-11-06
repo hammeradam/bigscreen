@@ -39,6 +39,18 @@ internal static class StreamCases
             if (name is "revoked" or "closed") throw new InvalidOperationException("stream ended before the next state: " + name);
         }
     }
+    private static async Task<bool> WaitForEnd(StreamReader reader)
+    {
+        try
+        {
+            while (true)
+            {
+                var (name, _) = await ReadEvent(reader);
+                if (name is "revoked" or "closed") return true;
+            }
+        }
+        catch (TimeoutException) { return false; }
+    }
     public static async Task Run(Action<bool, string> check)
     {
         using var fixture = new DirectFixture();
@@ -56,14 +68,25 @@ internal static class StreamCases
         check(response.Content.Headers.ContentType?.MediaType == "text/event-stream", "the stream uses an event-stream content type");
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
 
+        var otherRequest = new HttpRequestMessage(HttpMethod.Get, "/api/events");
+        otherRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", otherToken);
+        otherRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        var otherResponse = await fixture.Client.SendAsync(otherRequest, HttpCompletionOption.ResponseHeadersRead);
+        check(otherResponse.IsSuccessStatusCode, "a second phone can stream at the same time");
+        using var otherReader = new StreamReader(await otherResponse.Content.ReadAsStreamAsync());
+
         var first = await NextState(reader);
         check(first.GetProperty("protocolVersion").GetInt32() == RemoteProtocol.Version, "the first stream state carries the protocol version");
         check(first.GetProperty("mode").GetString() == "app", "the first stream state reports app mode");
+        var otherFirst = await NextState(otherReader);
+        check(otherFirst.GetProperty("mode").GetString() == "app", "the second stream gets its own initial state");
 
         await fixture.Json(await fixture.Send("/tv/state", new { title = "Streamed title", fields = new[] { new { id = "search", label = "Search", type = "search" } } }, tv: true), check);
         var changed = await NextState(reader);
         check(changed.GetProperty("title").GetString() == "Streamed title", "an app state change is pushed without a client request");
         check(changed.GetProperty("fields").GetArrayLength() == 1, "pushed state carries the current fields");
+        var otherChanged = await NextState(otherReader);
+        check(otherChanged.GetProperty("title").GetString() == "Streamed title", "a push reaches every connected phone, not just one");
 
         fixture.Server.UpdateProviderState("Provider stream");
         var provider = await NextState(reader);
@@ -77,6 +100,7 @@ internal static class StreamCases
         var other = await fixture.Send("/tv/disconnect", new { id = secondId }, tv: true);
         check(other.IsSuccessStatusCode, "the TV can forget a second phone");
         check((await fixture.Send("/api/state", token: otherToken)).StatusCode == HttpStatusCode.Unauthorized, "the forgotten phone loses access");
+        check(await WaitForEnd(otherReader), "forgetting a phone ends only its own stream");
         fixture.Server.UpdateProviderState("Stream survives");
         var surviving = await NextState(reader);
         check(surviving.GetProperty("title").GetString() == "Stream survives", "forgetting another phone keeps the first stream open");
@@ -84,16 +108,6 @@ internal static class StreamCases
 
         var disconnected = await fixture.Send("/tv/disconnect", new { id = firstId }, tv: true);
         check(disconnected.IsSuccessStatusCode, "the TV can revoke the streamed phone");
-        bool revoked = false;
-        try
-        {
-            while (true)
-            {
-                var (name, _) = await ReadEvent(reader);
-                if (name == "revoked" || name == "closed") { revoked = true; break; }
-            }
-        }
-        catch (TimeoutException) { }
-        check(revoked, "revoking the phone ends the stream");
+        check(await WaitForEnd(reader), "revoking the phone ends the stream");
     }
 }

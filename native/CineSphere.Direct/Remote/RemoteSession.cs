@@ -28,9 +28,11 @@ public sealed class RemoteSession : IDisposable
     private static readonly TimeSpan PresenceWindow = TimeSpan.FromSeconds(30);
     private readonly Queue<RemoteCommand> appCommands = new(), nativeCommands = new();
     private readonly Queue<ProviderLaunchRequest> launches = new();
-    // One pending wake is enough: a stream always reads the newest snapshot, so
-    // changes that arrive while it is writing collapse into the next read.
-    private readonly SemaphoreSlim changed = new(0, 1);
+    // Every connected phone waits on the same change signal, so one pulse must
+    // wake all of them. The version lets a stream that missed a pulse while it
+    // was writing still take a fresh snapshot before waiting again.
+    private long changedVersion;
+    private TaskCompletionSource<bool> changedSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly HashSet<string> cancelledLaunches = new(StringComparer.Ordinal);
     private readonly Queue<string> cancelledOrder = new();
     private readonly List<Phone> phones = new();
@@ -528,16 +530,37 @@ public sealed class RemoteSession : IDisposable
         }
     }
     public bool StreamStillValid(string token) { lock (gate) return active && phones.Any(p => p.Token == token); }
-    public object? StreamSnapshot(string token)
+    // The snapshot carries the version it was taken at, so a change that
+    // lands between the snapshot and the wait cannot be missed.
+    public (object? State, long Version) StreamSnapshot(string token)
     {
         lock (gate)
         {
-            if (!active || !phones.Any(p => p.Token == token)) return null;
-            return StateSnapshot();
+            if (!active || !phones.Any(p => p.Token == token)) return (null, changedVersion);
+            return (StateSnapshot(), changedVersion);
         }
     }
-    public Task<bool> WaitForChangeAsync(int milliseconds, CancellationToken token) =>
-        changed.WaitAsync(milliseconds, token);
+    public async Task<bool> WaitForChangeAsync(long version, int milliseconds, CancellationToken token)
+    {
+        Task signal;
+        lock (gate)
+        {
+            if (changedVersion != version)
+                return true;
+            signal = changedSignal.Task;
+        }
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(milliseconds);
+        try
+        {
+            await signal.WaitAsync(timeout.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
     private object StateSnapshot()
     {
         string pendingNotice = notice;
@@ -546,7 +569,13 @@ public sealed class RemoteSession : IDisposable
     }
     private void Pulse()
     {
-        if (changed.CurrentCount == 0) changed.Release();
+        lock (gate)
+        {
+            changedVersion++;
+            var signal = changedSignal;
+            changedSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            signal.TrySetResult(true);
+        }
     }
     private RemoteCommand[] TakeAppCommands()
     {
