@@ -177,3 +177,50 @@ test("phone polling does not rerender the application", async ({ page }) => {
   );
   expect((after ?? 0) - (before ?? 0)).toBeLessThanOrEqual(1);
 });
+
+test("the TV explains the phone limit when another phone cannot pair", async ({
+  page,
+}) => {
+  await directHost(page);
+  const phones = Array.from({ length: 8 }, (_, index) => ({
+    id: `phone-${index}`,
+    name: `Phone ${index + 1}`,
+    connected: index === 0,
+    lastSeen: index === 0 ? 1 : null,
+    lastUsed: 1,
+  }));
+  await page.route("**/tv/status", (route) =>
+    route.fulfill({
+      json: { ...status, protocolVersion: 8, pairing: null, phones },
+    }),
+  );
+  await page.route("**/tv/commands", (route) =>
+    route.fulfill({
+      json: { commands: [], paired: true, hostRevision: status.hostRevision },
+    }),
+  );
+  await page.route("**/tv/state", (route) =>
+    route.fulfill({ json: { accepted: true } }),
+  );
+  await page.route("**/tv/pairing", (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        error: "phone-limit",
+        message:
+          "This TV remembers up to 8 phones. Forget one before pairing another.",
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("button", { name: "8 phones connected", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Pair another phone", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "This TV remembers up to 8 phones. Forget one before pairing another.",
+  );
+});
