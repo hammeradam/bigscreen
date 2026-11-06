@@ -12,6 +12,15 @@ internal static class SessionCases
         await ProviderContext(check);
         await ProviderNext(check);
         await TextCommands(check);
+        var noticeNow = DateTimeOffset.UtcNow;
+        using (var noticed = new DirectFixture(clock: () => noticeNow))
+        {
+            string noticeToken = await noticed.Pair(check);
+            await noticed.Json(await noticed.Send("/tv/state", new { notice = "Starting next episode…" }, tv: true), check);
+            check((await noticed.Json(await noticed.Send("/api/state", token: noticeToken), check)).GetProperty("notice").GetString() == "Starting next episode…", "a polling phone sees the current notice");
+            noticeNow = noticeNow.AddSeconds(7);
+            check((await noticed.Json(await noticed.Send("/api/state", token: noticeToken), check)).GetProperty("notice").GetString() == "", "an expired notice is not replayed");
+        }
         var now = DateTimeOffset.UtcNow;
         var store = new FakeStore();
         string token, secondToken;

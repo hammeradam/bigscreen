@@ -23,6 +23,9 @@ public sealed class RemoteSession : IDisposable
     private const long MaxUnixMilliseconds = 253_402_300_799_999;
     private const int MaxPhones = 8;
     private static readonly TimeSpan TouchInterval = TimeSpan.FromHours(1);
+    // A notice is shown briefly on every connected phone rather than consumed
+    // by whichever one reads state first.
+    private static readonly TimeSpan NoticeLifetime = TimeSpan.FromSeconds(6);
     // A phone counts as connected while it has talked to the host recently. The
     // status list still names every remembered phone after that window ends.
     private static readonly TimeSpan PresenceWindow = TimeSpan.FromSeconds(30);
@@ -55,6 +58,7 @@ public sealed class RemoteSession : IDisposable
     private HostCatalogAuth? catalogAuth;
     private IReadOnlyList<HostProgressEntry> progressEntries = Array.Empty<HostProgressEntry>();
     private string notice = "";
+    private DateTimeOffset noticeAt;
     private long sequence;
     private string nativeInput = "", providerPage = "";
     private DateTimeOffset? nativeTickAt, appHeartbeatAt, keyAt, keyAckAt;
@@ -484,6 +488,7 @@ public sealed class RemoteSession : IDisposable
                     throw new RemoteRequestError(409, new { error = "no-next" });
                 nextRequested = new ProviderNextTarget(activeContext.TitleType, activeContext.TitleId, season, episode);
                 notice = "Starting next episode…";
+                noticeAt = clock();
                 command.Id = ++sequence;
                 command.HostRevision = Revision();
                 command.AcceptedAt = clock().ToUnixTimeMilliseconds();
@@ -563,8 +568,11 @@ public sealed class RemoteSession : IDisposable
     }
     private object StateSnapshot()
     {
-        string pendingNotice = notice;
-        notice = "";
+        // Every connected phone sees a live notice; it stops being included
+        // once its short lifetime elapses instead of being consumed by a read.
+        string pendingNotice = notice.Length > 0 && clock() - noticeAt <= NoticeLifetime ? notice : "";
+        if (pendingNotice.Length == 0)
+            notice = "";
         return new { protocolVersion = RemoteProtocol.Version, hostRevision = Revision(), mode, title, fields, playback, nowPlaying = mode == "provider" ? activeContext?.NowPlaying : appNowPlaying, device = DeviceSnapshot(), notice = pendingNotice };
     }
     private void Pulse()
@@ -764,7 +772,11 @@ public sealed class RemoteSession : IDisposable
             fieldIds = ids;
             playback = nextPlayback;
             appNowPlaying = nextNowPlaying;
-            if (nextNotice.Length > 0) notice = nextNotice;
+            if (nextNotice.Length > 0)
+            {
+                notice = nextNotice;
+                noticeAt = clock();
+            }
             Pulse();
         }
     }

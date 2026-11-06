@@ -120,8 +120,8 @@ internal static class ProtocolCases
         async Task<JsonElement> Json(HttpResponseMessage response) => await fixture.Json(response, check);
         var token = await fixture.Pair(check);
         await Json(await Send("/tv/state", new { notice = "Cast failed" }, tv: true));
-        check((await Json(await Send("/api/state", token: token))).GetProperty("notice").GetString() == "Cast failed", "a cast notice is delivered once to the phone");
-        check((await Json(await Send("/api/state", token: token))).GetProperty("notice").GetString() == "", "a delivered notice is cleared");
+        check((await Json(await Send("/api/state", token: token))).GetProperty("notice").GetString() == "Cast failed", "a cast notice is delivered to the phone");
+        check((await Json(await Send("/api/state", token: token))).GetProperty("notice").GetString() == "Cast failed", "another phone can read the same notice");
         server.SetCatalogAuth(new HostCatalogAuth("tmdb-secret", "en-US"));
         var status = await (await Send("/tv/status", tv: true)).Content.ReadAsStringAsync();
         var state = await (await Send("/api/state", token: token)).Content.ReadAsStringAsync();

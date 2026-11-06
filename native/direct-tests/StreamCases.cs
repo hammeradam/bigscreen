@@ -81,12 +81,16 @@ internal static class StreamCases
         var otherFirst = await NextState(otherReader);
         check(otherFirst.GetProperty("mode").GetString() == "app", "the second stream gets its own initial state");
 
-        await fixture.Json(await fixture.Send("/tv/state", new { title = "Streamed title", fields = new[] { new { id = "search", label = "Search", type = "search" } } }, tv: true), check);
+        await fixture.Json(await fixture.Send("/tv/state", new { title = "Streamed title", notice = "Starting next episode…", fields = new[] { new { id = "search", label = "Search", type = "search" } } }, tv: true), check);
         var changed = await NextState(reader);
         check(changed.GetProperty("title").GetString() == "Streamed title", "an app state change is pushed without a client request");
         check(changed.GetProperty("fields").GetArrayLength() == 1, "pushed state carries the current fields");
+        check(changed.GetProperty("notice").GetString() == "Starting next episode…", "the first stream receives the notice");
         var otherChanged = await NextState(otherReader);
         check(otherChanged.GetProperty("title").GetString() == "Streamed title", "a push reaches every connected phone, not just one");
+        check(otherChanged.GetProperty("notice").GetString() == "Starting next episode…", "every connected phone receives the same notice");
+        var polled = await fixture.Json(await fixture.Send("/api/state", token: token), check);
+        check(polled.GetProperty("notice").GetString() == "Starting next episode…", "polling state does not consume another phone's notice");
 
         fixture.Server.UpdateProviderState("Provider stream");
         var provider = await NextState(reader);
