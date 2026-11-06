@@ -1,4 +1,4 @@
-export const directProtocolVersion = 7;
+export const directProtocolVersion = 8;
 export const commandTextLimit = 8192;
 export const commandPositionLimit = 86400;
 export const commandBackspaceLimit = 100;
@@ -10,6 +10,13 @@ export type DeviceControls = {
 } | null;
 export type DirectPairing = { url: string; expiresAt: string | number };
 export type DirectPending = { id: string; name: string; code: string };
+export type DirectPhone = {
+  id: string;
+  name: string;
+  connected: boolean;
+  lastSeen: number | null;
+  lastUsed: number;
+};
 export type NowPlaying = {
   title: string;
   poster: string | null;
@@ -26,6 +33,7 @@ export type DirectStatus = {
   pending: DirectPending | null;
   paired: boolean;
   phoneName?: string;
+  phones?: DirectPhone[];
   mode: string;
   title?: string;
   fields?: RemoteField[];

@@ -1,5 +1,11 @@
 # Phone persistent pairing: design
 
+> Superseded in part, 2026-11-05: the single-phone decisions below are updated
+> by [multi-phone support](../../direct-phone.md). Each phone now has its own
+> record, token and sliding expiry, up to eight are remembered, an approval
+> keeps its QR challenge valid for the rest of the two-minute window, and
+> forget is per phone. The durable-token tradeoff and 30-day lifetime remain.
+
 Design agreed 2026-11-02. The phone remembers an approved pairing across tab
 closes and TV app restarts, reconnects silently, and keeps access for 30 days
 of inactivity unless either side forgets it.

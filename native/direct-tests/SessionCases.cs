@@ -14,89 +14,142 @@ internal static class SessionCases
         await TextCommands(check);
         var now = DateTimeOffset.UtcNow;
         var store = new FakeStore();
-        string token;
+        string token, secondToken;
         using (var first = new DirectFixture(clock: () => now, store: store))
         {
             token = await first.Pair(check);
-            check(store.Record?.Token == token && store.Record?.Name == "Test phone", "approval saves the session record");
+            check(store.Records.Count == 1 && store.Records[0].Token == token && store.Records[0].Name == "Test phone", "approval saves the session record");
+            check(store.Records[0].Id.Length > 0 && store.Records[0].Id != token, "a remembered phone gets an id that is not its token");
         }
         using (var second = new DirectFixture(clock: () => now, store: store))
         {
             check((await second.Json(await second.Send("/tv/status", tv: true), check)).GetProperty("paired").GetBoolean(), "a stored session survives a restart");
             check((await second.Send("/api/state", token: token)).IsSuccessStatusCode, "the stored token still authorizes");
+            secondToken = await second.Pair(check, "Second phone");
+            check(secondToken != token, "a second pairing issues a new token");
+            check(store.Records.Count == 2 && store.Records.Any(r => r.Token == token) && store.Records.Any(r => r.Token == secondToken), "a second pairing keeps the first record");
+            check((await second.Send("/api/state", token: token)).IsSuccessStatusCode, "the first phone still authorizes after a second pairing");
+            var status = await second.Json(await second.Send("/tv/status", tv: true), check);
+            var listed = status.GetProperty("phones").EnumerateArray().ToArray();
+            check(listed.Length == 2 && listed.Any(p => p.GetProperty("name").GetString() == "Test phone") && listed.Any(p => p.GetProperty("name").GetString() == "Second phone"), "status lists every remembered phone");
+            check(listed.All(p => p.GetProperty("connected").GetBoolean()), "a phone that just authenticated is connected");
+
             store.Saves = 0;
             now = now.AddHours(2);
             await second.Json(await second.Send("/api/state", token: token), check);
-            check(store.Saves == 1 && store.Record!.LastUsed == now.ToUnixTimeMilliseconds(), "a used session slides its expiry");
+            check(store.Saves == 1 && store.Records.Single(r => r.Token == token).LastUsed == now.ToUnixTimeMilliseconds(), "a used session slides its expiry");
             store.Saves = 0;
             now = now.AddMinutes(30);
             await second.Json(await second.Send("/api/state", token: token), check);
             check(store.Saves == 0, "touch writes are throttled to one per hour");
-        }
-        now = now.AddDays(31);
-        using (var expired = new DirectFixture(clock: () => now, store: store))
-        {
-            check(!(await expired.Json(await expired.Send("/tv/status", tv: true), check)).GetProperty("paired").GetBoolean(), "an expired record is not restored");
-            check((await expired.Send("/api/state", token: token)).StatusCode == HttpStatusCode.Unauthorized, "an expired token is rejected");
+
+            now = now.AddSeconds(31);
+            await second.Json(await second.Send("/api/state", token: secondToken), check);
+            var presence = await second.Json(await second.Send("/tv/status", tv: true), check);
+            var idle = presence.GetProperty("phones").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "Test phone");
+            check(!idle.GetProperty("connected").GetBoolean() && idle.GetProperty("lastSeen").ValueKind == JsonValueKind.Number, "an idle phone is offline but still listed");
+
+            string firstId = store.Records.Single(r => r.Token == token).Id;
+            check((await second.Send("/tv/disconnect", new { id = firstId }, tv: true)).IsSuccessStatusCode, "the TV forgets one remembered phone");
+            check((await second.Send("/api/state", token: token)).StatusCode == HttpStatusCode.Unauthorized, "a forgotten phone loses access");
+            check((await second.Send("/api/state", token: secondToken)).IsSuccessStatusCode, "forgetting one phone keeps the other");
+            check(store.Records.Count == 1 && store.Records[0].Token == secondToken, "forgetting one phone updates the store");
+            var remaining = await second.Json(await second.Send("/tv/status", tv: true), check);
+            check(remaining.GetProperty("phones").GetArrayLength() == 1, "status drops only the forgotten phone");
         }
 
         now = DateTimeOffset.UtcNow;
-        store.Record = null;
+        store.Clear();
+        using (var ages = new DirectFixture(clock: () => now, store: store))
+        {
+            string aged = await ages.Pair(check, "Aged phone");
+            string active = await ages.Pair(check, "Active phone");
+            now = now.AddDays(10);
+            await ages.Json(await ages.Send("/api/state", token: active), check);
+            now = now.AddDays(21);
+            check((await ages.Send("/api/state", token: aged)).StatusCode == HttpStatusCode.Unauthorized, "one phone can expire while another stays usable");
+            check((await ages.Send("/api/state", token: active)).IsSuccessStatusCode, "the touched phone outlives the idle one");
+            var alive = await ages.Json(await ages.Send("/tv/status", tv: true), check);
+            check(alive.GetProperty("phones").GetArrayLength() == 1, "an expired phone leaves the remembered list");
+            check(store.Records.Count == 1 && store.Records[0].Token == active, "an expired phone is removed from the store");
+        }
+
+        now = DateTimeOffset.UtcNow;
+        store.Clear();
         using (var paused = new DirectFixture(clock: () => now, store: store))
         {
             token = await paused.Pair(check);
             paused.Server.SetActive(false);
             check((await paused.Send("/api/state", token: token)).StatusCode == HttpStatusCode.ServiceUnavailable, "a paused app answers 503 for a valid token");
             check((await paused.Send("/api/state", token: "wrong")).StatusCode == HttpStatusCode.Unauthorized, "a wrong token is still 401 while paused");
+            var sleeping = await paused.Json(await paused.Send("/tv/status", tv: true), check);
+            check(sleeping.GetProperty("phones").GetArrayLength() == 1, "pausing the app keeps the remembered phone");
             check((await paused.Send("/api/disconnect", new { }, token)).IsSuccessStatusCode, "a paused app honors Disconnect");
-            check(store.Record == null, "revoke clears the stored record");
-        }
-
-        store.Record = null;
-        using (var replace = new DirectFixture(clock: () => now, store: store))
-        {
-            string firstToken = await replace.Pair(check);
-            string secondToken = await replace.Pair(check);
-            check(secondToken != firstToken, "a second pairing issues a new token");
-            check(store.Record?.Token == secondToken, "a second pairing replaces the stored record");
-            check((await replace.Send("/api/state", token: firstToken)).StatusCode == HttpStatusCode.Unauthorized, "the replaced token no longer works");
+            check(store.Records.Count == 0, "revoke clears the stored record");
         }
 
         now = DateTimeOffset.UtcNow;
-        store.Record = null;
-        using (var live = new DirectFixture(clock: () => now, store: store))
+        store.Clear();
+        using (var cap = new DirectFixture(clock: () => now, store: store))
         {
-            var liveToken = await live.Pair(check);
-            now = now.AddDays(31);
-            check((await live.Send("/api/state", token: liveToken)).StatusCode == HttpStatusCode.Unauthorized, "an expired live session is rejected");
-            check(store.Record == null, "an expired live session clears the record");
+            for (int index = 0; index < 8; index++)
+                await cap.Pair(check, $"Phone {index + 1}");
+            check(store.Records.Count == 8, "the host remembers eight phones");
+            var pairing = await cap.Json(await cap.Send("/tv/pairing", new { }, tv: true), check);
+            string code = pairing.GetProperty("pairing").GetProperty("url").GetString()!.Split("#pair=")[1];
+            var denied = await cap.Send("/api/pair", new { code, name = "Ninth phone" });
+            check(denied.StatusCode == HttpStatusCode.Conflict, "the ninth phone is refused");
+            var deniedBody = JsonDocument.Parse(await denied.Content.ReadAsStringAsync()).RootElement;
+            check(deniedBody.GetProperty("error").GetString() == "phone-limit", "the phone limit has a clear error");
+            var current = await cap.Json(await cap.Send("/tv/status", tv: true), check);
+            string firstId = current.GetProperty("phones")[0].GetProperty("id").GetString()!;
+            check((await cap.Send("/tv/disconnect", new { id = firstId }, tv: true)).IsSuccessStatusCode, "a phone can be forgotten at the limit");
+            check((await cap.Send("/api/pair", new { code, name = "Ninth phone" })).IsSuccessStatusCode, "pairing works again after forgetting one");
         }
 
         now = DateTimeOffset.UtcNow;
-        store.Record = new PhoneSessionRecord("bad", "Phone", long.MaxValue);
+        store.Clear();
+        store.Records = new List<PhoneSessionRecord> { new("bad", "bad", "Phone", long.MaxValue) };
         using (var invalid = new DirectFixture(clock: () => now, store: store))
         {
             check(!(await invalid.Json(await invalid.Send("/tv/status", tv: true), check)).GetProperty("paired").GetBoolean(), "an out-of-range timestamp is ignored");
-            check(store.Record == null, "an out-of-range timestamp is cleared");
+            check(store.Records.Count == 0, "an out-of-range timestamp is cleared");
+        }
+        store.Records = new List<PhoneSessionRecord> { new("old", "old-token", "Old phone", now.AddDays(-31).ToUnixTimeMilliseconds()) };
+        using (var stale = new DirectFixture(clock: () => now, store: store))
+        {
+            check(!(await stale.Json(await stale.Send("/tv/status", tv: true), check)).GetProperty("paired").GetBoolean(), "an expired record is not restored");
+            check(store.Records.Count == 0, "an expired record is cleared");
         }
 
         var directory = Path.Combine(Path.GetTempPath(), "phone-session-" + Guid.NewGuid());
         Directory.CreateDirectory(directory);
         try
         {
-            string path = Path.Combine(directory, "phone-session.json");
-            File.WriteAllText(path, "not json");
-            check(new JsonPhoneSessionStore(directory).Load() == null, "a corrupt store file is ignored");
+            string legacy = Path.Combine(directory, "phone-session.json");
+            string path = Path.Combine(directory, "phone-sessions.json");
+            File.WriteAllText(legacy, "not json");
+            check(new JsonPhoneSessionStore(directory).Load().Count == 0, "a corrupt store file is ignored");
+            File.WriteAllText(legacy, "{\"Token\":\"abc\",\"Name\":\"Legacy phone\",\"LastUsed\":5}");
+            var migrated = new JsonPhoneSessionStore(directory).Load();
+            check(migrated.Count == 1 && migrated[0].Token == "abc" && migrated[0].Name == "Legacy phone", "the single-phone store is migrated");
+            check(migrated[0].Id.Length > 0 && migrated[0].Id != "abc", "the migrated phone gets a non-secret id");
+            check(File.Exists(path) && !File.Exists(legacy), "migration replaces the legacy file");
             File.WriteAllText(path, "{\"Token\":\"x\",\"Name\":\"y\",\"LastUsed\":9223372036854775807}");
-            check(new JsonPhoneSessionStore(directory).Load() == null, "an out-of-range timestamp store file is ignored");
-            File.WriteAllText(path, new string('a', 5000));
-            check(new JsonPhoneSessionStore(directory).Load() == null, "an oversized store file is ignored");
+            check(new JsonPhoneSessionStore(directory).Load().Count == 0, "a malformed list is ignored");
+            File.WriteAllText(path, new string('a', 9000));
+            check(new JsonPhoneSessionStore(directory).Load().Count == 0, "an oversized store file is ignored");
             var json = new JsonPhoneSessionStore(directory);
             json.Clear();
-            json.Save(new PhoneSessionRecord("abc", "Phone", 5));
-            check(json.Load() is { Token: "abc", Name: "Phone", LastUsed: 5 }, "the JSON store round-trips");
+            json.Save(new[]
+            {
+                new PhoneSessionRecord("one", "token-one", "Phone one", 5),
+                new PhoneSessionRecord("two", "token-two", "Phone two", 6)
+            });
+            var loaded = json.Load();
+            check(loaded.Count == 2 && loaded[0] == new PhoneSessionRecord("one", "token-one", "Phone one", 5), "the JSON store round-trips every phone");
             json.Clear();
-            check(json.Load() == null, "clearing removes the store file");
+            check(json.Load().Count == 0, "clearing removes the store file");
         }
         finally
         {
@@ -282,14 +335,14 @@ internal static class SessionCases
 
     private sealed class FakeStore : IPhoneSessionStore
     {
-        public PhoneSessionRecord? Record;
+        public List<PhoneSessionRecord> Records = new();
         public int Saves;
-        public PhoneSessionRecord? Load() => Record;
-        public void Save(PhoneSessionRecord record)
+        public IReadOnlyList<PhoneSessionRecord> Load() => Records.ToArray();
+        public void Save(IReadOnlyList<PhoneSessionRecord> records)
         {
-            Record = record;
+            Records = records.ToList();
             Saves++;
         }
-        public void Clear() => Record = null;
+        public void Clear() => Records.Clear();
     }
 }

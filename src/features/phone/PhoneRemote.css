@@ -19,3 +19,32 @@
   overflow-wrap: anywhere;
   color: #b3c0cc;
 }
+.phone-list {
+  margin: 1rem 0;
+}
+.phone-list ul {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+}
+.phone-item {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #3a4652;
+  border-radius: 0.5rem;
+}
+.phone-item-name {
+  display: grid;
+  gap: 0.15rem;
+}
+.phone-item-name small {
+  color: #b3c0cc;
+}
+.phone-pair-another {
+  margin-top: 1rem;
+}

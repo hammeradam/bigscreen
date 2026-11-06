@@ -268,7 +268,7 @@ test("phone enters secrets without receiving TV values and disconnect revokes co
     .getByRole("button", { name: "Phone connected", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Disconnect phone", exact: true })
+    .getByRole("button", { name: "Forget Test phone", exact: true })
     .click();
   await expect(phone.locator("#connection")).toContainText("Disconnected");
   await expect(
@@ -353,11 +353,14 @@ test("phone controls native playback and TV mute UI stays in sync", async ({
     )
     .toBe(true);
   await phone
-    .getByRole("button", { name: "Mute / unmute", exact: true })
+    .getByRole("button", { name: "Mute video audio", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Unmute", exact: true }),
   ).toBeVisible();
+  await expect(
+    phone.getByRole("button", { name: "Mute video audio", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await phone.getByRole("button", { name: "Play", exact: true }).click();
   await expect
     .poll(() =>
@@ -1291,16 +1294,91 @@ test("the TV forgets a remembered phone from Settings", async ({
 }) => {
   const { phone, context } = await connect(page, browser);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Phone connected", exact: true })
+    .click();
   await expect(
-    page.getByRole("button", { name: "Forget phone" }),
+    page.getByRole("region", { name: "Remembered phones" }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".phone-item").filter({ hasText: "Test phone" }),
   ).toBeVisible();
   await expect(
     page.getByText(
-      "A remembered phone keeps access until forgotten. This connection is unencrypted local HTTP.",
+      "Remembered phones keep access until forgotten. This connection is unencrypted local HTTP.",
     ),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Forget phone" }).click();
+  await page
+    .getByRole("button", { name: "Forget Test phone", exact: true })
+    .click();
   await expect(phone.getByLabel("Phone name")).toBeVisible();
+  await context.close();
+});
+
+test("two phones share the remote and the TV can forget one", async ({
+  page,
+  browser,
+}) => {
+  const { phone, context } = await connect(page, browser);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Phone connected", exact: true })
+    .click();
+  // The approved challenge stays valid, so a second phone can scan the same QR.
+  await expect(
+    page.getByRole("img", { name: "Scan with your phone to request pairing" }),
+  ).toBeVisible();
+  const status = await (
+    await page.request.get("/tv/status", { headers })
+  ).json();
+  const url = new URL(status.pairing.url);
+  url.hostname = "127.0.0.1";
+  const second = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const other = await second.newPage();
+  await other.goto(url.href);
+  await other.getByLabel("Phone name").fill("Second phone");
+  await other.getByRole("button", { name: "Request connection" }).click();
+  await expect(other.locator("#confirmation")).toContainText(
+    "Confirmation code:",
+  );
+  await expect(page.getByText("Second phone wants to connect")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Approve phone", exact: true })
+    .click();
+  await expect(other.locator("#connection")).toHaveText("Connected to your TV");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await other.getByRole("button", { name: "Down", exact: true }).click();
+  await expect(page.locator('[data-focus="hero-details"]')).not.toBeFocused();
+  await phone.getByRole("button", { name: "Up", exact: true }).click();
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("button", { name: "2 phones connected", exact: true })
+    .click();
+  const items = page.locator(".phone-item");
+  await expect(items).toHaveCount(2);
+  await expect(items.filter({ hasText: "Test phone" })).toHaveCount(1);
+  await expect(items.filter({ hasText: "Second phone" })).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "Forget Second phone", exact: true })
+    .click();
+  await expect(items).toHaveCount(1);
+  await expect(items.filter({ hasText: "Test phone" })).toHaveCount(1);
+  await expect(other.getByLabel("Phone name")).toBeVisible();
+
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await phone.getByRole("button", { name: "Down", exact: true }).click();
+  await expect(page.locator('[data-focus="hero-details"]')).not.toBeFocused();
+  await second.close();
   await context.close();
 });
 
@@ -1402,5 +1480,59 @@ test("phone switches between buttons and a navigation touchpad", async ({
   await phone.getByRole("button", { name: "Buttons", exact: true }).click();
   await expect(phone.locator(".dpad")).toBeVisible();
   await expect(phone.locator("#touch-surface")).toBeHidden();
+  await context.close();
+});
+
+test("catalog retry keeps the search and explains one-character trending results", async ({
+  browser,
+}) => {
+  let searches = 0;
+  const summary = { id: 348, type: "movie", title: "Alien", year: 1979 };
+  const { context, phone } = await openMockPhone(
+    browser,
+    appState(),
+    undefined,
+    async (phone) => {
+      // A static catalog fixture deliberately uses the polling fallback.
+      await phone.route("**/api/events", (route) =>
+        route.fulfill({ json: { unsupported: true } }),
+      );
+      await phone.route("**/api/catalog/trending", (route) =>
+        route.fulfill({ json: { results: [summary] } }),
+      );
+      await phone.route("**/api/catalog/search?**", (route) => {
+        searches++;
+        return searches === 1
+          ? route.fulfill({
+              status: 503,
+              json: { error: "catalog-unavailable" },
+            })
+          : route.fulfill({ json: { results: [summary] } });
+      });
+    },
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  const query = phone.getByLabel("Search the TV catalog");
+  await query.fill("alien");
+  await expect(
+    phone.getByText("The catalog is unavailable right now.", { exact: true }),
+  ).toBeVisible();
+  await phone.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(phone.getByRole("button", { name: /Alien/ })).toBeVisible();
+  await expect(query).toHaveValue("alien");
+  expect(searches).toBe(2);
+  await expect(
+    phone.getByRole("region", { name: "Browse the TV catalog" }),
+  ).toBeFocused();
+  await query.fill("a");
+  await expect(
+    phone.getByText(
+      "Enter at least 2 characters to search. Trending titles are shown below.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(
+    phone.getByRole("heading", { name: "Trending now", exact: true }),
+  ).toBeVisible();
   await context.close();
 });

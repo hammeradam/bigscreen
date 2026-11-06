@@ -43,7 +43,7 @@ Context: [Direct phone controls](direct-phone.md).
   version 3 adds the absolute `position` command; version 4 adds `cast`;
   version 5 adds `next`; version 6 adds live input, field navigation and
   submit; version 7 adds device `volume` and `power` commands, accepted in both
-  modes.
+  modes; version 8 adds the remembered-phone list and per-phone revocation.
 - The phone opens an authenticated `text/event-stream` connection to
   `/api/events` and receives a full state snapshot whenever it changes. The host
   sends a `ping` after 15 idle seconds and a `revoked` event when the phone is
@@ -53,10 +53,11 @@ Context: [Direct phone controls](direct-phone.md).
   acknowledgements still use `POST /api/command`.
 - Transport is unencrypted local HTTP, restricted to trusted Wi-Fi. The page is
   served from the TV, not from a public origin.
-- One phone is remembered at a time. A pairing lasts 30 days after its last
-  use and reconnects silently across tab closes and TV app restarts; either
-  device can forget it. Hiding the app keeps the pairing but rejects pending
-  pairing and discards unsent actions.
+- Up to eight phones are remembered. Each pairing lasts 30 days after that
+  phone's last use and reconnects silently across tab closes and TV app
+  restarts; the phone can forget its own pairing and the TV can forget any
+  phone. TV Settings lists offline phones too. Hiding the app keeps every
+  pairing but rejects pending pairing and discards unsent actions.
 - Each added command needs host integration coverage in
   `native/direct-tests` and, where visible, a phone test in
   `tests/direct/phone.spec.ts`.
@@ -79,7 +80,7 @@ Context: [Direct phone controls](direct-phone.md).
 | Push instead of polling | Implemented | M–L | Auth-safe streaming |
 | HTTPS and secure context | Bigger | L | Certificate trust UX |
 | Volume and power | Implemented | M | Tizen platform APIs |
-| Multi-phone / family remotes | Bigger | L | Session registry |
+| Multi-phone / family remotes | Implemented | L | Session registry |
 | Phone-side library and queue | Bigger | L | Depends on browse/cast |
 | TV screen preview | Bigger | L | Capture and streaming |
 
@@ -265,13 +266,16 @@ explicit TV sign-off. Power may be reserved by the platform.
 
 ### Multi-phone / family remotes
 
+**Status:** implemented 2026-11-05. Up to eight equal full remotes, each with
+its own token and sliding 30-day expiry. The TV lists every remembered phone,
+including offline ones, and forgets them one at a time; the approved QR
+challenge stays valid for its two-minute window so several phones can scan it.
+Roles and browse-only phones remain out of scope.
+
 **What:** allow more than one paired phone, optionally with roles such as full
 control or browse-only. **Why:** a household usually has more than one phone.
-**How:** replace the single `RemoteSession` with a session registry keyed by
-token, list connected devices on the TV, and define per-role command
-permissions. **Effort:** L. **Risks:** the current design assumes one session
-for pairing, dispatch, revocation and launch cancellation; this is a broad host
-refactor with new security surface.
+**How:** a bounded phone registry inside `RemoteSession`, keyed by per-phone
+token, with the shared queues and host revision unchanged.
 
 ### Phone-side library and queue
 
@@ -305,13 +309,12 @@ Wi-Fi, and platform capture restrictions. Low priority.
 ## Remaining order
 
 The quick wins, browse/cast, persistent pairing, now-playing, live typing,
-volume/power and push items are implemented. The remaining ideas are ordered,
-with effort and dependencies, in the [open backlog](backlog.md):
+volume/power, push and multi-phone items are implemented. The remaining ideas
+are ordered, with effort and dependencies, in the [open backlog](backlog.md):
 
 1. HTTPS and secure context.
 2. Phone-side library and queue.
-3. Multi-phone / family remotes.
-4. TV screen preview.
+3. TV screen preview.
 
 Every new command or state field needs: validation in
 `RemoteProtocol.ValidateCommand`, host integration cases in `native/direct-tests`,

@@ -23,11 +23,10 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 2 | Measure catalog navigation on the TV and add a row window if needed | S–M | Engineering | Plan Task 11 follow-up |
 | 3 | HTTPS and secure context | L | Phone | Phone ideas |
 | 4 | Phone-side library and queue | L | Phone | Phone ideas |
-| 5 | Multi-phone / family remotes | L | Phone | Phone ideas |
-| 6 | TV screen preview | L (low) | Phone | Phone ideas |
-| 7 | Find the intermittent freeze root cause | Investigation | Reliability | Device validation |
-| 8 | Validate other Samsung models and emulators | Deferred | Compatibility | Device validation |
-| 9 | TV design iteration (in progress) | M | Design | [Design record](reviews/2026-11-05-design-iteration.md) |
+| 5 | TV screen preview | L (low) | Phone | Phone ideas |
+| 6 | Find the intermittent freeze root cause | Investigation | Reliability | Device validation |
+| 7 | Validate other Samsung models and emulators | Deferred | Compatibility | Device validation |
+| 8 | TV design iteration (in progress) | M | Design | [Design record](reviews/2026-11-05-design-iteration.md) |
 
 ## Details and done-when
 
@@ -69,31 +68,25 @@ Show My List and Continue Watching on the phone and cast from them, using
 read-only library endpoints and the existing open-title command. Keep the host as
 the single source of truth.
 
-### 5. Multi-phone / family remotes
-
-Replace the single `RemoteSession` with a token-keyed registry, list connected
-devices on the TV, and define per-role command permissions. This is a broad host
-refactor with new security surface.
-
-### 6. TV screen preview
+### 5. TV screen preview
 
 A small live thumbnail of the TV screen on the phone, captured from the native
 host or WebView and streamed over the existing transport. Privacy, CPU/battery,
 bandwidth and platform capture restrictions apply. Low priority.
 
-### 7. Freeze root cause
+### 6. Freeze root cause
 
 Recovered journals end without a managed exception or lifecycle event, so the
 termination mechanism is still unknown. Capture `/tv/diagnostics` while a freeze
 is present, compare native-tick and app-heartbeat staleness, and keep the
 callback-free evaluation path. This is an investigation, not a scheduled build.
 
-### 8. Other Samsung models and emulators
+### 7. Other Samsung models and emulators
 
 The app is validated on a QE65S90F running Tizen 9.0. Other models, Tizen
 versions and emulators need their own package, signing and acceptance pass.
 
-### 9. TV design iteration
+### 8. TV design iteration
 
 Improve discovery hierarchy, title details, focus/selection clarity, supporting-text contrast and settings layout using the existing proportional TV canvas. Inspect rendered screens, run relevant browser checks plus type/lint/build checks, and record evidence in the design record. Physical-TV and provider acceptance require user sign-off.
 

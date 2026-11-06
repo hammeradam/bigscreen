@@ -4,6 +4,13 @@ import { Button, Modal } from "../../components/UI";
 import { isBackKey } from "../../lib/keys";
 import { usePhoneRemote } from "./PhoneRemoteProvider";
 import "./PhoneRemote.css";
+function lastUsed(at: number) {
+  const date = new Date(at);
+  const today = new Date();
+  return date.toDateString() === today.toDateString()
+    ? `today at ${date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    : date.toLocaleDateString();
+}
 export function PhonePairingDialog({
   open,
   dismissed,
@@ -21,10 +28,12 @@ export function PhonePairingDialog({
     approve,
     reject,
     renew,
-    disconnect,
+    pairAnother,
+    forget,
   } = usePhoneRemote();
   const [qr, setQr] = useState("");
   const pending = status?.pending;
+  const phones = status?.phones ?? [];
   const visible =
     direct && enabled && (open || Boolean(pending && pending.id !== dismissed));
   useEffect(() => {
@@ -82,30 +91,69 @@ export function PhonePairingDialog({
             </Button>
           </div>
         </>
-      ) : status?.paired ? (
-        <>
-          <p>Connected to {status.phoneName || "your phone"}.</p>
-          <Button id="phone-disconnect" disabled={busy} onClick={disconnect}>
-            Disconnect phone
-          </Button>
-        </>
       ) : (
-        <div className="phone-pairing">
-          {qr && <img src={qr} alt="Scan with your phone to request pairing" />}
-          <div>
-            <p>
-              Scan the QR code, then compare and approve the code shown on both
-              screens.
-            </p>
-            {status?.pairing && (
-              <p className="phone-url">{status.pairing.url.split("#")[0]}</p>
-            )}
-            <p>Pairing links expire after two minutes.</p>
-            <Button id="phone-renew" disabled={busy} onClick={renew}>
-              New pairing code
-            </Button>
-          </div>
-        </div>
+        <>
+          {phones.length > 0 && (
+            <section className="phone-list" aria-label="Remembered phones">
+              <h3>Remembered phones</h3>
+              <p>
+                Remembered phones keep access until forgotten. This connection
+                is unencrypted local HTTP.
+              </p>
+              <ul>
+                {phones.map((phone) => (
+                  <li key={phone.id} className="phone-item">
+                    <span className="phone-item-name">
+                      {phone.name}
+                      <small>
+                        {phone.connected
+                          ? "Connected"
+                          : `Last used ${lastUsed(phone.lastUsed)}`}
+                      </small>
+                    </span>
+                    <Button
+                      id={`phone-forget-${phone.id}`}
+                      aria-label={`Forget ${phone.name}`}
+                      disabled={busy}
+                      onClick={() => forget(phone.id)}
+                    >
+                      Forget
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {status?.pairing ? (
+            <div className="phone-pairing">
+              {qr && (
+                <img src={qr} alt="Scan with your phone to request pairing" />
+              )}
+              <div>
+                <p>
+                  Scan the QR code, then compare and approve the code shown on
+                  both screens.
+                </p>
+                <p className="phone-url">{status.pairing.url.split("#")[0]}</p>
+                <p>Pairing links expire after two minutes.</p>
+                <Button id="phone-renew" disabled={busy} onClick={renew}>
+                  New pairing code
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="actions phone-pair-another">
+              <Button
+                id="phone-pair-another"
+                className="primary"
+                disabled={busy}
+                onClick={pairAnother}
+              >
+                Pair another phone
+              </Button>
+            </div>
+          )}
+        </>
       )}
       {error && <p role="alert">{error}</p>}
       <div className="actions">

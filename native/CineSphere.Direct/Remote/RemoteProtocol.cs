@@ -49,7 +49,7 @@ public sealed class RemoteRequestError : Exception
 
 public static class RemoteProtocol
 {
-    public const int Version = 7;
+    public const int Version = 8;
     public const int QueueLimit = 128;
     public const int LaunchLimit = 4;
     public const int TextLimit = 8192;

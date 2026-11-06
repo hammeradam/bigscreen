@@ -88,13 +88,14 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     }
     private async Task<object> CatalogRoute(HttpListenerRequest request)
     {
-        if (!session.IsPaired(request.Headers["Authorization"]))
+        string? authorization = request.Headers["Authorization"];
+        if (!session.IsPaired(authorization))
             throw new RemoteRequestError(401);
-        if (session.ExpireIfStale())
+        if (session.ExpireIfStale(authorization))
             throw new RemoteRequestError(401);
         if (!session.Active)
             throw new RemoteRequestError(503, new { error = "sleeping" });
-        session.Touch();
+        session.Touch(authorization);
         if (request.HttpMethod != "GET")
             throw new RemoteRequestError(405);
         var auth = session.CatalogAuth;
@@ -354,7 +355,10 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             if (path != "/api/pair") return;
             if (pairRates.TryGetValue(address, out var pairRate) && now - pairRate.Start < TimeSpan.FromMinutes(1))
             {
-                if (pairRate.Count >= 10) throw new RemoteRequestError(429);
+                // Each real phone has its own LAN address; this bound protects
+                // one source from retry storms without blocking a household
+                // that pairs several phones in a row.
+                if (pairRate.Count >= 20) throw new RemoteRequestError(429);
                 pairRates[address] = (pairRate.Start, pairRate.Count + 1);
             }
             else { if (pairRates.Count >= 128) pairRates.Clear(); pairRates[address] = (now, 1); }

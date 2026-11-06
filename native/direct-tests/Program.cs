@@ -196,7 +196,7 @@ try
     foreach (var item in fullQueue.EnumerateArray()) { Check(item.GetProperty("id").GetInt64() > previous, "IDs monotonic"); previous = item.GetProperty("id").GetInt64(); }
     await Json(await Send("/api/disconnect", new { }, finalToken));
     Check((await Send("/api/state", token: finalToken)).StatusCode == HttpStatusCode.Unauthorized, "phone disconnect revokes bearer");
-    for (int i = 0; i < 9; i++) await Send("/api/pair", new { code = "wrong", name = "Phone" });
+    for (int i = 0; i < 19; i++) await Send("/api/pair", new { code = "wrong", name = "Phone" });
     Check((await Send("/api/pair", new { code = "wrong", name = "Phone" })).StatusCode == HttpStatusCode.TooManyRequests, "pair attempts rate limited");
     Console.WriteLine($"PASS {checks} direct HTTP integration checks");
 }

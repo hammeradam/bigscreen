@@ -42,7 +42,8 @@ internal static class StreamCases
     public static async Task Run(Action<bool, string> check)
     {
         using var fixture = new DirectFixture();
-        var token = await fixture.Pair(check);
+        var token = await fixture.Pair(check, "First phone");
+        var otherToken = await fixture.Pair(check, "Second phone");
 
         var unauthorized = await fixture.Send("/api/events");
         check(unauthorized.StatusCode == HttpStatusCode.Unauthorized, "the stream rejects an unpaired phone");
@@ -68,7 +69,20 @@ internal static class StreamCases
         var provider = await NextState(reader);
         check(provider.GetProperty("mode").GetString() == "provider" && provider.GetProperty("title").GetString() == "Provider stream", "a provider change is pushed");
 
-        var disconnected = await fixture.Send("/tv/disconnect", new { }, tv: true);
+        var status = await fixture.Json(await fixture.Send("/tv/status", tv: true), check);
+        var listed = status.GetProperty("phones").EnumerateArray().ToArray();
+        string secondId = listed.Single(p => p.GetProperty("name").GetString() == "Second phone").GetProperty("id").GetString()!;
+        string firstId = listed.Single(p => p.GetProperty("name").GetString() == "First phone").GetProperty("id").GetString()!;
+
+        var other = await fixture.Send("/tv/disconnect", new { id = secondId }, tv: true);
+        check(other.IsSuccessStatusCode, "the TV can forget a second phone");
+        check((await fixture.Send("/api/state", token: otherToken)).StatusCode == HttpStatusCode.Unauthorized, "the forgotten phone loses access");
+        fixture.Server.UpdateProviderState("Stream survives");
+        var surviving = await NextState(reader);
+        check(surviving.GetProperty("title").GetString() == "Stream survives", "forgetting another phone keeps the first stream open");
+        check((await fixture.Send("/api/state", token: token)).IsSuccessStatusCode, "the streamed phone still authorizes after the other is forgotten");
+
+        var disconnected = await fixture.Send("/tv/disconnect", new { id = firstId }, tv: true);
         check(disconnected.IsSuccessStatusCode, "the TV can revoke the streamed phone");
         bool revoked = false;
         try

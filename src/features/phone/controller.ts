@@ -61,6 +61,18 @@ const sameNowPlaying = (a?: NowPlaying | null, b?: NowPlaying | null) =>
     a.episode === b.episode &&
     a.episodeTitle === b.episodeTitle &&
     a.hasNext === b.hasNext);
+const samePhones = (a?: DirectStatus["phones"], b?: DirectStatus["phones"]) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.length === b.length &&
+    a.every(
+      (phone, index) =>
+        phone.id === b[index].id &&
+        phone.name === b[index].name &&
+        phone.connected === b[index].connected &&
+        phone.lastUsed === b[index].lastUsed,
+    ));
 const sameDevice = (a?: DirectStatus["device"], b?: DirectStatus["device"]) =>
   a === b ||
   (!!a &&
@@ -82,6 +94,7 @@ const sameStatus = (a?: DirectStatus, b?: DirectStatus) =>
     samePending(a.pending, b.pending) &&
     a.paired === b.paired &&
     a.phoneName === b.phoneName &&
+    samePhones(a.phones, b.phones) &&
     a.mode === b.mode &&
     a.title === b.title &&
     sameFields(a.fields, b.fields) &&

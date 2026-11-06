@@ -28,7 +28,7 @@ internal static class ProtocolCases
             var status = await Json(await Send("/tv/status", tv: true));
             check(status.GetProperty("protocolVersion").GetInt32() == RemoteProtocol.Version, "status advertises the current protocol version");
             check(status.GetProperty("hostRevision").GetInt64() == 5, "status exposes the host revision");
-            check(status.GetProperty("pairing").ValueKind == JsonValueKind.Null, "pairing URL is cleared after approval");
+            check(status.GetProperty("pairing").GetProperty("url").GetString()!.Contains("#pair="), "the pairing challenge stays available after approval");
             var state = await Json(await Send("/api/state", token: token));
             check(state.GetProperty("protocolVersion").GetInt32() == RemoteProtocol.Version && state.GetProperty("hostRevision").GetInt64() == 5, "phone state carries protocol and host revision");
 

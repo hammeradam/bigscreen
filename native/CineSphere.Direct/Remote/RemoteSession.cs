@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
@@ -18,10 +19,13 @@ public sealed class RemoteSession : IDisposable
     private readonly Func<string> origin;
     private readonly IPhoneSessionStore? store;
     private readonly IDeviceControls device;
-    private long lastTouched;
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(30);
     private const long MaxUnixMilliseconds = 253_402_300_799_999;
+    private const int MaxPhones = 8;
     private static readonly TimeSpan TouchInterval = TimeSpan.FromHours(1);
+    // A phone counts as connected while it has talked to the host recently. The
+    // status list still names every remembered phone after that window ends.
+    private static readonly TimeSpan PresenceWindow = TimeSpan.FromSeconds(30);
     private readonly Queue<RemoteCommand> appCommands = new(), nativeCommands = new();
     private readonly Queue<ProviderLaunchRequest> launches = new();
     // One pending wake is enough: a stream always reads the newest snapshot, so
@@ -29,9 +33,10 @@ public sealed class RemoteSession : IDisposable
     private readonly SemaphoreSlim changed = new(0, 1);
     private readonly HashSet<string> cancelledLaunches = new(StringComparer.Ordinal);
     private readonly Queue<string> cancelledOrder = new();
+    private readonly List<Phone> phones = new();
     private bool active = true, disposed, exitRequested;
-    private string mode = "app", title = "CineSphere", phoneName = "";
-    private string? challenge, sessionToken;
+    private string mode = "app", title = "CineSphere";
+    private string? challenge;
     private DateTimeOffset expiresAt;
     private Pending? pending;
     private object[] fields = Array.Empty<object>();
@@ -54,9 +59,16 @@ public sealed class RemoteSession : IDisposable
     private long keysReceived, lastAcknowledgedKey;
     private HostHealth? hostHealth;
 
+    private sealed class Phone
+    {
+        public string Id = "", Token = "", Name = "";
+        public long LastUsed;
+        public DateTimeOffset? LastSeen;
+    }
+
     private sealed class Pending
     {
-        public string Id = "", Name = "", Code = "", Token = "", Status = "pending";
+        public string Id = "", Name = "", Code = "", RequestToken = "", SessionToken = "", Status = "pending";
         public DateTimeOffset Expires;
     }
 
@@ -66,18 +78,21 @@ public sealed class RemoteSession : IDisposable
         this.origin = origin ?? (() => "http://127.0.0.1:9376");
         this.store = store;
         this.device = device ?? new UnavailableDeviceControls();
-        var record = store?.Load();
-        if (record != null && record.LastUsed is >= 0 and <= MaxUnixMilliseconds
-            && this.clock() - DateTimeOffset.FromUnixTimeMilliseconds(record.LastUsed) <= SessionLifetime)
+        var records = store?.Load();
+        if (records is not { Count: > 0 })
+            return;
+        long now = this.clock().ToUnixTimeMilliseconds();
+        foreach (var record in records)
         {
-            sessionToken = record.Token;
-            phoneName = record.Name;
-            lastTouched = record.LastUsed;
+            if (phones.Count >= MaxPhones)
+                break;
+            if (record.LastUsed is < 0 or > MaxUnixMilliseconds
+                || now - record.LastUsed > SessionLifetime.TotalMilliseconds)
+                continue;
+            phones.Add(new Phone { Id = record.Id, Token = record.Token, Name = record.Name, LastUsed = record.LastUsed });
         }
-        else if (record != null)
-        {
-            store!.Clear();
-        }
+        if (phones.Count != records.Count)
+            SavePhones();
     }
     public long HostRevision { get { lock (gate) return hostHealth?.Generation ?? 0; } }
     public void PublishHostHealth(HostHealth value)
@@ -195,35 +210,35 @@ public sealed class RemoteSession : IDisposable
         }
     }
     public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; appNowPlaying = null; pendingContext = null; activeContext = null; nextRequested = null; activeLaunchId = ""; Pulse(); } }
-    public bool IsAuthorized(string? authorization) { lock (gate) return active && sessionToken != null && Bearer(authorization, sessionToken); }
-    public bool IsPaired(string? authorization) { lock (gate) return sessionToken != null && Bearer(authorization, sessionToken); }
+    public bool IsAuthorized(string? authorization) { lock (gate) return active && FindPhone(authorization) != null; }
+    public bool IsPaired(string? authorization) { lock (gate) return FindPhone(authorization) != null; }
     public bool Active { get { lock (gate) return active; } }
-    public bool ExpireIfStale()
+    public bool ExpireIfStale(string? authorization)
     {
         lock (gate)
         {
-            if (sessionToken == null)
+            var phone = FindPhone(authorization);
+            if (phone == null)
                 return false;
             long now = clock().ToUnixTimeMilliseconds();
-            if (now - lastTouched <= SessionLifetime.TotalMilliseconds)
+            if (now - phone.LastUsed <= SessionLifetime.TotalMilliseconds)
                 return false;
-            Revoke();
+            RemovePhone(phone);
             return true;
         }
     }
-    public void Touch()
+    public void Touch(string? authorization)
     {
         lock (gate)
         {
-            if (sessionToken == null || !active)
+            var phone = FindPhone(authorization);
+            if (phone == null || !active)
                 return;
             long now = clock().ToUnixTimeMilliseconds();
-            if (now - lastTouched > SessionLifetime.TotalMilliseconds)
+            if (now - phone.LastUsed < TouchInterval.TotalMilliseconds)
                 return;
-            if (now - lastTouched < TouchInterval.TotalMilliseconds)
-                return;
-            lastTouched = now;
-            store?.Save(new PhoneSessionRecord(sessionToken, phoneName, now));
+            phone.LastUsed = now;
+            SavePhones();
         }
     }
     public HostCatalogAuth? CatalogAuth { get { lock (gate) return catalogAuth; } }
@@ -263,7 +278,7 @@ public sealed class RemoteSession : IDisposable
         }
     }
     // The target carries no revision or timestamp of its own, so it is kept
-    // valid by the clearing paths (SetAppMode, SetActive(false), Revoke,
+    // valid by the clearing paths (SetAppMode, SetActive(false), RevokeAll,
     // UpdateProviderState, Dispose) rather than by an IsFresh check here.
     public bool TryDequeueNext(out ProviderNextTarget target)
     {
@@ -313,13 +328,14 @@ public sealed class RemoteSession : IDisposable
         if (verb == "GET" && path == "/tv/commands")
         {
             var commands = TakeAppCommands();
-            return new { commands, paired = sessionToken != null && active, hostRevision = Revision(), protocolVersion = RemoteProtocol.Version };
+            return new { commands, paired = phones.Count > 0 && active, hostRevision = Revision(), protocolVersion = RemoteProtocol.Version };
         }
         if (verb != "POST") throw new RemoteRequestError(404);
         if (path == "/tv/pairing")
         {
             if (!active || mode != "app") throw new RemoteRequestError(409);
-            Revoke();
+            // Rotating the code never revokes a phone. The new challenge stays
+            // valid after an approval so several phones can scan the same QR.
             pending = null;
             challenge = Secret();
             expiresAt = clock().AddMinutes(2);
@@ -328,19 +344,42 @@ public sealed class RemoteSession : IDisposable
         if (path is "/tv/approve" or "/tv/reject")
         {
             if (!active || pending == null || pending.Status != "pending" || RemoteProtocol.Str(body, "id") != pending.Id) throw new RemoteRequestError(409);
-            pending.Status = path == "/tv/approve" ? "approved" : "rejected";
-            if (pending.Status == "approved")
+            if (path == "/tv/approve")
             {
-                sessionToken = Secret();
-                phoneName = pending.Name;
-                lastTouched = clock().ToUnixTimeMilliseconds();
-                store?.Save(new PhoneSessionRecord(sessionToken, phoneName, lastTouched));
+                if (phones.Count >= MaxPhones) throw PhoneLimit();
+                pending.Status = "approved";
+                var phone = new Phone
+                {
+                    Id = Secret(),
+                    Token = Secret(),
+                    Name = pending.Name,
+                    LastUsed = clock().ToUnixTimeMilliseconds(),
+                    LastSeen = clock()
+                };
+                phones.Add(phone);
+                pending.SessionToken = phone.Token;
+                SavePhones();
             }
-            challenge = null;
+            else
+            {
+                pending.Status = "rejected";
+            }
             return Status();
         }
         if (path == "/tv/exit") { exitRequested = true; return new { accepted = true }; }
-        if (path == "/tv/disconnect") { Revoke(); return Status(); }
+        if (path == "/tv/disconnect")
+        {
+            string id = RemoteProtocol.Str(body, "id");
+            if (id.Length == 0)
+                RevokeAll();
+            else
+            {
+                var phone = phones.FirstOrDefault(p => p.Id == id);
+                if (phone != null)
+                    RemovePhone(phone);
+            }
+            return Status();
+        }
         if (path == "/tv/state") { UpdateAppState(body); return new { accepted = true }; }
         if (path == "/tv/provider") return EnqueueLaunch(body);
         if (path == "/tv/provider/cancel") return CancelLaunch(body);
@@ -351,27 +390,29 @@ public sealed class RemoteSession : IDisposable
         if (verb == "POST" && path == "/api/pair")
         {
             if (!active || mode != "app" || challenge == null || RemoteProtocol.Str(body, "code") != challenge) throw new RemoteRequestError(401);
+            if (phones.Count >= MaxPhones) throw PhoneLimit();
             if (pending?.Status == "pending") throw new RemoteRequestError(409);
             string name = RemoteProtocol.Str(body, "name").Trim();
             if (name.Length == 0 || name.Length > 80) throw new RemoteRequestError(400);
-            pending = new Pending { Id = Secret(), Token = Secret(), Name = name, Code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString(), Expires = expiresAt };
-            return new { requestId = pending.Id, requestToken = pending.Token, confirmationCode = pending.Code };
+            pending = new Pending { Id = Secret(), RequestToken = Secret(), Name = name, Code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString(), Expires = expiresAt };
+            return new { requestId = pending.Id, requestToken = pending.RequestToken, confirmationCode = pending.Code };
         }
         if (verb == "GET" && path.StartsWith("/api/pair/", StringComparison.Ordinal))
         {
-            if (pending == null || path.Substring(10) != pending.Id || !Bearer(authorization, pending.Token)) throw new RemoteRequestError(401);
-            // A disconnected or replaced approved session never yields a new token.
-            return new { status = pending.Status, token = pending.Status == "approved" ? sessionToken : null };
+            if (pending == null || path.Substring(10) != pending.Id || !Bearer(authorization, pending.RequestToken)) throw new RemoteRequestError(401);
+            // A revoked or capped approval never yields a token.
+            bool issued = pending.Status == "approved" && phones.Any(p => p.Token == pending.SessionToken);
+            return new { status = pending.Status, token = issued ? pending.SessionToken : null };
         }
-        if (sessionToken == null || !Bearer(authorization, sessionToken)) throw new RemoteRequestError(401);
-        if (ExpireIfStale()) throw new RemoteRequestError(401);
+        var caller = FindPhone(authorization) ?? throw new RemoteRequestError(401);
+        if (ExpireIfStale(authorization)) throw new RemoteRequestError(401);
         if (!active && path != "/api/disconnect") throw new RemoteRequestError(503, new { error = "sleeping" });
-        Touch();
+        Touch(authorization);
         if (verb == "GET" && path == "/api/state")
         {
             return StateSnapshot();
         }
-        if (verb == "POST" && path == "/api/disconnect") { Revoke(); return new { accepted = true }; }
+        if (verb == "POST" && path == "/api/disconnect") { RemovePhone(caller); return new { accepted = true }; }
         if (verb == "POST" && path == "/api/command")
         {
             if (!RemoteProtocol.HasRevision(body)) throw RemoteProtocol.Reconnect();
@@ -457,19 +498,19 @@ public sealed class RemoteSession : IDisposable
         {
             if (disposed) throw new RemoteRequestError(503);
             Expire();
-            if (sessionToken == null || !Bearer(authorization, sessionToken)) throw new RemoteRequestError(401);
-            if (ExpireIfStale()) throw new RemoteRequestError(401);
+            var phone = FindPhone(authorization) ?? throw new RemoteRequestError(401);
+            if (ExpireIfStale(authorization)) throw new RemoteRequestError(401);
             if (!active) throw new RemoteRequestError(503, new { error = "sleeping" });
-            Touch();
-            return sessionToken;
+            Touch(authorization);
+            return phone.Token;
         }
     }
-    public bool StreamStillValid(string token) { lock (gate) return active && sessionToken == token; }
+    public bool StreamStillValid(string token) { lock (gate) return active && phones.Any(p => p.Token == token); }
     public object? StreamSnapshot(string token)
     {
         lock (gate)
         {
-            if (!active || sessionToken != token) return null;
+            if (!active || !phones.Any(p => p.Token == token)) return null;
             return StateSnapshot();
         }
     }
@@ -539,10 +580,10 @@ public sealed class RemoteSession : IDisposable
         if (pendingContext?.LaunchId == launchId) pendingContext = null;
         return new { cancelled = true, launchId, hostRevision = Revision() };
     }
-    private void Revoke()
+    private void RevokeAll()
     {
-        sessionToken = challenge = null;
-        phoneName = "";
+        phones.Clear();
+        challenge = null;
         if (pending != null) pending.Status = "rejected";
         appCommands.Clear();
         nativeCommands.Clear();
@@ -552,24 +593,80 @@ public sealed class RemoteSession : IDisposable
         store?.Clear();
         Pulse();
     }
+    private void RemovePhone(Phone phone)
+    {
+        if (!phones.Remove(phone))
+            return;
+        SavePhones();
+        Pulse();
+    }
+    private void SavePhones()
+    {
+        if (store == null)
+            return;
+        if (phones.Count == 0)
+        {
+            store.Clear();
+            return;
+        }
+        store.Save(phones.Select(p => new PhoneSessionRecord(p.Id, p.Token, p.Name, p.LastUsed)).ToArray());
+    }
+    private void ExpirePhones()
+    {
+        long now = clock().ToUnixTimeMilliseconds();
+        if (phones.RemoveAll(p => now - p.LastUsed > SessionLifetime.TotalMilliseconds) > 0)
+            SavePhones();
+    }
+    private static RemoteRequestError PhoneLimit() => new(409, new
+    {
+        error = "phone-limit",
+        message = $"This TV remembers up to {MaxPhones} phones. Forget one before pairing another."
+    });
+    private Phone? FindPhone(string? authorization)
+    {
+        string supplied = authorization ?? "";
+        foreach (var phone in phones)
+        {
+            if (!Bearer(supplied, phone.Token))
+                continue;
+            phone.LastSeen = clock();
+            return phone;
+        }
+        return null;
+    }
     private void Expire()
     {
         if (challenge != null && clock() >= expiresAt) challenge = null;
         if (pending?.Status == "pending" && clock() >= pending.Expires) pending.Status = "expired";
+        ExpirePhones();
     }
-    private object Status() => new
+    private object Status()
     {
-        protocolVersion = RemoteProtocol.Version,
-        hostRevision = Revision(),
-        pairing = challenge == null ? null : new { url = origin() + "/#pair=" + challenge, expiresAt = expiresAt.ToUnixTimeMilliseconds() },
-        pending = pending?.Status == "pending" ? new { id = pending.Id, name = pending.Name, code = pending.Code } : null,
-        paired = sessionToken != null,
-        nativeInput,
-        providerPage,
-        health = HealthSnapshot(),
-        phoneName,
-        mode
-    };
+        long now = clock().ToUnixTimeMilliseconds();
+        var listed = phones.Select(p => new
+        {
+            id = p.Id,
+            name = p.Name,
+            connected = active && p.LastSeen is DateTimeOffset seen && now - seen.ToUnixTimeMilliseconds() <= PresenceWindow.TotalMilliseconds,
+            lastSeen = p.LastSeen?.ToUnixTimeMilliseconds(),
+            lastUsed = p.LastUsed
+        }).ToArray();
+        return new
+        {
+            protocolVersion = RemoteProtocol.Version,
+            hostRevision = Revision(),
+            pairing = challenge == null ? null : new { url = origin() + "/#pair=" + challenge, expiresAt = expiresAt.ToUnixTimeMilliseconds() },
+            pending = pending?.Status == "pending" ? new { id = pending.Id, name = pending.Name, code = pending.Code } : null,
+            paired = phones.Count > 0,
+            nativeInput,
+            providerPage,
+            health = HealthSnapshot(),
+            // Compatibility: older TV builds show a single name.
+            phoneName = phones.Count == 1 ? phones[0].Name : "",
+            phones = listed,
+            mode
+        };
+    }
     private void UpdateAppState(JsonElement body)
     {
         string nextTitle = RemoteProtocol.Limit(RemoteProtocol.Str(body, "title"), 200);
@@ -621,8 +718,8 @@ public sealed class RemoteSession : IDisposable
             // Shutdown keeps the remembered record: only an explicit revoke
             // forgets the phone.
             disposed = true;
-            sessionToken = challenge = null;
-            phoneName = "";
+            challenge = null;
+            phones.Clear();
             if (pending != null) pending.Status = "rejected";
             appCommands.Clear();
             nativeCommands.Clear();

@@ -33,7 +33,8 @@ type PhoneRemoteValue = {
   approve: () => void;
   reject: () => void;
   renew: () => void;
-  disconnect: () => void;
+  pairAnother: () => void;
+  forget: (id: string) => void;
 };
 type PhoneActionsValue = {
   registerDispatch: (dispatch: DispatchCommand) => void;
@@ -139,7 +140,8 @@ export function PhoneRemoteProvider({ children }: { children: ReactNode }) {
     approve: () => pending && void act("/tv/approve", { id: pending.id }),
     reject: () => pending && void act("/tv/reject", { id: pending.id }),
     renew: () => void act("/tv/pairing"),
-    disconnect: () => void act("/tv/disconnect"),
+    pairAnother: () => void act("/tv/pairing"),
+    forget: (id: string) => void act("/tv/disconnect", { id }),
   };
   const actions = useMemo<PhoneActionsValue>(
     () => ({ registerDispatch, setEnabled }),
