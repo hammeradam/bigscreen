@@ -29,7 +29,11 @@ export async function request(
       cache: "no-store",
     });
     if (!response.ok) {
-      let payload: { reconnect?: boolean; error?: string } | null = null;
+      let payload: {
+        reconnect?: boolean;
+        error?: string;
+        message?: string;
+      } | null = null;
       try {
         payload = await response.json();
       } catch {}
@@ -42,6 +46,13 @@ export async function request(
       if (response.status === 409 && payload?.error === "no-next")
         throw new PhoneRequestError(
           "No next episode is available.",
+          409,
+          false,
+        );
+      if (response.status === 409 && payload?.error === "phone-limit")
+        throw new PhoneRequestError(
+          payload.message ||
+            "This TV remembers the maximum number of phones. Forget one on the TV first.",
           409,
           false,
         );
