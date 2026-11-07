@@ -8,14 +8,16 @@ Implemented 2026-11-02: hold-to-repeat, playback scrubber, pad gestures,
 haptics, hidden-tab polling and connection quality, now-playing card and Next
 episode. Implemented 2026-11-05: live typing and field navigation, TV volume
 and power controls (TV verification pending), and push state updates with a
-polling fallback.
+polling fallback. Implemented 2026-11-07: an in-app QR scanner that reads the
+TV's pairing code from a photo taken with the phone's native camera.
 
 Context: [Direct phone controls](direct-phone.md).
 
 ## What the phone can do today
 
 - Pair by QR plus a six-digit code confirmed on the TV, then disconnect or
-  reconnect from either side.
+  reconnect from either side. If the remote is already open, **Scan TV code**
+  reads the TV's QR from a photo taken with the phone's native camera.
 - Send arrows, OK and Back; use a button D-pad or a swipe touchpad.
 - Type into the selected TV field as you type, move between fields and submit;
   masked secret fields stay one-way.
@@ -52,7 +54,9 @@ Context: [Direct phone controls](direct-phone.md).
   Commands are still queued in the page (8 deep) and in the host, and command
   acknowledgements still use `POST /api/command`.
 - Transport is unencrypted local HTTP, restricted to trusted Wi-Fi. The page is
-  served from the TV, not from a public origin.
+  served from the TV, not from a public origin. A live browser camera stream
+  needs a secure context, so the in-app scanner uses the native camera through
+  a file input and decodes the captured photo instead.
 - Up to eight phones are remembered. Each pairing lasts 30 days after that
   phone's last use and reconnects silently across tab closes and TV app
   restarts; the phone can forget its own pairing and the TV can forget any
@@ -76,6 +80,7 @@ Context: [Direct phone controls](direct-phone.md).
 | Now-playing card and Next episode | Implemented | M | Richer state + next command |
 | Live typing and field navigation | Implemented | M | Insert/backspace + field commands |
 | Persistent pairing / auto-reconnect | Implemented | M–L | 30-day sliding token |
+| In-app QR camera scanner | Implemented | S | Native camera via file capture + jsQR |
 | Tracks, speed and sleep timer | Won't do | — | Not needed (decided 2026-11-02) |
 | Push instead of polling | Implemented | M–L | Auth-safe streaming |
 | HTTPS and secure context | Bigger | L | Certificate trust UX |

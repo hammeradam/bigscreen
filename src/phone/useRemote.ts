@@ -40,6 +40,7 @@ export type RemoteSnapshot = {
 
 export type RemoteActions = {
   pair(name: string): Promise<void>;
+  acceptCode(code: string): void;
   disconnect(): Promise<void>;
   reconnect(): void;
   setLayout(value: Layout): void;
@@ -78,10 +79,11 @@ function feedback() {
 }
 
 function createController(
-  challenge: string | null,
+  initialChallenge: string | null,
   update: (value: RemoteSnapshot) => void,
 ) {
   let snapshot = initialSnapshot();
+  let challenge = initialChallenge;
   const commit = (patch: Partial<RemoteSnapshot>) => {
     snapshot = { ...snapshot, ...patch };
     update(snapshot);
@@ -294,6 +296,33 @@ function createController(
       pairTimer = window.setTimeout(() => pollPair(epoch), 1000);
   }
 
+  function acceptCode(value: string) {
+    if (!value || pairing) return;
+    challenge = value;
+    generation++;
+    stream.stop();
+    polling.stop();
+    mode = null;
+    connected = false;
+    queue.setConnected(false);
+    queue.clear();
+    gestures.reset();
+    resetSeek();
+    saveToken("");
+    token = "";
+    commit({
+      connected: false,
+      connection: "Ready to request connection",
+      error: "",
+      confirmation: "",
+      link: null,
+      controlsVisible: false,
+      pairingVisible: true,
+      reconnectVisible: false,
+      pairDisabled: false,
+    });
+  }
+
   async function pair(name: string) {
     if (!challenge || pairing) return;
     commit({ pairDisabled: true, error: "" });
@@ -424,6 +453,7 @@ function createController(
 
   const actions: RemoteActions = {
     pair,
+    acceptCode,
     disconnect,
     reconnect,
     setLayout,
@@ -446,11 +476,11 @@ function createController(
 }
 
 export function useRemote() {
-  const [challenge] = useState(readChallenge);
+  const [initialChallenge] = useState(readChallenge);
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const controller = useRef<ReturnType<typeof createController> | null>(null);
   if (!controller.current)
-    controller.current = createController(challenge, setSnapshot);
+    controller.current = createController(initialChallenge, setSnapshot);
   useEffect(() => {
     controller.current!.start();
     return () => controller.current!.dispose();

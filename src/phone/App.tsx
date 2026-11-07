@@ -52,6 +52,7 @@ export default function App() {
         disabled={remote.pairDisabled}
         confirmation={remote.confirmation}
         onPair={remote.actions.pair}
+        onCode={remote.actions.acceptCode}
       />
       {remote.controlsVisible && (
         <div

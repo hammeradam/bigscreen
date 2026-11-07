@@ -1,4 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
+import QRCode from "qrcode";
 import { test } from "../browser/fixtures";
 const headers = { "X-CineSphere-TV": "1" };
 test.beforeEach(async ({ request }) => {
@@ -116,6 +117,60 @@ async function connect(tv: Page, browser: Browser, onboarding = false) {
     await tv.getByRole("button", { name: "Home", exact: true }).click();
   return { phone, context };
 }
+
+async function openPairingCode(tv: Page) {
+  await tv.goto("/app/index.html");
+  await expect(tv.locator('[data-focus="hero-details"]')).toBeFocused();
+  await tv.getByRole("button", { name: "Settings", exact: true }).click();
+  await tv.getByRole("button", { name: "Connect phone", exact: true }).click();
+  await expect(
+    tv.getByRole("img", { name: "Scan with your phone to request pairing" }),
+  ).toBeVisible();
+  const response = await tv.request.get("/tv/status", { headers });
+  const status = await response.json();
+  return new URL(status.pairing.url).href;
+}
+
+test("phone scans the pairing QR with the in-app camera", async ({
+  page,
+  browser,
+}) => {
+  const pairingUrl = await openPairingCode(page);
+  const image = await QRCode.toBuffer(pairingUrl, {
+    width: 512,
+    margin: 4,
+  });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const phone = await context.newPage();
+  await phone.goto("/");
+  await expect(phone.locator("#pairing")).toBeVisible();
+  await expect(
+    phone.getByRole("button", { name: "Request connection" }),
+  ).toBeDisabled();
+  await phone.locator("#scan-code-input").setInputFiles({
+    name: "pairing.png",
+    mimeType: "image/png",
+    buffer: image,
+  });
+  await expect(phone.locator("#scan-status")).toContainText("Code scanned");
+  await phone.getByLabel("Phone name").fill("Scanner phone");
+  await phone.getByRole("button", { name: "Request connection" }).click();
+  await expect(phone.locator("#confirmation")).toContainText(
+    "Confirmation code:",
+  );
+  await expect(page.getByText("Scanner phone wants to connect")).toBeVisible();
+  const code = await page.locator(".phone-code").innerText();
+  await expect(phone.locator("#confirmation")).toContainText(code);
+  await page
+    .getByRole("button", { name: "Approve phone", exact: true })
+    .click();
+  await expect(phone.locator("#connection")).toHaveText("Connected to your TV");
+  await context.close();
+});
 
 test("real LAN server pairs by TV approval, sends search text and navigates Back", async ({
   page,
