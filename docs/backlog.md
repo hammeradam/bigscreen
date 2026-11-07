@@ -1,7 +1,7 @@
 # Open backlog
 
 Single ordered list of work that is written down but not implemented, as of
-2026-11-05. Sources: [phone ideas](direct-phone-ideas.md),
+2026-11-07. Sources: [phone ideas](direct-phone-ideas.md),
 [improvement roadmap](improvement-roadmap.md),
 [2026-11-01 code-quality review](reviews/2026-11-01-code-quality-review.md) and
 [its plan](superpowers/plans/2026-11-01-code-quality-improvement.md), and
@@ -19,29 +19,55 @@ that needs a TV session or new hardware, then the large or speculative items.
 
 | # | Task | Effort | Track | Source |
 | --- | --- | --- | --- | --- |
-| 1 | Verify TV volume and power on the QE65S90F | S | Device acceptance | Phone ideas |
+| 1 | Verify phone controls and Continue Watching on the QE65S90F | S | Device acceptance | Phone ideas |
 | 2 | Measure catalog navigation on the TV and add a row window if needed | S–M | Engineering | Plan Task 11 follow-up |
 | 3 | HTTPS and secure context | L | Phone | Phone ideas |
-| 4 | Phone-side library and queue | L | Phone | Phone ideas |
-| 5 | TV screen preview | L (low) | Phone | Phone ideas |
-| 6 | Find the intermittent freeze root cause | Investigation | Reliability | Device validation |
-| 7 | Validate other Samsung models and emulators | Deferred | Compatibility | Device validation |
-| 8 | TV design iteration (in progress) | M | Design | [Design record](reviews/2026-11-05-design-iteration.md) |
+| 4 | TV screen preview | L (low) | Phone | Phone ideas |
+| 5 | Find the intermittent freeze root cause | Investigation | Reliability | Device validation |
+| 6 | Validate other Samsung models and emulators | Deferred | Compatibility | Device validation |
+| 7 | Validate the refined interface on the QE65S90F | S | Design acceptance | [Design record](reviews/2026-11-05-design-iteration.md) |
+| 8 | Continuous design iteration: mobile → TV → mobile (in progress) | M | Design | [Current design record](reviews/2026-11-06-design-continuation.md) |
+| 9 | Movie Night Director: local room, phone ballots and TV reveal | L | Product | [Proposed plan](superpowers/plans/2026-11-06-movie-night-director.md) |
+| 10 | Deploy and validate show tracking and episode reminders | M | Release acceptance | [Proposed plan](superpowers/plans/2026-11-07-server-show-reminders.md) |
 
 ## Details and done-when
 
-### 1. Verify TV volume and power
+### 1. Verify phone controls and Continue Watching
 
-The native host now exposes protocol version 7 `volume` (`up`/`down`/`mute`) and
-`power` (`off`) commands, prefers the media audio stream, emulates mute with the
-last audible level, declares `http://tizen.org/privilege/volume.set`, and reports
-platform failures to the phone. Desktop and native tests use a fake device.
+2026-11-07: provider progress now uses the same observed samples as the phone
+seek bar. Persistence, import after return/restart, resume/start-over and stale
+sample rejection are implemented, tested and installed as `eb55ea5d0d1c6521`.
+The finished implementation is recorded in [observed provider progress](reviews/2026-11-07-observed-provider-progress.md).
+Physical phone/TV acceptance remains pending. Verify an accessible VidSrc video
+advances the phone bar, return to the app, reopen Continue Watching, and confirm
+Continue and Start over. Cross-origin/unreachable video retains the last valid
+position and does not create fake progress.
+
+2026-11-07: user sees no authorization prompt. Investigating actual remote
+connection stages. Diagnostics now confirm the command arrives but its native
+WebSocket aborts before authorization; volume SOAP returns 401 Unauthorized.
+User enabled IP Remote on 2026-11-07. Fresh native authorization still aborts
+before approval; configuration change did not resolve it. Native retry now
+discards failed/cancelled authorization tasks. Remote-client investigation remains open.
+
+The 2026-11-06 repair replaces generic native volume/power APIs with the TV's
+network RenderingControl service and authorized Samsung remote keys. The generic
+PowerOff API requires a platform-only reboot privilege. If the volume service is
+unavailable, volume also uses remote keys. Remote authorization runs in the
+background and never queues a power action: allow the TV access prompt, then
+retry the control. The TV certificate is pinned on first use. Device errors now
+retain their message and appear beside the controls. Provider casts can replace
+the current player through a validated one-shot return marker. Automated checks
+are recorded in [the repair record](reviews/2026-11-06-phone-controls-repair.md).
+Physical acceptance remains pending explicit user sign-off.
 
 On the QE65S90F, record the build ID and check: volume up/down/mute changes the
 TV's own audio in app and provider mode; mute survives a volume change; the
 level shown on the phone tracks the TV; **Turn off TV** prompts, powers the set
 off, and a refused or unsupported power call shows a readable error without
-killing the host. Model-specific behavior and any platform-reserved power
+killing the host. Also start a different movie and episode from phone Browse and
+the phone library while a provider is playing; confirm that the selected target
+replaces it. Model-specific behavior and any platform-reserved power
 restriction need explicit user sign-off.
 
 ### 2. TV catalog measurement and row window
@@ -62,33 +88,91 @@ put its fingerprint in the QR, and provide a one-time trust step. This is the
 gate for PWA install, wake lock, clipboard and microphone access. Certificate
 trust is awkward on iOS and Android, so device testing is mandatory.
 
-### 4. Phone-side library and queue
+Pairing no longer depends on this: the phone scans the TV QR with its native
+camera over plain HTTP (see the
+[QR camera plan](superpowers/plans/2026-11-07-phone-qr-camera.md)). The item
+stays open for the other secure-context capabilities.
 
-Show My List and Continue Watching on the phone and cast from them, using
-read-only library endpoints and the existing open-title command. Keep the host as
-the single source of truth.
-
-### 5. TV screen preview
+### 4. TV screen preview
 
 A small live thumbnail of the TV screen on the phone, captured from the native
 host or WebView and streamed over the existing transport. Privacy, CPU/battery,
 bandwidth and platform capture restrictions apply. Low priority.
 
-### 6. Freeze root cause
+### 5. Freeze root cause
 
 Recovered journals end without a managed exception or lifecycle event, so the
 termination mechanism is still unknown. Capture `/tv/diagnostics` while a freeze
 is present, compare native-tick and app-heartbeat staleness, and keep the
 callback-free evaluation path. This is an investigation, not a scheduled build.
 
-### 7. Other Samsung models and emulators
+### 6. Other Samsung models and emulators
 
 The app is validated on a QE65S90F running Tizen 9.0. Other models, Tizen
 versions and emulators need their own package, signing and acceptance pass.
 
-### 8. TV design iteration
+### 7. Refined TV interface acceptance
 
-Improve discovery hierarchy, title details, focus/selection clarity, supporting-text contrast and settings layout using the existing proportional TV canvas. Inspect rendered screens, run relevant browser checks plus type/lint/build checks, and record evidence in the design record. Physical-TV and provider acceptance require user sign-off.
+The design implementation and automated checks are complete; see the
+[2026-11-05 design record](reviews/2026-11-05-design-iteration.md). On the QE65S90F,
+check supporting-text readability at normal viewing distance, focus rings and
+selection states, larger text, missing-artwork episode layouts, and remote
+navigation through settings, search and playback dialogs. Record the build ID
+and explicit user sign-off. Desktop/browser checks do not close this item.
+
+### 8. Continuous mobile and TV design iteration
+
+User requested continuous alternating design passes on mobile and TV. Finish and
+verify each pass, then switch surfaces. Verified through TV pass 11 and mobile pass 11. User confirmed available usage
+and requested continuation. Verified through mobile pass 12 and TV pass 13. The user-requested before/after comparison is delivered with six matched views.
+Mobile pass 13 complete: active text entry precedes the remote pad and Submit
+is adjacent to the input. Short portrait/landscape checks and live typing passed;
+see the design record for commands. TV pass 14 complete: Continue Watching undo feedback wraps for long titles
+and larger text; 5 browser tests and static checks passed (see design record).
+Mobile pass 14 complete: title-specific library play actions and local cast
+confirmation verified, including rejection and retry. Next design surface: TV. Record completed passes and evidence in
+the design records, keeping this as the single active design task.
+
+Refine the existing React mobile web companion: pairing, connected remote,
+buttons/touchpad, playback, text entry and catalog. Keep command behavior and
+volume/power work intact. Verify phone portrait/landscape layouts, long text,
+keyboard focus, reduced motion, existing Direct integration and production build.
+Record results in the mobile design record; physical phone checks need user sign-off.
+
+### 9. Movie Night Director
+
+Planning proposal written 2026-11-06; implementation has not started. Build a
+local host-owned evening with scoped guest admission, a bounded movie shortlist,
+private phone ballots, TV reveal and explicit launch confirmation. See the
+[design](superpowers/specs/2026-11-06-movie-night-director-design.md) and
+[implementation plan](superpowers/plans/2026-11-06-movie-night-director.md).
+Done when automated domain/protocol/multi-phone flows pass and physical
+phone/TV/provider acceptance is explicitly signed off. Future mood AI and group
+memory remain proposals, not first-release commitments.
+
+Phone-side My List and Continue Watching implemented 2026-11-06; see the
+[implementation and verification record](reviews/2026-11-06-phone-library.md).
+Physical phone/TV acceptance is pending user sign-off in that record.
+
+### 10. Deploy and validate show tracking and episode reminders
+
+Software implementation added 2026-11-07: persistent following and history,
+TMDB schedules, season actions/undo, TV Following shelf and inbox, paired-phone
+follow/watched controls, SQLite API/worker and native private credentials.
+`npm run check` exited 0: 218 unit, 143 browser and 58 Direct-host tests;
+870 HTTP integration and 29 native policy checks passed. See the
+[implementation record](reviews/2026-11-07-show-reminders.md) and
+[plan](superpowers/plans/2026-11-07-server-show-reminders.md).
+User chose deployment preparation only: container/scheduler files and guides
+are prepared; hosting, credentials, real TMDB, deployment and physical acceptance
+remain pending. This item stays open until the agreed release checks and
+explicit TV/phone/provider sign-off are recorded. Phone push remains a later
+choice; specials are excluded from the existing regular-season playback contract.
+
+The user subsequently requested removing the reminder-service setup section
+from the UI for now. Connection/address/disconnection controls are removed;
+the backend, show following and episode inbox remain. See the
+[UI repair record](reviews/2026-11-07-continue-watching-ui-repair.md).
 
 ## Not on this list
 
@@ -105,3 +189,81 @@ Task 0 (packaged library baseline) is closed: the WGT edition and its Chrome 76
 host were removed on 2026-11-01, and the packaged Direct app has run on the
 target TV since. See the
 [library compatibility record](reviews/library-compatibility.md).
+
+## Completed build repair — 2026-11-06
+
+Added explicit System imports to DeviceControls.cs and TizenDeviceControls.cs; the Tizen project does not enable implicit imports. Initial TV build reproduced CS0246/CS0103. Verification: `npm run build` exited 0. `TIZEN_CLI=/Users/hammeradam/tizen-studio/tools/ide/bin/tizen SDB_CLI=/Users/hammeradam/tizen-studio/tools/sdb npm run build:tv -- --connect 192.168.1.87:26101 --device QE65S90FATXXH` exited 0: 831 HTTP integration checks and 29 native checks passed, package built with zero warnings/errors, signed, installed and launched. Automated endpoint verified build `aab5b850554c823f`, native tick age 24 ms and app heartbeat age 283 ms. Physical TV acceptance remains pending explicit user sign-off; no physical acceptance check marked passed.
+
+## Completed observed provider progress — 2026-11-07
+
+Implemented the former exact-provider-resume engineering item using actual
+seek-bar observations, without requiring undocumented provider events. Native
+and browser verification and installed build identity are in the
+[implementation record](reviews/2026-11-07-observed-provider-progress.md).
+Physical acceptance stays in item 1.
+
+## Completed automated test check — 2026-11-07
+
+User-requested test check: `npm run check` exited 0. Type checking, lint,
+formatting, production and phone builds passed; 218 unit tests, 143 browser
+tests, 58 Direct-host tests, 870 direct HTTP integration checks and 29 native
+policy/bounds checks passed. No failing tests or code repairs were needed.
+Physical TV, phone and provider acceptance was not performed or marked passed.
+
+## Completed Continue Watching and following UI repair — 2026-11-07
+
+Fixed resume-dialog spacing/hierarchy and hour formatting, Manage focus and
+scroll visibility, and followed-show button/status layout. Removed the
+reminder-service setup UI as requested. `npm run check` exited 0: types, lint,
+formatting and builds passed; 218 unit tests, 146 browser tests, 58 Direct-host
+tests, 870 HTTP integration checks and 29 native checks passed. See the
+[repair and verification record](reviews/2026-11-07-continue-watching-ui-repair.md).
+Physical acceptance remains pending; no device checks marked passed.
+
+## Completed show icon controls — 2026-11-07
+
+Follow/Unfollow now uses outline/filled heart icons; Reminders uses bell/bell-off
+icons. Accessible labels, pressed states and focus/hover labels are retained.
+`npm run check:types`, `npm run lint`, `npm run check:format`, `npm test` (218),
+`npm run build`, and `npm run test:browser -- --output=/tmp/bigscreen-icons-isolated-results`
+(147) all exited 0. `git diff --check` exited 0. See the
+[icon refinement record](reviews/2026-11-07-continue-watching-ui-repair.md#icon-refinement--2026-11-07).
+No physical acceptance check marked passed.
+
+## Completed show glyph centering and focus retention — 2026-11-07
+
+Removed inherited SVG text-spacing margins from show icon buttons and retained
+focus while toggles save using guarded, aria-disabled controls. Glyph center
+checks pass at 1080p/4K. `npm run check:types`, `npm run lint`,
+`npm run check:format`, `npm test` (218), `npm run build`, and
+`npx playwright test tests/browser/show-tracking.spec.ts tests/browser/ui-refinement.spec.ts --output=/tmp/bigscreen-show-focus-final`
+(21) all exited 0. `git diff --check` exited 0. See the
+[repair record](reviews/2026-11-07-continue-watching-ui-repair.md#glyph-centering-and-toggle-focus--2026-11-07).
+No physical acceptance check marked passed.
+
+## Completed show icon alignment correction — 2026-11-07
+
+Moved heart/bell controls into the Play/My List action row, matched button
+heights and removed popovers. Episode status stays below. Verified 1080p/4K
+with larger text. `npm run check:types`, `npm run lint`, `npm run check:format`,
+`npm test` (218), `npm run build`, and
+`npm run test:browser -- --output=/tmp/bigscreen-icon-align-final` (148)
+all exited 0. `git diff --check` exited 0. See the
+[correction record](reviews/2026-11-07-continue-watching-ui-repair.md#same-row-alignment-correction--2026-11-07).
+No physical acceptance check marked passed.
+
+## Completed Home spotlight artwork — 2026-11-07
+
+Increased artwork height, narrowed the content column, removed image dimming
+and localized the readability gradients. `npm run build`,
+`npx prettier --check src/styles/features-shell.css` and `git diff --check`
+exited 0. The isolated three-file Playwright run exited 0: 33 tests passed,
+including 1080p/4K layout and Home focus navigation. See the
+[verification record](reviews/2026-11-07-home-spotlight.md) for the exact browser
+command and initial infrastructure failures. Physical TV appearance remains
+unsigned; existing design acceptance in item 7 stays open.
+
+Home spotlight follow-up complete: set minimum height to the requested 75vh.
+Build, CSS formatting and diff checks exited 0; the focused Playwright command
+in the linked spotlight record exited 0 with 4 tests passed at 1080p/4K.
+Physical TV acceptance remains pending.

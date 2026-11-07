@@ -107,40 +107,26 @@ export function TextEntry({
         ))}
       </select>
       <label htmlFor="text">Text to send</label>
-      <input
-        id="text"
-        maxLength={8192}
-        type={secret ? "password" : "text"}
-        autoComplete="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        value={text}
-        disabled={disabled}
-        onChange={(event) => void edit(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            submit();
-          }
-        }}
-      />
-      <div className="text-actions">
-        <button
-          id="field-previous"
-          type="button"
-          disabled={disabled || fields.length < 2}
-          onClick={() => moveField("previous")}
-        >
-          Previous field
-        </button>
-        <button
-          id="field-next"
-          type="button"
-          disabled={disabled || fields.length < 2}
-          onClick={() => moveField("next")}
-        >
-          Next field
-        </button>
+      <div className="text-compose">
+        <input
+          id="text"
+          maxLength={8192}
+          type={secret ? "password" : active?.type === "url" ? "url" : "text"}
+          enterKeyHint="send"
+          aria-describedby="text-live-help"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          value={text}
+          disabled={disabled}
+          onChange={(event) => void edit(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              submit();
+            }
+          }}
+        />
         <button
           id="submit-text"
           type="button"
@@ -149,6 +135,31 @@ export function TextEntry({
         >
           Submit
         </button>
+      </div>
+      <p className="text-entry-hint" id="text-live-help">
+        Typing appears on your TV as you type.
+      </p>
+      <div className="text-actions">
+        {fields.length > 1 && (
+          <>
+            <button
+              id="field-previous"
+              type="button"
+              disabled={disabled}
+              onClick={() => moveField("previous")}
+            >
+              Previous field
+            </button>
+            <button
+              id="field-next"
+              type="button"
+              disabled={disabled}
+              onClick={() => moveField("next")}
+            >
+              Next field
+            </button>
+          </>
+        )}
       </div>
       <button
         id="send-text"
@@ -159,8 +170,8 @@ export function TextEntry({
         Replace field text
       </button>
       <small>
-        Typing is sent as you type. Use Previous/Next to move between fields and
-        Submit for Enter. Use Replace only after a connection problem.
+        Submit sends Enter. Use Replace field text only after a connection
+        problem.
       </small>
     </section>
   );

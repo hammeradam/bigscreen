@@ -16,6 +16,16 @@ internal static class CatalogCases
         check((await fixture.Send("/api/catalog/trending")).StatusCode == HttpStatusCode.Unauthorized, "catalog needs the phone session");
         check((await fixture.Send("/api/catalog/trending", token: token)).StatusCode == HttpStatusCode.Conflict, "no catalog token yields the catalog error");
 
+        check((await fixture.Send("/api/catalog/library")).StatusCode == HttpStatusCode.Unauthorized, "library requires pairing");
+        check((await fixture.Send("/api/catalog/library", token: token, body: new { })).StatusCode == HttpStatusCode.MethodNotAllowed, "library is read only");
+        using (var snapshot = System.Text.Json.JsonDocument.Parse("{\"saved\":[{\"id\":1,\"title\":\"Alien\"}],\"continuing\":[]}"))
+            server.SetLibrary(snapshot.RootElement);
+        var library = await Json(await fixture.Send("/api/catalog/library", token: token));
+        check(library.GetProperty("saved")[0].GetProperty("title").GetString() == "Alien", "library snapshot survives source disposal and needs no catalog token");
+        using (var followed = System.Text.Json.JsonDocument.Parse("{\"saved\":[],\"continuing\":[],\"follows\":[{\"seriesId\":2,\"following\":true,\"remindersEnabled\":true}]}"))
+            server.SetLibrary(followed.RootElement);
+        var followedLibrary = await Json(await fixture.Send("/api/catalog/library", token: token));
+        check(followedLibrary.GetProperty("follows")[0].GetProperty("following").GetBoolean(), "paired library exposes TV following state");
         server.SetCatalogAuth(new HostCatalogAuth("tmdb-token", "en-US"));
         var search = await Json(await fixture.Send("/api/catalog/search?q=alien", token: token));
         check(search.GetProperty("results")[0].GetProperty("title").GetString() == "Alien", "search maps to title summaries");

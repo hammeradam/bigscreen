@@ -10,6 +10,7 @@ internal static class HostCases
         f.Host.Initialize();
         check(f.Log.SequenceEqual(new[] { "load:" + HostController.AppUrl, "hide-banner", "focus-app" }), "host startup preserves load/banner/focus order");
         f.Host.PageLoaded(HostController.AppUrl);
+        check(f.Surface.Evaluated.Any(script => script.Contains("cinesphere-native-ready")), "trusted app readiness requests library republishing");
         var context = "{\"kind\":\"provider-context\",\"launchId\":\"launch-1\",\"nowPlaying\":{\"title\":\"The Last of Us\",\"poster\":\"https://image.tmdb.org/t/p/w342/p.jpg\",\"type\":\"tv\",\"season\":2,\"episode\":5,\"episodeTitle\":\"When We Are in Need\",\"hasNext\":true},\"titleType\":\"tv\",\"titleId\":100088,\"next\":{\"season\":2,\"episode\":6}}";
         f.Host.ReportMessage(context);
         check(f.Remote.Contexts.Count == 1 && f.Remote.Contexts[0].LaunchId == "launch-1", "the app can publish a provider context");
@@ -49,7 +50,8 @@ internal static class HostCases
         f.Host.HandleKey("Enter", 13, false);
         f.Host.HandleKey("Enter", 13, true);
         check(f.Surface.Evaluated.Count(x => x.StartsWith("helper") && !x.Contains("\"move\"")) == 2, "OK release allows the next click");
-        f.Host.ReportMessage("{\"kind\":\"playback\",\"present\":true,\"playing\":true,\"time\":12,\"duration\":100,\"muted\":false}");
+        f.Host.ReportMessage("{\"generation\":" + f.Host.State.Generation + ",\"kind\":\"playback\",\"present\":true,\"playing\":true,\"time\":12,\"duration\":100,\"muted\":false}");
+        f.Host.ReportMessage("{\"generation\":" + (f.Host.State.Generation - 1) + ",\"kind\":\"playback\",\"present\":true,\"playing\":true,\"time\":88,\"duration\":100}");
         check(f.Remote.Playbacks.Count == 1 && f.Remote.Playbacks[0].Present && f.Remote.Playbacks[0].Time == 12, "provider playback messages reach the phone state");
         f.Now += 1000;
         f.Host.Drain();
@@ -69,12 +71,34 @@ internal static class HostCases
         check(f.Log.Contains("app"), "the app mode is restored before the load");
         f.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1");
         f.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");
+        f.Host.NativeCommand(new RemoteCommand { Type = "cast", Action = "play", TitleType = "movie", TitleId = 550 });
+        check(f.Host.State.Mode == HostMode.App && f.Log.Last() == "load:" + HostController.AppUrl + "?playerReturn=1&cast=play%3Amovie%3A550%3A0%3A0", "a replacement cast returns from provider with its movie target");
+        f.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1");
+        f.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");
         f.Host.Pause();
         check(f.Host.State.Mode == HostMode.ProviderSuspended && !f.Host.State.Active, "pause suspends the current provider");
         f.Host.Resume();
         check(f.Host.State.Mode == HostMode.App && f.Host.State.Active, "resume returns from the provider to the app");
         check(f.Log.Last() == "load:" + HostController.ReturnUrl, "resume preserves the full-page player return path");
         f.Host.Dispose();
+
+        var resumed = new Fixture();
+        resumed.Host.Initialize();
+        resumed.Host.PageLoaded(HostController.AppUrl);
+        resumed.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1?startAt=125");
+        resumed.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1?startAt=125");
+        string Sample(double time) => System.Text.Json.JsonSerializer.Serialize(new { kind = "playback", generation = resumed.Host.State.Generation, present = true, playing = true, time, duration = 7200, muted = false });
+        resumed.Host.ReportMessage(Sample(0));
+        check(resumed.Remote.Playbacks.Count == 0 && resumed.Surface.Evaluated.Any(script => script.Contains("currentTime") && script.Contains("125")), "resume seeks the reachable video before saving its initial zero position");
+        resumed.Host.ReportMessage(Sample(125));
+        check(resumed.Remote.Playbacks.Count == 1 && resumed.Remote.Playbacks[0].Time == 125, "resume is confirmed by an actual video reading");
+        resumed.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1?startAt=0");
+        resumed.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1?startAt=0");
+        resumed.Host.ReportMessage(Sample(40));
+        check(resumed.Remote.Playbacks.Count == 1, "start-over does not save the provider's old position while seeking to zero");
+        resumed.Host.ReportMessage(Sample(0));
+        check(resumed.Remote.Playbacks.Last().Time == 0, "start-over is confirmed by an observed zero position");
+        resumed.Host.Dispose();
 
         var g = new Fixture();
         g.Host.Initialize();
@@ -177,6 +201,7 @@ internal static class HostCases
         public void SetProviderContext(HostProviderContext value) => Contexts.Add(value);
         public void ActivateProviderContext(string launchId) => Activations.Add(launchId);
         public void SetCatalogAuth(HostCatalogAuth? value) => CatalogAuth = value;
+        public void SetLibrary(System.Text.Json.JsonElement value) { }
         public void SetProgress(IReadOnlyList<HostProgressEntry> value) => Progress = value;
         public void PublishHostHealth(HostHealth value) => Health = value;
         public void SetActive(bool value) { }

@@ -21,7 +21,8 @@ import {
   type Preferences,
 } from "./types";
 import { captureScroll, type ViewMemory } from "./lib/viewMemory";
-import { isWatched } from "./lib/progress";
+import { isContinuing, isWatched } from "./lib/progress";
+import { clock } from "./lib/media";
 import { storage } from "./lib/storage";
 import { Button, Loading, Modal } from "./components/UI";
 import { Brand } from "./components/Brand";
@@ -36,6 +37,7 @@ import {
 } from "./features/phone/nowPlaying";
 import {
   catalogTokenMessage,
+  libraryMessage,
   progressMessage,
 } from "./features/phone/handover";
 import { usePhoneRemoteActions } from "./features/phone/PhoneRemoteProvider";
@@ -79,8 +81,21 @@ export default function App() {
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const report = useCallback((message: string) => setError(message), []);
+  const followsQuery = useQuery({
+    queryKey: ["library", "show-follows"],
+    queryFn: () => storage.showFollows(),
+  });
   const library = useLibrary();
-  const { saved, progress, load, updateProgress } = library;
+  const { saved, progress, load, updateProgress, rememberExternalStart } =
+    library;
+  const episodeHistoryQuery = useQuery({
+    queryKey: [
+      "library",
+      "episode-history",
+      progress.map((p) => `${p.key}:${p.updatedAt}:${p.watched}`).join("|"),
+    ],
+    queryFn: () => storage.episodeHistory(),
+  });
   const { preferences, setPreferences, catalogScope, setCatalogScope, ready } =
     useAppBootstrap(load, report);
   const navigationPorts = useRef<NavigationPorts>();
@@ -98,6 +113,7 @@ export default function App() {
           ]
         : [{ page: "home" }]) as Route[],
       next: previous?.next,
+      cast: previous?.cast,
     };
   });
   const [navigation] = useState(() =>
@@ -148,7 +164,11 @@ export default function App() {
             restart: session.restart,
           }
         : session.kind === "web" && session.provider === "cinezo"
-          ? { ...session.target, provider: session.provider }
+          ? {
+              ...session.target,
+              provider: session.provider,
+              restart: session.restart,
+            }
           : undefined,
     [session],
   );
@@ -191,12 +211,24 @@ export default function App() {
           if (!episode) throw new Error("That episode is not available.");
           await controller.requestPlay(
             { media: { ...media, type: "tv" }, episode },
-            preferences.playbackProvider,
+            typeof command.restart === "boolean"
+              ? (progress.find((p) => p.key === playbackKey(media, episode))
+                  ?.provider ?? "native")
+              : (progress.find((p) => p.key === playbackKey(media, episode))
+                  ?.provider ?? preferences.playbackProvider),
+            false,
+            command.restart,
           );
         } else {
           await controller.requestPlay(
             { media: { ...media, type: "movie" } },
-            preferences.playbackProvider,
+            typeof command.restart === "boolean"
+              ? (progress.find((p) => p.key === playbackKey(media))?.provider ??
+                  "native")
+              : (progress.find((p) => p.key === playbackKey(media))?.provider ??
+                  preferences.playbackProvider),
+            false,
+            command.restart,
           );
         }
       } catch (error) {
@@ -207,8 +239,21 @@ export default function App() {
         );
       }
     },
-    [client, controller, navigate, preferences.playbackProvider, queryClient],
+    [
+      client,
+      controller,
+      navigate,
+      preferences.playbackProvider,
+      queryClient,
+      progress,
+    ],
   );
+  const startedCast = useRef(false);
+  useEffect(() => {
+    if (!ready || !client.live || !initial.cast || startedCast.current) return;
+    startedCast.current = true;
+    void handleCast(initial.cast);
+  }, [ready, client.live, initial.cast, handleCast]);
   const nextAction = useRef<() => void>(() => {});
   const handleNext = useCallback(() => nextAction.current(), []);
   const startedNext = useRef(false);
@@ -219,6 +264,35 @@ export default function App() {
     enabled: !playback && !embedded,
     onCast: handleCast,
     onNext: handleNext,
+    onShow: async (command) => {
+      if (command.titleType !== "tv" || !command.titleId) return;
+      if (command.action === "follow" || command.action === "unfollow") {
+        const following = command.action === "follow";
+        await storage.setShowFollow(command.titleId, following, following);
+        await queryClient.invalidateQueries({
+          queryKey: ["library", "show-follows"],
+        });
+      } else if (
+        (command.action === "watched" || command.action === "unwatched") &&
+        command.season &&
+        command.episode
+      ) {
+        const media = await client.details({
+          id: command.titleId,
+          type: "tv",
+        } as Media);
+        const episodes = await client.episodes(media, command.season);
+        const episode = episodes.find((e) => e.number === command.episode);
+        if (!episode) throw Error("Episode not found.");
+        const current =
+          (await storage.episodeHistory()).find(
+            (e) => e.key === playbackKey(media, episode),
+          )?.watched ?? false;
+        if (current !== (command.action === "watched"))
+          await library.markWatched({ media, episode });
+      }
+      await queryClient.invalidateQueries({ queryKey: ["show-reminders"] });
+    },
   });
   useEffect(() => {
     postNativeMessage(
@@ -226,8 +300,45 @@ export default function App() {
     );
   }, [preferences.token, preferences.language]);
   useEffect(() => {
-    postNativeMessage(progressMessage(progress));
-  }, [progress]);
+    postNativeMessage(progressMessage(progress, episodeHistoryQuery.data));
+  }, [progress, episodeHistoryQuery.data]);
+  useEffect(() => {
+    const publish = () => {
+      postNativeMessage(libraryMessage(saved, progress, followsQuery.data));
+      postNativeMessage(progressMessage(progress, episodeHistoryQuery.data));
+      postNativeMessage(
+        catalogTokenMessage(preferences.token, preferences.language),
+      );
+    };
+    publish();
+    window.addEventListener("cinesphere-native-ready", publish);
+    return () => window.removeEventListener("cinesphere-native-ready", publish);
+  }, [
+    saved,
+    progress,
+    preferences.token,
+    preferences.language,
+    followsQuery.data,
+    episodeHistoryQuery.data,
+  ]);
+  const onProviderStart = useCallback(
+    async (
+      media: Media,
+      episode: Episode | undefined,
+      provider: "vidsrc" | "cinezo",
+      restart = false,
+    ) => {
+      await rememberExternalStart(media, episode, provider, restart);
+      postNativeMessage(
+        libraryMessage(
+          await storage.saved(),
+          await storage.progress(),
+          await storage.showFollows(),
+        ),
+      );
+    },
+    [rememberExternalStart],
+  );
   const nextPlayback = useNextPlayback(
     playback?.provider === "native" ? playback : undefined,
     client,
@@ -410,14 +521,15 @@ export default function App() {
           ? "Marked as watched"
           : "Marked unwatched",
       );
+      await queryClient.invalidateQueries({ queryKey: ["show-reminders"] });
     } catch {
       report("Watched status could not be saved. Please try again.");
     }
   };
   const inProgress = progress
-    .filter((p) => p.seconds > 0 && !isWatched(p))
+    .filter(isContinuing)
     .sort((a, b) => b.updatedAt - a.updatedAt);
-  const hero = home.movies[0];
+  const hero = home.movies[0] ?? home.tv[0];
   if (!ready)
     return (
       <div className="boot">
@@ -504,6 +616,18 @@ export default function App() {
         <EmbeddedPlayer
           key={playbackKey(embedded.media, embedded.episode)}
           {...embedded}
+          restart={session.kind === "web" && session.restart}
+          startAt={
+            session.kind === "web" && session.restart
+              ? 0
+              : (progress.find(
+                  (entry) =>
+                    entry.key ===
+                      playbackKey(embedded.media, embedded.episode) &&
+                    !isWatched(entry),
+                )?.seconds ?? 0)
+          }
+          onStart={onProviderStart}
           client={client}
           back={back}
           native={() => {
@@ -515,6 +639,15 @@ export default function App() {
         // Honor the player chosen for this playback session.
         playback.provider === "cinezo" ? (
           <ExternalPlayer
+            restart={playback.restart}
+            startAt={
+              progress.find(
+                (p) =>
+                  p.key === playbackKey(playback.media, playback.episode) &&
+                  !isWatched(p),
+              )?.seconds ?? 0
+            }
+            onStart={onProviderStart}
             key={playbackKey(playback.media, playback.episode)}
             client={client}
             media={playback.media}
@@ -553,7 +686,9 @@ export default function App() {
         )
       ) : route.page === "home" ? (
         <HomePage
+          client={client}
           loading={loading}
+          refreshing={homeResult.isFetching}
           error={catalogError}
           hero={hero}
           home={home}
@@ -564,7 +699,13 @@ export default function App() {
           browse={() => tab("movies")}
           retry={() => void homeResult.refetch()}
           settings={() => tab("settings")}
-          resume={resumeNative}
+          resume={(media, episode) => {
+            const entry = inProgress.find(
+              (p) => p.key === playbackKey(media, episode),
+            );
+            if (entry?.provider) void play(media, episode, entry.provider);
+            else void resumeNative(media, episode);
+          }}
           removeProgress={library.removeProgress}
           watchProgress={library.watchProgress}
           undoRemove={library.undoRemove}
@@ -609,6 +750,48 @@ export default function App() {
         />
       )}
 
+      {(session.kind === "resume" || session.kind === "web-resume") && (
+        <Modal
+          label="Continue watching"
+          initial="resume-continue"
+          onClose={controller.exit}
+        >
+          <div className="resume-dialog">
+            <h2>Continue watching</h2>
+            <p className="resume-title">{session.target.media.title}</p>
+            {session.target.episode && (
+              <p className="resume-episode">
+                Season {session.target.episode.season} · Episode{" "}
+                {session.target.episode.number}
+                {session.target.episode.title
+                  ? ` · ${session.target.episode.title}`
+                  : ""}
+              </p>
+            )}
+            <p className="resume-position">
+              Saved at {clock(session.position)}
+            </p>
+            <div className="actions resume-actions">
+              <Button
+                id="resume-continue"
+                className="primary"
+                onClick={() => controller.chooseResume(false)}
+              >
+                Continue watching
+              </Button>
+              <Button
+                id="resume-restart"
+                onClick={() => controller.chooseResume(true)}
+              >
+                Start over
+              </Button>
+              <Button id="resume-cancel" onClick={controller.exit}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {sourceDialog && (
         <SourceDialog
           {...sourceDialog}

@@ -27,12 +27,23 @@
   letter-spacing: 0.15rem;
   margin-bottom: var(--space-md);
 }
+.featured-label::before {
+  content: "";
+  width: 1.5rem;
+  height: var(--border-strong);
+  margin-right: var(--space-md);
+  background: currentColor;
+}
+.hero-rating {
+  color: var(--accent);
+  font-weight: 600;
+}
 .hero .primary {
   background: var(--accent);
   border-color: var(--accent);
 }
 .header-tools .nav-active {
-  background: #eac38b20;
+  background: var(--accent-surface);
   color: var(--accent);
 }
 .search-nav {
@@ -48,7 +59,7 @@
 .button.selected:focus,
 .header-tools .button:focus {
   background: #fff;
-  color: #111922;
+  color: var(--focus-ink);
 }
 .search-field:focus-within {
   border-color: var(--accent);

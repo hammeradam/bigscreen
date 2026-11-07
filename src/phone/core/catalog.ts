@@ -26,6 +26,7 @@ export type CatalogDetails = CatalogSummary & {
   genres?: string[];
   runtime?: number;
   seasons?: CatalogSeason[];
+  following?: boolean;
   progress: Record<string, ProgressMark>;
 };
 
@@ -63,6 +64,7 @@ export async function titleDetails(
   );
   return {
     ...(data.summary as CatalogSummary),
+    following: data.following === true,
     overview: data.overview ?? undefined,
     genres: (data.genres ?? []) as string[],
     runtime: data.runtime ?? undefined,
@@ -82,4 +84,23 @@ export async function seasonEpisodes(
     loadToken(),
   );
   return (data.episodes ?? []) as EpisodeSummary[];
+}
+
+export type LibraryTitle = CatalogSummary & {
+  key?: string;
+  season?: number;
+  episode?: number;
+  seconds?: number;
+  duration?: number;
+  provider?: "vidsrc" | "cinezo";
+  positionKnown?: boolean;
+};
+export async function libraryCatalog(): Promise<{
+  saved: LibraryTitle[];
+  continuing: LibraryTitle[];
+}> {
+  return (await request("/api/catalog/library", undefined, loadToken())) as {
+    saved: LibraryTitle[];
+    continuing: LibraryTitle[];
+  };
 }

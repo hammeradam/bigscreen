@@ -43,9 +43,15 @@
   min-height: 0;
 }
 .keyboard {
-  width: 33.5%;
-  flex: 0 0 33.5%;
-  padding-right: var(--space-lg);
+  width: calc(33.5% + var(--space-sm));
+  flex: 0 0 calc(33.5% + var(--space-sm));
+  padding: var(--space-sm) var(--space-lg) var(--space-sm) var(--space-sm);
+  margin-top: calc(-1 * var(--space-sm));
+  margin-left: calc(-1 * var(--space-sm));
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-padding: var(--space-sm);
+  scrollbar-width: none;
 }
 .key-grid {
   display: grid;
@@ -77,7 +83,7 @@
   align-items: center;
   font-size: var(--font-caption);
   margin-top: var(--space-lg);
-  color: #8197aa;
+  color: var(--text-muted);
 }
 .remote-hint svg {
   margin-right: var(--space-xs);
@@ -112,4 +118,8 @@
 }
 .keyboard-closed .results-grid {
   grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.keyboard::-webkit-scrollbar {
+  display: none;
 }

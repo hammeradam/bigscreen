@@ -59,7 +59,18 @@ export type RemoteCommand = {
   position?: number | null;
   dx?: number;
   dy?: number;
-  action?: "play" | "open" | "up" | "down" | "mute" | "off";
+  restart?: boolean;
+  action?:
+    | "play"
+    | "open"
+    | "up"
+    | "down"
+    | "mute"
+    | "off"
+    | "follow"
+    | "unfollow"
+    | "watched"
+    | "unwatched";
   titleType?: "movie" | "tv";
   titleId?: number;
   season?: number;

@@ -4,6 +4,13 @@ import { vidsrcUrl } from "../../lib/providers";
 import { WebPlayer } from "./WebPlayer";
 
 export function EmbeddedPlayer(props: {
+  onStart?: (
+    media: Media,
+    episode: Episode | undefined,
+    provider: "vidsrc" | "cinezo",
+  ) => Promise<void>;
+  startAt?: number;
+  restart?: boolean;
   media: Media;
   client: CatalogClient;
   episode?: Episode;
@@ -14,7 +21,7 @@ export function EmbeddedPlayer(props: {
     <WebPlayer
       {...props}
       provider="vidsrc"
-      url={vidsrcUrl(props.media, props.episode)}
+      url={vidsrcUrl(props.media, props.episode, props.startAt, props.restart)}
     />
   );
 }

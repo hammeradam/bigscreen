@@ -74,3 +74,40 @@ it("removes and undoes progress while a different title is saving", async () => 
   finish();
   await saving;
 });
+
+it("durably remembers external starts without inventing playback time", async () => {
+  const { client, repo, progress } = setup();
+  const commands = createLibraryCommands(client, repo);
+  await commands.rememberExternalStart(catalog[0], undefined, "vidsrc");
+  const entry = progress.get(`${catalog[0].type}:${catalog[0].id}`)!;
+  expect(entry).toMatchObject({
+    provider: "vidsrc",
+    seconds: 0,
+    duration: 0,
+    watched: false,
+  });
+  expect(client.getQueryData(libraryKeys.progress)).toContainEqual(entry);
+});
+
+it("imports observed provider positions without resurrecting removed or overriding newer records", async () => {
+  const { client, repo, progress } = setup();
+  const commands = createLibraryCommands(client, repo);
+  await commands.rememberExternalStart(catalog[0], undefined, "vidsrc");
+  const key = `${catalog[0].type}:${catalog[0].id}`;
+  const time = Date.now() + 1000;
+  await commands.importProviderProgress([
+    { key, seconds: 125, duration: 7200, updatedAt: time, watched: false },
+    { key: "movie:99999", seconds: 3, duration: 10, updatedAt: time },
+  ]);
+  expect(progress.get(key)).toMatchObject({
+    seconds: 125,
+    duration: 7200,
+    positionKnown: true,
+    provider: "vidsrc",
+  });
+  expect(progress.has("movie:99999")).toBe(false);
+  await commands.importProviderProgress([
+    { key, seconds: 1, duration: 7200, updatedAt: time - 1 },
+  ]);
+  expect(progress.get(key)?.seconds).toBe(125);
+});

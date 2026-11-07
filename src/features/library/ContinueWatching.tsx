@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { Check, X } from "lucide-react";
 import type { Progress } from "../../types";
 import { focusById } from "../../lib/remote";
 import { Button, Card } from "../../components/UI";
@@ -18,13 +19,22 @@ export function ContinueWatching({
 }) {
   const [managing, setManaging] = useState(false);
   const [undo, setUndo] = useState<Progress>();
+  const [undoAction, setUndoAction] = useState<"removed" | "watched">(
+    "removed",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pendingFocus = useRef<string>();
+  const shelf = useRef<HTMLElement>(null);
+  const revealShelf = useRef(false);
   useLayoutEffect(() => {
     if (pendingFocus.current) {
-      focusById(pendingFocus.current);
+      focusById(pendingFocus.current, { preventScroll: revealShelf.current });
       pendingFocus.current = undefined;
+    }
+    if (revealShelf.current) {
+      shelf.current?.scrollIntoView({ block: "start", behavior: "auto" });
+      revealShelf.current = false;
     }
   });
   async function remove(entry: Progress) {
@@ -37,6 +47,7 @@ export function ContinueWatching({
       const next = items[index + 1] || items[index - 1];
       pendingFocus.current = next ? `remove-${next.key}` : "continue-manage";
       setUndo(entry);
+      setUndoAction("removed");
     } catch {
       setError("Could not remove this title. Please try again.");
     } finally {
@@ -52,6 +63,7 @@ export function ContinueWatching({
       const next = items.find((item) => item.key !== entry.key);
       pendingFocus.current = next ? `remove-${next.key}` : "continue-manage";
       setUndo(entry);
+      setUndoAction("watched");
     } catch {
       setError("Could not save watched status. Please try again.");
     } finally {
@@ -74,7 +86,11 @@ export function ContinueWatching({
   }
   if (!items.length && !managing) return null;
   return (
-    <section className="shelf continue-shelf" aria-label="Continue Watching">
+    <section
+      ref={shelf}
+      className="shelf continue-shelf"
+      aria-label="Continue Watching"
+    >
       <div className="section-heading">
         <h2>Pick up where you left off</h2>
         <Button
@@ -89,27 +105,42 @@ export function ContinueWatching({
           onClick={() => {
             if (busy) return;
             setManaging(!managing);
+            revealShelf.current = !managing;
             setUndo(undefined);
             setError("");
-            if (!items.length) pendingFocus.current = "hero-details";
+            pendingFocus.current = items.length
+              ? `${managing ? "continue" : "remove"}-${items[0].key}`
+              : "hero-details";
           }}
         >
           {managing ? "Done" : "Manage"}
         </Button>
-        {managing && undo && (
-          <>
-            <span role="status">Updated {undo.media.title}</span>
-            <Button
-              id="continue-undo"
-              aria-label="Undo removal"
-              aria-disabled={busy}
-              onClick={() => void restore()}
-            >
-              Undo
-            </Button>
-          </>
-        )}
       </div>
+      {managing && (
+        <p className="continue-manage-help">
+          Remove a title from this row or mark it as watched. Choose Done to
+          resume watching.
+        </p>
+      )}
+      {managing && undo && (
+        <div className="continue-feedback">
+          <span role="status">
+            {undoAction === "watched"
+              ? `Marked ${undo.media.title} as watched`
+              : `Removed ${undo.media.title}`}
+          </span>
+          <Button
+            id="continue-undo"
+            aria-label={
+              undoAction === "watched" ? "Undo marking watched" : "Undo removal"
+            }
+            aria-disabled={busy}
+            onClick={() => void restore()}
+          >
+            Undo
+          </Button>
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       {!items.length && (
         <p className="continue-empty">Your Continue Watching shelf is clear.</p>
@@ -122,10 +153,15 @@ export function ContinueWatching({
               id={`continue-${entry.key}`}
               wide
               progress={entry}
+              disabled={managing}
               open={() => resume(entry)}
             />
             {managing && (
-              <>
+              <div
+                className="continue-item-actions"
+                role="group"
+                aria-label={`Manage ${entry.media.title}`}
+              >
                 <Button
                   id={`remove-${entry.key}`}
                   className="continue-remove"
@@ -133,17 +169,20 @@ export function ContinueWatching({
                   aria-disabled={busy}
                   onClick={() => void remove(entry)}
                 >
-                  Remove
+                  <X size={20} aria-hidden="true" />
+                  <span>Remove</span>
                 </Button>
                 <Button
                   id={`mark-${entry.key}`}
+                  aria-label={`Mark ${entry.media.title}${entry.episode ? ` season ${entry.episode.season} episode ${entry.episode.number}` : ""} as watched`}
                   className="continue-remove"
                   aria-disabled={busy}
                   onClick={() => void mark(entry)}
                 >
-                  Mark as watched
+                  <Check size={20} aria-hidden="true" />
+                  <span>Mark as watched</span>
                 </Button>
-              </>
+              </div>
             )}
           </div>
         ))}

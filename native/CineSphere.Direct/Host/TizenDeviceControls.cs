@@ -1,3 +1,5 @@
+using System;
+
 using Tizen.Multimedia;
 using Tizen.System;
 

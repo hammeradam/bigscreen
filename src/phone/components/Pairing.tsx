@@ -17,6 +17,11 @@ export function Pairing({
   const [name, setName] = useState("My phone");
   return (
     <section id="pairing" hidden={!visible}>
+      <div className="eyebrow">YOUR PHONE. YOUR CINEMA.</div>
+      <h2>Connect to your TV</h2>
+      <p className="pairing-help">
+        Name this phone, then approve the matching code on your TV.
+      </p>
       <ScanCode onCode={onCode} />
       <label htmlFor="phone-name">Phone name</label>
       <input

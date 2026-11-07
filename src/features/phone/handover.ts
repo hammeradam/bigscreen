@@ -1,4 +1,4 @@
-import { isWatched } from "../../lib/progress";
+import { isContinuing, isWatched } from "../../lib/progress";
 import { image } from "../../lib/tmdb";
 import type { Episode, Media, Progress } from "../../types";
 
@@ -39,14 +39,67 @@ export function providerContextMessage(
 
 // Keys and effective flags only. Media metadata never leaves the app, and the
 // host replaces its snapshot with each message.
-export function progressMessage(progress: Progress[]): string {
-  const entries = [...progress]
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, 500)
-    .map((entry) => ({
+export function progressMessage(
+  progress: Progress[],
+  history: { key: string; watched: boolean; updatedAt: number }[] = [],
+): string {
+  const effective = new Map(
+    progress.map((entry) => [
+      entry.key,
+      { key: entry.key, watched: isWatched(entry), updatedAt: entry.updatedAt },
+    ]),
+  );
+  for (const entry of history)
+    effective.set(entry.key, {
       key: entry.key,
-      watched: isWatched(entry),
+      watched: entry.watched,
       updatedAt: entry.updatedAt,
-    }));
+    });
+  const entries = [...effective.values()]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 500);
   return JSON.stringify({ kind: "progress", entries });
+}
+
+// Only display metadata and playback coordinates leave the TV library.
+export function libraryMessage(
+  saved: Media[],
+  progress: Progress[],
+  follows: {
+    seriesId: number;
+    following: boolean;
+    remindersEnabled: boolean;
+  }[] = [],
+): string {
+  const summary = (media: Media) => ({
+    type: media.type,
+    id: media.id,
+    title: media.title.slice(0, 160),
+    year: Number(media.year) || undefined,
+    poster: image(media.poster, "w342") ?? undefined,
+  });
+  return JSON.stringify({
+    kind: "library",
+    follows: follows.slice(0, 500).map((f) => ({
+      seriesId: f.seriesId,
+      following: f.following,
+      remindersEnabled: f.remindersEnabled,
+    })),
+    saved: saved.slice(0, 500).map(summary),
+    continuing: [...progress]
+      .filter(isContinuing)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 500)
+      .map((entry) => ({
+        ...summary(entry.media),
+        key: entry.key,
+        season: entry.episode?.season,
+        episode: entry.episode?.number,
+        seconds: entry.seconds,
+        duration: entry.duration,
+        provider: entry.provider,
+        positionKnown: entry.positionKnown,
+        updatedAt: entry.updatedAt,
+      })),
+  });
 }

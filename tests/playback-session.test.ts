@@ -129,3 +129,65 @@ describe("playback ownership", () => {
     expect(controller.store.state.kind).toBe("idle");
   });
 });
+
+it("asks before resuming a real native timestamp and honors both choices", async () => {
+  const source = {
+    key: `movie:${movie.id}`,
+    url: "https://example.com/movie.mp4",
+  };
+  const controller = createPlaybackController({
+    source: async () => source,
+    preferences: () => ({ ...defaults, playbackSetupComplete: true }),
+    restart: () => false,
+    position: () => 125,
+    report: () => {},
+  });
+  await controller.requestPlay(target, "native");
+  expect(controller.store.state).toMatchObject({
+    kind: "resume",
+    position: 125,
+  });
+  controller.chooseResume(false);
+  expect(controller.store.state).toMatchObject({
+    kind: "native",
+    restart: false,
+  });
+  await controller.requestPlay(target, "native");
+  controller.chooseResume(true);
+  expect(controller.store.state).toMatchObject({
+    kind: "native",
+    restart: true,
+  });
+  await controller.requestPlay(target, "native", false, false);
+  expect(controller.store.state).toMatchObject({
+    kind: "native",
+    restart: false,
+  });
+});
+
+it("asks before resuming observed VidSrc progress and carries the start-over choice", async () => {
+  const controller = createPlaybackController({
+    source: async () => undefined,
+    preferences: () => ({ ...defaults, playbackSetupComplete: true }),
+    restart: () => false,
+    position: () => 125,
+    report: () => {},
+  });
+  await controller.requestPlay(target, "vidsrc");
+  expect(controller.store.state).toMatchObject({
+    kind: "web-resume",
+    position: 125,
+  });
+  controller.chooseResume(true);
+  expect(controller.store.state).toMatchObject({
+    kind: "web",
+    provider: "vidsrc",
+    restart: true,
+  });
+  await controller.requestPlay(target, "vidsrc", false, false);
+  expect(controller.store.state).toMatchObject({
+    kind: "web",
+    provider: "vidsrc",
+    restart: false,
+  });
+});

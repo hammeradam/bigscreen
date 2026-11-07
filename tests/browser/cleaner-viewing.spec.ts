@@ -100,3 +100,41 @@ test("arrows wake without navigation, media pause reveals controls, buffering an
   await page.clock.fastForward(10000);
   await expect(page.locator('[data-focus="player-retry"]')).toBeFocused();
 });
+
+test("seek controls stay readable over dark video and mute exposes its state", async ({
+  page,
+}) => {
+  for (const id of ["player-rewind", "player-forward"]) {
+    const control = page.locator(`[data-focus="${id}"]`);
+    await control.focus();
+    const contrast = await control.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const rgb = (color: string) => color.match(/[\d.]+/g)!.map(Number);
+      const background = rgb(style.backgroundColor);
+      const alpha = background[3] ?? 1;
+      const light = (channels: number[]) =>
+        channels.slice(0, 3).reduce((sum, channel, index) => {
+          const value = channel / 255;
+          return (
+            sum +
+            (value <= 0.04045
+              ? value / 12.92
+              : ((value + 0.055) / 1.055) ** 2.4) *
+              [0.2126, 0.7152, 0.0722][index]
+          );
+        }, 0);
+      // A dark film frame or letterbox must not erase the focused label.
+      const bg = light(background.map((value) => value * alpha));
+      const fg = light(rgb(style.color));
+      return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+  }
+  const mute = page.locator('[data-focus="player-mute"]');
+  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  await mute.click();
+  await expect(mute).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({
+    path: "artifacts/tv-design-pass3/native-controls.png",
+  });
+});

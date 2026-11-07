@@ -21,6 +21,12 @@ export function usePlaybackController(
     createAppStores({
       source: (key) => storage.source(key),
       preferences: () => latest.current.preferences,
+      position: (target) =>
+        latest.current.progress.find(
+          (p) =>
+            p.key === playbackKey(target.media, target.episode) &&
+            (!p.provider || p.positionKnown),
+        )?.seconds ?? 0,
       restart: (target) =>
         latest.current.progress.some(
           (p) =>

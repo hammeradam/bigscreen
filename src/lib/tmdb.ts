@@ -1,3 +1,4 @@
+import { fetchShowSchedule } from "../features/shows/schedule";
 import { catalogRequest } from "../data/catalogTransport";
 import type { Media, MediaType, Episode, Preferences } from "../types";
 export const image = (path?: string | null, size = "w500") =>
@@ -100,6 +101,11 @@ export class CatalogClient {
     );
   }
 
+  async showSchedule(seriesId: number, options: CatalogRequest = {}) {
+    return fetchShowSchedule(seriesId, (path) =>
+      this.get(path, (value) => value, {}, options),
+    );
+  }
   async home(
     options: CatalogRequest = {},
   ): Promise<{ movies: Media[]; tv: Media[] }> {

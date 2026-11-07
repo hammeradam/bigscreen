@@ -9,6 +9,7 @@ type Provider = Preferences["playbackProvider"];
 export type PlaybackPorts = {
   source: (key: string) => Promise<Source | undefined>;
   preferences: () => Preferences;
+  position?: (target: PlayableTarget) => number;
   restart: (target: PlayableTarget) => boolean;
   report: (message: string) => void;
   navigationGeneration?: () => number;
@@ -26,7 +27,11 @@ export function createPlaybackController(ports: PlaybackPorts) {
   const cancelPending = () => {
     transition({ kind: "idle" });
   };
-  const readSource = async (target: PlayableTarget, edit: boolean) => {
+  const readSource = async (
+    target: PlayableTarget,
+    edit: boolean,
+    restartChoice?: boolean,
+  ) => {
     const operation = transition({ kind: "preparing", target });
     const startedNavigation = navigation();
     try {
@@ -48,13 +53,24 @@ export function createPlaybackController(ports: PlaybackPorts) {
       }
       if (edit || !valid || !source) {
         transition({ kind: "source-edit", target, existing: source });
+      } else if (
+        restartChoice === undefined &&
+        (ports.position?.(target) ?? 0) > 0 &&
+        !ports.restart(target)
+      ) {
+        transition({
+          kind: "resume",
+          target,
+          source,
+          position: ports.position!(target),
+        });
       } else {
         transition({
           kind: "native",
           provider: "native",
           target,
           source,
-          restart: ports.restart(target),
+          restart: restartChoice ?? ports.restart(target),
         });
       }
     } catch {
@@ -70,15 +86,34 @@ export function createPlaybackController(ports: PlaybackPorts) {
     target: PlayableTarget,
     provider: Provider,
     prepared = false,
+    restartChoice?: boolean,
   ) => {
     if (!prepared && ports.preferences().playbackSetupComplete === false) {
       transition({ kind: "setup", target });
     } else if (providerCapabilities[provider].requiresSource) {
-      await readSource(target, false);
+      await readSource(target, false, restartChoice);
     } else if (provider !== "native") {
       try {
         if (provider === "vidsrc") vidsrcUrl(target.media, target.episode);
-        transition({ kind: "web", provider, target });
+        if (
+          restartChoice === undefined &&
+          (ports.position?.(target) ?? 0) > 0 &&
+          !ports.restart(target)
+        ) {
+          transition({
+            kind: "web-resume",
+            provider,
+            target,
+            position: ports.position!(target),
+          });
+          return;
+        }
+        transition({
+          kind: "web",
+          provider,
+          target,
+          ...(restartChoice === undefined ? {} : { restart: restartChoice }),
+        });
       } catch (error) {
         cancelPending();
         ports.report(
@@ -90,6 +125,26 @@ export function createPlaybackController(ports: PlaybackPorts) {
   return {
     store,
     requestPlay,
+    chooseResume(restart: boolean) {
+      const current = store.state;
+      if (current.kind === "web-resume") {
+        transition({
+          kind: "web",
+          target: current.target,
+          provider: current.provider,
+          restart,
+        });
+        return;
+      }
+      if (current.kind !== "resume") return;
+      transition({
+        kind: "native",
+        target: current.target,
+        source: current.source,
+        provider: "native",
+        restart,
+      });
+    },
     cancelPending,
     exit: cancelPending,
     openSource: (target: PlayableTarget) => readSource(target, true),

@@ -68,6 +68,29 @@ for (const provider of ["cinezo", "vidsrc"] as const) {
         ? "https://vidsrc.buzz/embed/movie/693134?autoplay=true"
         : "https://www.cinezo.st/watch/movie/693134",
     );
+    const bookmark = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const request = indexedDB.open("cinesphere", 1);
+          request.onsuccess = () => {
+            const db = request.result;
+            const read = db
+              .transaction("progress")
+              .objectStore("progress")
+              .get("movie:693134");
+            read.onsuccess = () => {
+              resolve(read.result);
+              db.close();
+            };
+          };
+        }),
+    );
+    expect(bookmark).toMatchObject({
+      provider,
+      seconds: 0,
+      duration: 0,
+      watched: false,
+    });
     await expect(page.locator("iframe")).toHaveCount(0);
     await expect(
       page.getByRole("button", {
@@ -355,4 +378,34 @@ test("launches the provider without next when the next season is unreachable", a
     hasNext: false,
   });
   expect(contexts[0].next).toBeNull();
+});
+
+test("native readiness republishes the phone library after an early handover", async ({
+  page,
+}) => {
+  await asDirectHost(page);
+  await captureDirectMessages(page);
+  await page.goto("/");
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        (
+          window as unknown as { __directMessages: string[] }
+        ).__directMessages.some((m) => JSON.parse(m).kind === "library"),
+      ),
+    )
+    .toBe(true);
+  await page.evaluate(() => {
+    (window as unknown as { __directMessages: string[] }).__directMessages = [];
+    window.dispatchEvent(new Event("cinesphere-native-ready"));
+  });
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        (
+          window as unknown as { __directMessages: string[] }
+        ).__directMessages.some((m) => JSON.parse(m).kind === "library"),
+      ),
+    )
+    .toBe(true);
 });

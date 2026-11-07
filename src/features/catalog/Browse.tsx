@@ -256,7 +256,7 @@ function BrowseResults({
           </Button>
         </div>
       )}
-      {busy && !data.items.length && <Loading />}
+      {busy && !data.items.length && <Loading label="Loading titles…" />}
       {data.more && !error && (
         <Button
           id="browse-more"

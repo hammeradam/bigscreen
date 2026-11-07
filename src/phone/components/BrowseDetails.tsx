@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   catalogMessage,
   seasonEpisodes,
@@ -8,6 +8,7 @@ import {
   type EpisodeSummary,
 } from "../core/catalog";
 import { defaultEpisode, latestMark } from "../core/continue";
+import { Poster } from "./Poster";
 import type { RemoteActions } from "../useRemote";
 
 export function BrowseDetails({
@@ -27,8 +28,16 @@ export function BrowseDetails({
   const [selected, setSelected] = useState<EpisodeSummary | null>(null);
   const [message, setMessage] = useState("");
   const [seasonMessage, setSeasonMessage] = useState("");
+  const [detailAttempt, setDetailAttempt] = useState(0);
+  const [seasonAttempt, setSeasonAttempt] = useState(0);
+  const [seasonLoading, setSeasonLoading] = useState(false);
+  const seasonField = useRef<HTMLSelectElement>(null);
   const advances = useRef(0);
-  const provider = mode === "provider";
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    heading.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -47,12 +56,13 @@ export function BrowseDetails({
     return () => {
       active = false;
     };
-  }, [summary]);
+  }, [summary, detailAttempt]);
 
   useEffect(() => {
     if (!details || summary.type !== "tv") return;
     let active = true;
     setSeasonMessage("");
+    setSeasonLoading(true);
     setEpisodes([]);
     setSelected(null);
     void seasonEpisodes("tv", summary.id, season)
@@ -72,11 +82,14 @@ export function BrowseDetails({
       })
       .catch((error: unknown) => {
         if (active) setSeasonMessage(catalogMessage(error));
+      })
+      .finally(() => {
+        if (active) setSeasonLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [details, season, summary]);
+  }, [details, season, summary, seasonAttempt]);
 
   const latest = details ? latestMark(summary.id, details.progress) : null;
   const continuing =
@@ -92,7 +105,7 @@ export function BrowseDetails({
   const [casting, setCasting] = useState(false);
   const [castMessage, setCastMessage] = useState("");
   const cast = async (action: "play" | "open") => {
-    if (provider || casting) return;
+    if (casting) return;
     setCasting(true);
     setCastMessage("");
     const sent = await command({
@@ -124,20 +137,67 @@ export function BrowseDetails({
       <button className="wide subtle" onClick={onBack}>
         Back to results
       </button>
-      {summary.poster && (
-        <img className="browse-poster" src={summary.poster} alt="" />
+      {summary.type === "tv" && details && (
+        <button
+          disabled={mode !== "app"}
+          onClick={async () => {
+            const sent = await command({
+              type: "show",
+              action: details.following ? "unfollow" : "follow",
+              titleType: "tv",
+              titleId: summary.id,
+            });
+            if (sent) {
+              setCastMessage("Updating following on TV…");
+              setTimeout(() => setDetailAttempt((value) => value + 1), 500);
+            } else setCastMessage("Could not update following. Try again.");
+          }}
+        >
+          {details.following ? "Unfollow show" : "Follow show"}
+        </button>
       )}
-      <h2>{summary.title}</h2>
-      <p>
-        {summary.year ? `${summary.year} · ` : ""}
-        {summary.type === "tv" ? "TV show" : "Movie"}
-        {details?.runtime ? ` · ${details.runtime} min` : ""}
-        {summary.rating ? ` · ${summary.rating.toFixed(1)}` : ""}
-      </p>
-      {message && (
-        <p className="browse-error" role="status">
-          {message}
+      <div
+        className={`browse-detail-heading ${summary.poster ? "has-poster" : ""}`}
+      >
+        {summary.poster && (
+          <Poster src={summary.poster} className="browse-poster" eager />
+        )}
+        <div>
+          <span className="eyebrow">
+            {summary.type === "tv" ? "SERIES" : "MOVIE"}
+          </span>
+          <h2 ref={heading} tabIndex={-1}>
+            {summary.title}
+          </h2>
+          <p className="browse-meta">
+            {summary.year ? `${summary.year} · ` : ""}
+            {summary.type === "tv" ? "TV show" : "Movie"}
+            {details?.runtime ? ` · ${details.runtime} min` : ""}
+            {summary.rating ? ` · ${summary.rating.toFixed(1)} / 10` : ""}
+          </p>
+        </div>
+      </div>
+      {!details && !message && (
+        <p className="browse-loading details-loading" role="status">
+          <span className="phone-spinner" aria-hidden="true" /> Loading title
+          details…
         </p>
+      )}
+      {message && (
+        <div className="browse-feedback">
+          <p className="browse-error" role="status">
+            {message}
+          </p>
+          <button
+            className="wide"
+            onClick={() => {
+              heading.current?.focus({ preventScroll: true });
+              setDetailAttempt((value) => value + 1);
+            }}
+          >
+            Retry title details
+          </button>
+        </div>
       )}
       {details?.overview && <p>{details.overview}</p>}
       {details?.genres?.length ? <p>{details.genres.join(" · ")}</p> : null}
@@ -146,6 +206,7 @@ export function BrowseDetails({
           <label htmlFor="browse-season">Season</label>
           <select
             id="browse-season"
+            ref={seasonField}
             value={season}
             onChange={(event) => {
               advances.current = 3;
@@ -158,9 +219,32 @@ export function BrowseDetails({
               </option>
             ))}
           </select>
+          {seasonLoading && (
+            <p className="browse-loading details-loading" role="status">
+              <span className="phone-spinner" aria-hidden="true" /> Loading
+              episodes…
+            </p>
+          )}
           {seasonMessage && (
-            <p className="browse-error" role="status">
-              {seasonMessage}
+            <div className="browse-feedback">
+              <p className="browse-error" role="status">
+                {seasonMessage}
+              </p>
+              <button
+                className="wide"
+                onClick={() => {
+                  seasonField.current?.focus({ preventScroll: true });
+                  setSeasonAttempt((value) => value + 1);
+                }}
+              >
+                Retry episodes
+              </button>
+            </div>
+          )}
+          {!seasonLoading && !seasonMessage && episodes.length === 0 && (
+            <p className="browse-empty-season" role="status">
+              No episodes in this season. Choose another season or open the
+              title on TV.
             </p>
           )}
           <ul className="episodes">
@@ -188,8 +272,34 @@ export function BrowseDetails({
           </ul>
         </>
       ) : null}
-      {provider && (
-        <p className="browse-error">Return to CineSphere on the TV first.</p>
+      {summary.type === "tv" && selected && details && (
+        <button
+          disabled={mode !== "app"}
+          onClick={async () => {
+            const watched =
+              details.progress[
+                `tv:${summary.id}:${selected.season}:${selected.number}`
+              ]?.watched ?? false;
+            const sent = await command({
+              type: "show",
+              action: watched ? "unwatched" : "watched",
+              titleType: "tv",
+              titleId: summary.id,
+              season: selected.season,
+              episode: selected.number,
+            });
+            if (sent) {
+              setCastMessage("Updating episode on TV…");
+              setTimeout(() => setDetailAttempt((value) => value + 1), 500);
+            } else setCastMessage("Could not update episode. Try again.");
+          }}
+        >
+          {details.progress[
+            `tv:${summary.id}:${selected.season}:${selected.number}`
+          ]?.watched
+            ? "Mark episode unwatched"
+            : "Mark episode watched"}
+        </button>
       )}
       {castMessage && (
         <p role="status" className="browse-status">
@@ -198,8 +308,8 @@ export function BrowseDetails({
       )}
       <div className="row">
         <button
-          className="wide"
-          disabled={provider || casting || (summary.type === "tv" && !selected)}
+          className="wide primary"
+          disabled={casting || (summary.type === "tv" && !selected)}
           onClick={() => void cast("play")}
         >
           {playLabel}
@@ -208,7 +318,7 @@ export function BrowseDetails({
       <div className="row">
         <button
           className="wide"
-          disabled={provider || casting}
+          disabled={casting}
           onClick={() => void cast("open")}
         >
           Open on TV

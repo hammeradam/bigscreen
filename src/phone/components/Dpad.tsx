@@ -1,5 +1,11 @@
 import { useRef } from "react";
-import type { PointerEvent } from "react";
+import type { PointerEvent, ReactNode } from "react";
+import {
+  ChevronUp,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 
 const repeatable = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 const repeatDelayMs = 450;
@@ -50,7 +56,7 @@ export function Dpad({
     key: string,
     label: string,
     className: string,
-    text: string,
+    text: ReactNode,
   ) => (
     <button
       data-key={key}
@@ -71,11 +77,31 @@ export function Dpad({
   );
   return (
     <div id="dpad" className="dpad" aria-label="TV navigation" hidden={hidden}>
-      {button("ArrowUp", "Up", "up", "↑")}
-      {button("ArrowLeft", "Left", "left", "←")}
+      {button(
+        "ArrowUp",
+        "Up",
+        "up",
+        <ChevronUp size={24} aria-hidden="true" />,
+      )}
+      {button(
+        "ArrowLeft",
+        "Left",
+        "left",
+        <ChevronLeft size={24} aria-hidden="true" />,
+      )}
       {button("Enter", "", "ok", "OK")}
-      {button("ArrowRight", "Right", "right", "→")}
-      {button("ArrowDown", "Down", "down", "↓")}
+      {button(
+        "ArrowRight",
+        "Right",
+        "right",
+        <ChevronRight size={24} aria-hidden="true" />,
+      )}
+      {button(
+        "ArrowDown",
+        "Down",
+        "down",
+        <ChevronDown size={24} aria-hidden="true" />,
+      )}
     </div>
   );
 }

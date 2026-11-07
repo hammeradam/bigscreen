@@ -1,6 +1,6 @@
 # Phone QR camera scanner
 
-Date: 2026-11-07. Status: implemented on branch `qr-camera`.
+Date: 2026-11-07. Status: implemented and merged (commit `647a103`).
 
 ## Goal
 
@@ -80,3 +80,33 @@ base commit.
 The TV browser failure was `catalog limits records catalog limits at 2×`
 (expected 20 cards, received 40 in the parallel run). It passed when rerun
 alone, so it is a parallel-run flake and unrelated to the phone code.
+
+## Merge
+
+Merged on 2026-11-07 into the primary checkout:
+
+- `feat/show-progress-reminders` fast-forwarded `08a4317 → 647a103`; `main` was
+  fast-forwarded to `647a103` as well.
+- One conflict, in `src/phone/components/Pairing.tsx`: the uncommitted phone
+  design header was kept and `<ScanCode onCode={onCode} />` was added above the
+  name field. `src/phone/App.tsx`, `src/phone/phone.css` and
+  `tests/direct/phone.spec.ts` auto-merged.
+- `npm install` added `jsqr` to `node_modules`.
+
+Post-merge evidence on the combined tree (uncommitted phone design and show
+work included):
+
+| Step | Command | Result |
+| --- | --- | --- |
+| Unit tests | `npm test` | 36 files, 196 tests passed |
+| Types | `npm run check:types` | passed |
+| Lint | `npm run lint` | passed |
+| Format | `npm run check:format` | passed |
+| TV build | `npm run build` | passed |
+| Phone build | `npm run build:phone` | passed; `jsQR` remains a separate 129.98 kB chunk |
+| Scanner e2e | `npx playwright test --config playwright.direct.config.ts -g "in-app camera"` | 1 passed |
+| Direct phone suite | `npx playwright test --config playwright.direct.config.ts tests/direct/phone.spec.ts` | 55 passed, 1 failed |
+
+The remaining failure is `browse plays a show episode on the TV through the real
+host`, part of the uncommitted show-playback work. It fails when rerun alone and
+the scanner touches no code on its path, so it is not caused by this merge.

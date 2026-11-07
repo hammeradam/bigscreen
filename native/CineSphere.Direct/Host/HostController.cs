@@ -24,6 +24,8 @@ public sealed class HostController : IDisposable
     private readonly List<IDisposable> deferred = new();
     private HostMode mode = HostMode.App;
     private long generation, operation, playbackPollAt;
+    private double? pendingResume;
+    private int resumeAttempts;
     private int pendingEvaluations, x, y;
     private bool active = true, videoPending, hardwareVideo, disposed;
     private string? providerUrl, documentUrl;
@@ -157,7 +159,7 @@ public sealed class HostController : IDisposable
             ReportPlayback(message);
             return;
         }
-        if (message.Contains("\"kind\":\"catalog-token\"") || message.Contains("\"kind\":\"progress\""))
+        if (message.Contains("\"kind\":\"catalog-token\"") || message.Contains("\"kind\":\"progress\"") || message.Contains("\"kind\":\"library\""))
         {
             ReportHandover(message);
             return;
@@ -207,6 +209,14 @@ public sealed class HostController : IDisposable
                     return;
                 remote.SetCatalogAuth(new HostCatalogAuth(token, language));
             }
+            else if (name == "library")
+            {
+                if (message.Length > 1_000_000 ||
+                    !root.TryGetProperty("saved", out var saved) || saved.ValueKind != JsonValueKind.Array || saved.GetArrayLength() > 500 ||
+                    !root.TryGetProperty("continuing", out var continuing) || continuing.ValueKind != JsonValueKind.Array || continuing.GetArrayLength() > 500)
+                    return;
+                remote.SetLibrary(root);
+            }
             else if (name == "progress")
             {
                 if (!root.TryGetProperty("entries", out var entries) || entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() > 500)
@@ -251,7 +261,7 @@ public sealed class HostController : IDisposable
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("kind", out var kind) || kind.GetString() != "playback")
                 return;
-            if (!ProviderMode)
+            if (!ProviderMode || !root.TryGetProperty("generation", out var observedGeneration) || !observedGeneration.TryGetInt64(out var sampleGeneration) || sampleGeneration != generation)
                 return;
             bool present = root.TryGetProperty("present", out var presentValue) && presentValue.ValueKind == JsonValueKind.True;
             if (!present)
@@ -263,6 +273,13 @@ public sealed class HostController : IDisposable
             bool muted = root.TryGetProperty("muted", out var mutedValue) && mutedValue.ValueKind == JsonValueKind.True;
             if (!PlaybackNumber(root, "time", out double time) || !PlaybackNumber(root, "duration", out double duration))
                 return;
+            if (duration <= 0 || time > duration + 2) return;
+            if (pendingResume is double target && Math.Abs(time - Math.Min(target, duration)) > 2 && resumeAttempts++ < 10)
+            {
+                ApplyPlayback(new RemoteCommand { Type = "position", Position = Math.Min(target, duration) });
+                return;
+            }
+            pendingResume = null;
             remote.ReportProviderPlayback(new HostPlayback(true, playing, time, duration, muted));
         }
         catch (JsonException) { }
@@ -326,6 +343,8 @@ public sealed class HostController : IDisposable
         // Track the loaded document even when the load is not a provider page:
         // handover messages are only trusted from the app document.
         documentUrl = url;
+        if (!disposed && active && !ProviderMode && IsAppDocument(url))
+            surface.Evaluate("window.dispatchEvent(new Event(\"cinesphere-native-ready\"))");
         if (disposed || !active || !ProviderMode || Suspended || ObsoletePage(url))
             return;
         Trace(HostStage.PageLoaded);
@@ -386,7 +405,7 @@ public sealed class HostController : IDisposable
             // through the rooted message channel; a page without one (for
             // example, a cross-origin failover frame) reports absent. This
             // poll bypasses the traced helper to keep the journal readable.
-            surface.Evaluate("(()=>{try{const v=document.querySelector('video');window.cinesphereDirect.postMessage(JSON.stringify(!v||!isFinite(v.duration)||v.duration<=0?{kind:\"playback\",present:false}:{kind:\"playback\",present:true,playing:!v.paused,time:v.currentTime,duration:v.duration,muted:v.muted}))}catch(_){}})()");
+            surface.Evaluate("(()=>{try{const v=document.querySelector('video');const s=!v||!isFinite(v.duration)||v.duration<=0?{kind:\"playback\",present:false}:{kind:\"playback\",present:true,playing:!v.paused,time:v.currentTime,duration:v.duration,muted:v.muted};s.generation=" + generation + ";window.cinesphereDirect.postMessage(JSON.stringify(s))}catch(_){}})()");
         }
         if (remote.TryDequeueExit())
         {
@@ -414,6 +433,9 @@ public sealed class HostController : IDisposable
             return;
         // Only the context published for this exact launch may caption the
         // provider that is actually opening.
+        var timestamp = Regex.Match(new Uri(url).Query, @"(?:^|[?&])startAt=(\d+)(?:&|$)");
+        pendingResume = timestamp.Success && double.TryParse(timestamp.Groups[1].Value, out var position) && position <= 86400 ? position : null;
+        resumeAttempts = 0;
         remote.ActivateProviderContext(launchId ?? "");
         Advance(HostMode.ProviderLoading, url);
         Trace(HostStage.ProviderOpen);
@@ -490,6 +512,13 @@ public sealed class HostController : IDisposable
     {
         if (disposed || !active || !ProviderMode)
             return;
+        if (command.Type == "cast")
+        {
+            var marker = $"{command.Action}:{command.TitleType}:{command.TitleId}:{command.Season ?? 0}:{command.Episode ?? 0}";
+            if (command.Restart.HasValue) marker += command.Restart.Value ? ":restart" : ":resume";
+            ReturnToApp(AppUrl + "?playerReturn=1&cast=" + Uri.EscapeDataString(marker));
+            return;
+        }
         Trace(HostStage.ProviderInput, 0, KeyDetail(command.Type == "key" ? command.Key : null));
         if (command.Type is "play" or "pause" or "mute" or "seek" or "position")
         {

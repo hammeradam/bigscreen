@@ -1,0 +1,13 @@
+.git
+node_modules
+dist
+dist-phone
+native
+artifacts
+test-results
+playwright-report
+.local
+.superpowers
+.env*
+**/reminders.env
+**/*.sqlite*

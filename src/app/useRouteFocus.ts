@@ -5,6 +5,10 @@ import { restoreScroll, type ViewMemory } from "../lib/viewMemory";
 import { isDirectHost } from "../platform/runtime";
 import type { Route } from "./navigation";
 import { useLatest } from "./useLatest";
+const homeFocus = () =>
+  ["hero-details", "home-empty-refresh", "catalog-retry"].find((id) =>
+    document.querySelector(`[data-focus="${id}"]`),
+  ) ?? "nav-home";
 const initialFocus = (route: Route) =>
   route.focus ||
   (route.page === "details"
@@ -18,7 +22,7 @@ const initialFocus = (route: Route) =>
           ? "phone-connect"
           : "settings-token"
         : route.page === "home"
-          ? "hero-details"
+          ? homeFocus()
           : `nav-${route.page}`);
 export function useRouteFocus({
   route,

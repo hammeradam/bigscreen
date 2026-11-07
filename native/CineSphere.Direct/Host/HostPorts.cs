@@ -47,6 +47,7 @@ public interface IHostRemote
     void SetProviderContext(HostProviderContext value);
     void ActivateProviderContext(string launchId);
     void SetCatalogAuth(HostCatalogAuth? value);
+    void SetLibrary(System.Text.Json.JsonElement value);
     void SetProgress(IReadOnlyList<HostProgressEntry> value);
     void PublishHostHealth(HostHealth value);
     void SetActive(bool value);

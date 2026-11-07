@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { isDirectHost } from "../platform/runtime";
+import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createLibraryCommands,
@@ -9,6 +10,20 @@ import type { Episode, Media } from "../types";
 export function useLibrary() {
   const client = useQueryClient();
   const commands = useMemo(() => createLibraryCommands(client), [client]);
+  const load = useCallback(async () => {
+    await commands.load();
+    if (!isDirectHost()) return;
+    try {
+      const response = await fetch("/tv/provider-progress", {
+        headers: { "X-CineSphere-TV": "1" },
+        signal: AbortSignal.timeout(3000),
+      });
+      if (response.ok)
+        await commands.importProviderProgress(await response.json());
+    } catch {
+      /* Stored local progress remains available if the host cannot respond. */
+    }
+  }, [commands]);
   const saved = useQuery(savedQuery());
   const progress = useQuery(progressQuery());
   const toggle = useMutation({
@@ -35,8 +50,9 @@ export function useLibrary() {
   return {
     saved: saved.data ?? [],
     progress: progress.data ?? [],
-    load: commands.load,
+    load,
     updateProgress: commands.publishProgress,
+    rememberExternalStart: commands.rememberExternalStart,
     toggleSaved: toggle.mutateAsync,
     markWatched: watched.mutateAsync,
     removeProgress: removed.mutateAsync,

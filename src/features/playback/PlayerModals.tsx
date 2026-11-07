@@ -1,5 +1,6 @@
+import { Check, CircleAlert } from "lucide-react";
 import type { Episode, Media } from "../../types";
-import { Button, Modal } from "../../components/UI";
+import { Artwork, Button, Modal, PlayIcon } from "../../components/UI";
 export function PlayerModals({
   error,
   ended,
@@ -39,10 +40,14 @@ export function PlayerModals({
           initial="player-retry"
           onClose={back}
         >
-          <h2>Playback interrupted</h2>
+          <div className="playback-dialog-heading error">
+            <CircleAlert aria-hidden="true" />
+            <h2>Playback interrupted</h2>
+          </div>
+          <p>{media.title}</p>
           <p>{error}</p>
           <p className="muted">Your last saved position will be retained.</p>
-          <div className="actions">
+          <div className="actions playback-dialog-actions recovery-actions">
             <Button id="player-retry" className="primary" onClick={retry}>
               Try again
             </Button>
@@ -61,37 +66,60 @@ export function PlayerModals({
           initial={next && !cancelledNext ? "player-next" : "player-replay"}
           onClose={back}
         >
-          <h2>
-            {next && !cancelledNext ? "One more episode?" : "That’s a wrap."}
-          </h2>
+          <div className="playback-dialog-heading">
+            <Check aria-hidden="true" />
+            <h2>
+              {next && !cancelledNext ? "One more episode?" : "That’s a wrap."}
+            </h2>
+          </div>
           <p>
             {media.title}
             {episode ? ` · ${episode.title}` : ""}
           </p>
           {next && !cancelledNext && (
-            <>
-              <p>
-                Up next · S{next.season} E{next.number} · {next.title}
-              </p>
-              {autoplay && (
-                <p className="muted" role="status">
-                  Starts in {countdown} seconds
+            <section className="up-next-preview" aria-label="Up next">
+              <div className="up-next-art card-art" aria-hidden="true">
+                <Artwork path={next.still} alt="" />
+              </div>
+              <div className="up-next-copy">
+                <span className="up-next-label">Up next</span>
+                <h3 id="up-next-title">{next.title}</h3>
+                <p id="up-next-meta">
+                  Season {next.season} · Episode {next.number}
+                  {next.runtime ? ` · ${next.runtime} min` : ""}
                 </p>
-              )}
-            </>
+                {autoplay && (
+                  <p className="up-next-countdown" role="status">
+                    Starts in {countdown} seconds
+                  </p>
+                )}
+              </div>
+            </section>
           )}
-          <div className="actions">
+          <div
+            className={`actions playback-dialog-actions ${next && !cancelledNext ? "has-next" : ""}`}
+          >
             {next && !cancelledNext && (
               <>
-                <Button id="player-next" className="primary" onClick={onNext}>
-                  Play next
+                <Button
+                  id="player-next"
+                  className="primary"
+                  aria-describedby="up-next-meta up-next-title"
+                  onClick={onNext}
+                >
+                  <PlayIcon />
+                  <span>Play next</span>
                 </Button>
                 <Button id="player-stay" onClick={onStay}>
                   Stay here
                 </Button>
               </>
             )}
-            <Button id="player-replay" onClick={onReplay}>
+            <Button
+              id="player-replay"
+              className={next && !cancelledNext ? "" : "primary"}
+              onClick={onReplay}
+            >
               Play again
             </Button>
             <Button id="player-end-back" onClick={back}>

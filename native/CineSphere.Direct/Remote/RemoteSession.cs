@@ -156,12 +156,14 @@ public sealed class RemoteSession : IDisposable
     }
     public void ReportNativeInput(string value) { lock (gate) nativeInput = RemoteProtocol.Limit(value, 512); }
     public void ReportProviderPage(string value) { lock (gate) providerPage = RemoteProtocol.Limit(value, 1024); }
+    public Action<HostProviderContext, HostPlayback>? ProviderProgress { get; set; }
     public void ReportProviderPlayback(HostPlayback value)
     {
         lock (gate)
         {
             if (mode != "provider")
                 return;
+            if (activeContext != null) ProviderProgress?.Invoke(activeContext, value);
             playback = value.Present
                 ? new { playing = value.Playing, time = Math.Max(0, value.Time), duration = Math.Max(0, value.Duration), muted = value.Muted }
                 : null;
@@ -349,6 +351,12 @@ public sealed class RemoteSession : IDisposable
             return new { commands, paired = phones.Count > 0 && active, hostRevision = Revision(), protocolVersion = RemoteProtocol.Version };
         }
         if (verb != "POST") throw new RemoteRequestError(404);
+        if (path == "/tv/device-connect")
+        {
+            if (!active || device is not NetworkDeviceControls network) throw new RemoteRequestError(409);
+            network.BeginAuthorization();
+            return new { accepted = true };
+        }
         if (path == "/tv/pairing")
         {
             if (!active || mode != "app") throw new RemoteRequestError(409);
@@ -517,7 +525,7 @@ public sealed class RemoteSession : IDisposable
         {
             volume = null;
         }
-        return new { volume, canPowerOff = device.PowerAvailable };
+        return new { volume, canPowerOff = device.PowerAvailable, error = (device as NetworkDeviceControls)?.LastError, remoteStatus = (device as NetworkDeviceControls)?.RemoteStatus };
     }
     // The stream endpoint authenticates once, then keeps the token it was opened
     // with so a revoke or replacement ends the old connection even if the phone
@@ -737,6 +745,7 @@ public sealed class RemoteSession : IDisposable
             nativeInput,
             providerPage,
             health = HealthSnapshot(),
+            device = DeviceSnapshot(),
             // Compatibility: older TV builds show a single name.
             phoneName = phones.Count == 1 ? phones[0].Name : "",
             phones = listed,

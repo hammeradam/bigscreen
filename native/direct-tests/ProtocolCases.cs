@@ -147,7 +147,7 @@ internal static class ProtocolCases
         check(await Post(new { type = "cast", action = "play", titleType = "movie", titleId = 0, hostRevision = revision }) == HttpStatusCode.BadRequest, "a non-positive title id is rejected");
         check(await Post(new { type = "cast", action = "play", titleType = "tv", titleId = 1, season = 0, episode = 1, hostRevision = revision }) == HttpStatusCode.BadRequest, "a non-positive season is rejected");
         server.UpdateProviderState("Provider");
-        check(await Post(new { type = "cast", action = "play", titleType = "movie", titleId = 550, hostRevision = revision }) == HttpStatusCode.BadRequest, "provider mode rejects a cast");
+        check(await Post(new { type = "cast", action = "play", titleType = "movie", titleId = 550, hostRevision = revision }) == HttpStatusCode.OK, "provider mode accepts a replacement cast");
     }
 
     private static async Task PhoneAssets(Action<bool, string> check)

@@ -1,4 +1,11 @@
 import { useState } from "react";
+import {
+  ArrowLeft,
+  Clapperboard,
+  Compass,
+  Gamepad2,
+  ShieldCheck,
+} from "lucide-react";
 import { Browse } from "./components/Browse";
 import { DeviceControls } from "./components/DeviceControls";
 import { Dpad } from "./components/Dpad";
@@ -14,6 +21,7 @@ import { useRemote } from "./useRemote";
 export default function App() {
   const remote = useRemote();
   const [view, setView] = useState<"remote" | "browse">("remote");
+  const [browseOpened, setBrowseOpened] = useState(false);
   const provider = remote.status?.mode === "provider";
   const playback = remote.status?.playback ?? null;
   const playbackStatus = playback
@@ -21,32 +29,71 @@ export default function App() {
     : provider
       ? "Native provider · cursor controls available"
       : "TV navigation";
+  const errorMessage = (
+    <p id="error" role="alert">
+      {remote.error}
+    </p>
+  );
   return (
     <main>
-      <header>
-        <span className="eyebrow">CINESPHERE DIRECT</span>
-        <h1>Your cinema remote.</h1>
-        <p id="connection" role="status">
-          {remote.connection}
-        </p>
-        <p
-          id="link"
-          className={remote.link ? `link ${remote.link.quality}` : "link"}
-          hidden={!remote.link}
+      <header className="phone-header">
+        <div className="phone-brand">
+          <span className="phone-brand-mark" aria-hidden="true">
+            <Clapperboard />
+          </span>
+          <div>
+            <span className="eyebrow">CINESPHERE DIRECT</span>
+            <h1>Cinema remote</h1>
+          </div>
+        </div>
+        <div
+          className={`connection-strip ${remote.connected ? "is-connected" : ""}`}
         >
-          {remote.link
-            ? remote.link.quality === "lost"
-              ? "Connection lost"
-              : remote.link.quality === "live"
-                ? "Live"
-                : `${remote.link.ms} ms`
-            : ""}
-        </p>
+          <p id="connection" role="status">
+            {remote.connection}
+          </p>
+          <p
+            id="link"
+            className={remote.link ? `link ${remote.link.quality}` : "link"}
+            hidden={!remote.link}
+          >
+            {remote.link
+              ? remote.link.quality === "lost"
+                ? "Connection lost"
+                : remote.link.quality === "live"
+                  ? "Live"
+                  : `${remote.link.ms} ms`
+              : ""}
+          </p>
+        </div>
       </header>
-      <p className="notice">
-        Use only on trusted Wi-Fi. This local HTTP connection is unencrypted,
-        including text and tokens you send.
-      </p>
+      <details className="connection-info" open={!remote.controlsVisible}>
+        <summary>
+          <ShieldCheck size={16} aria-hidden="true" /> Local connection{" "}
+          <span>Privacy details</span>
+        </summary>
+        <p className="notice">
+          Use only on trusted Wi-Fi. This local HTTP connection is unencrypted,
+          including text and tokens you send.
+        </p>
+      </details>
+      <section
+        className="connection-recovery"
+        aria-label="Connection recovery"
+        hidden={
+          !remote.reconnectVisible && !(!remote.connected && remote.error)
+        }
+      >
+        {remote.reconnectVisible && <h2>Reconnect to your TV</h2>}
+        {!remote.connected && errorMessage}
+        <button
+          id="reconnect"
+          hidden={!remote.reconnectVisible}
+          onClick={remote.actions.reconnect}
+        >
+          Reconnect
+        </button>
+      </section>
       <Pairing
         visible={remote.pairingVisible}
         disabled={remote.pairDisabled}
@@ -65,29 +112,51 @@ export default function App() {
             aria-pressed={view === "remote"}
             onClick={() => setView("remote")}
           >
-            Remote
+            <Gamepad2 size={19} aria-hidden="true" /> Remote
           </button>
           <button
             id="view-browse"
             aria-pressed={view === "browse"}
-            onClick={() => setView("browse")}
+            onClick={() => {
+              setBrowseOpened(true);
+              setView("browse");
+            }}
           >
-            Browse
+            <Compass size={19} aria-hidden="true" /> Browse
           </button>
         </div>
       )}
-      {remote.controlsVisible && view === "browse" ? (
-        <Browse
-          mode={remote.status?.mode ?? "app"}
+      {remote.controlsVisible && browseOpened && (
+        <div hidden={view !== "browse"}>
+          <Browse
+            mode={remote.status?.mode ?? "app"}
+            command={remote.actions.command}
+          />
+        </div>
+      )}
+      <section
+        id="controls"
+        hidden={!remote.controlsVisible || view !== "remote"}
+      >
+        <TextEntry
+          status={remote.status}
+          disabled={!remote.connected}
           command={remote.actions.command}
         />
-      ) : (
-        <section id="controls" hidden={!remote.controlsVisible}>
+        <div className="navigation-controls">
           <div className="screen">
             <span>ON YOUR TV</span>
             <h2 id="title">{remote.status?.title || "CineSphere"}</h2>
             <p id="playback-status">{playbackStatus}</p>
           </div>
+          <Playback
+            playback={playback}
+            seekValue={remote.seekValue}
+            seekMax={remote.seekMax}
+            seekTime={remote.seekTime}
+            disabled={!remote.connected}
+            actions={remote.actions}
+          />
           <LayoutSwitch
             layout={remote.layout}
             disabled={!remote.connected}
@@ -110,36 +179,24 @@ export default function App() {
             disabled={!remote.connected}
             onClick={() => void remote.actions.key("Escape")}
           >
-            Back
+            <ArrowLeft size={19} aria-hidden="true" /> Back
           </button>
-          <TextEntry
-            status={remote.status}
-            disabled={!remote.connected}
-            command={remote.actions.command}
-          />
-          <NowPlayingCard
-            nowPlaying={remote.status?.nowPlaying ?? null}
-            playback={playback}
-            seekValue={remote.seekValue}
-            seekMax={remote.seekMax}
-            disabled={!remote.connected}
-            onNext={() => void remote.actions.command({ type: "next" })}
-          />
-          <DeviceControls
-            device={remote.status?.device ?? null}
-            disabled={!remote.connected}
-            command={remote.actions.command}
-          />
-          <Playback
-            playback={playback}
-            seekValue={remote.seekValue}
-            seekMax={remote.seekMax}
-            seekTime={remote.seekTime}
-            disabled={!remote.connected}
-            actions={remote.actions}
-          />
-        </section>
-      )}
+        </div>
+        <NowPlayingCard
+          nowPlaying={remote.status?.nowPlaying ?? null}
+          playback={playback}
+          seekValue={remote.seekValue}
+          seekMax={remote.seekMax}
+          disabled={!remote.connected}
+          onNext={() => void remote.actions.command({ type: "next" })}
+        />
+        <DeviceControls
+          error={remote.error}
+          device={remote.status?.device ?? null}
+          disabled={!remote.connected}
+          command={remote.actions.command}
+        />
+      </section>
       <button
         id="disconnect"
         className="subtle wide"
@@ -148,19 +205,10 @@ export default function App() {
       >
         Disconnect phone
       </button>
-      <button
-        id="reconnect"
-        hidden={!remote.reconnectVisible}
-        onClick={remote.actions.reconnect}
-      >
-        Reconnect
-      </button>
       <p id="notice" role="status" hidden={!remote.notice}>
         {remote.notice}
       </p>
-      <p id="error" role="alert">
-        {remote.error}
-      </p>
+      {remote.connected && errorMessage}
     </main>
   );
 }

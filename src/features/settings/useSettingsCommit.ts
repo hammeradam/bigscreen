@@ -10,11 +10,20 @@ export function useSettingsCommit(
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const request = useRef<AbortController>();
+  const returnFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (busy) return;
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    if (target?.isConnected && document.activeElement === document.body)
+      target.focus({ preventScroll: true });
+  }, [busy]);
   useEffect(() => () => request.current?.abort(), []);
   const commit = async (next: Preferences) => {
     if (busy) return;
     const controller = new AbortController();
     request.current = controller;
+    returnFocus.current = document.activeElement as HTMLElement | null;
     setBusy(true);
     setNotice("");
     try {

@@ -3,6 +3,13 @@ import { isDirectHost } from "../../platform/runtime";
 import type { Preferences } from "../../types";
 import { PhoneConnectButton } from "../phone/PhoneConnectButton";
 import { Button } from "../../components/UI";
+const providerHelp = {
+  vidsrc:
+    "Opens by title ID without a stream URL, using an unsandboxed, ad-supported external page. Remote control, availability and progress sync are unverified.",
+  native:
+    "Plays your saved video URL with the TV’s native controls. Add a source from a title’s details before playing.",
+  cinezo: "Uses the web-based player with full screen support.",
+};
 const toggles = [
   [
     "autoplay",
@@ -50,8 +57,13 @@ export function PlaybackSettings({
         {isDirectHost() && <PhoneConnectButton />}
       </div>
       <div className="provider-setting">
-        <label>Playback provider</label>
-        <div className="actions">
+        <h3 id="settings-provider-label">Playback provider</h3>
+        <div
+          className="actions"
+          role="group"
+          aria-labelledby="settings-provider-label"
+          aria-describedby="settings-provider-help"
+        >
           <Button
             id="settings-provider-vidsrc"
             disabled={busy}
@@ -92,11 +104,8 @@ export function PlaybackSettings({
             Cinezo player
           </Button>
         </div>
-        <p className="fine-print">
-          VidSrc opens by title ID without a stream URL. It uses an unsandboxed,
-          ad-supported external page. Remote control, availability and progress
-          sync are unverified. Native playback uses your saved video URL. Cinezo
-          player uses the web-based player with full screen support.
+        <p className="fine-print provider-help" id="settings-provider-help">
+          {providerHelp[preferences.playbackProvider]}
         </p>
       </div>
       {toggles.map(([key, label, description]) => (
@@ -104,6 +113,7 @@ export function PlaybackSettings({
           key={key}
           id={`settings-${key}`}
           className="setting-row"
+          aria-pressed={preferences[key]}
           disabled={busy}
           onClick={() => commit({ ...preferences, [key]: !preferences[key] })}
         >
@@ -113,16 +123,17 @@ export function PlaybackSettings({
           </span>
           <span
             className={`toggle ${preferences[key] ? "on" : ""}`}
-            aria-label={preferences[key] ? "On" : "Off"}
+            aria-hidden="true"
           >
             {preferences[key] && <Check size={16} />}
           </span>
         </Button>
       ))}
       <div className="setting-language">
-        <span>Catalog language</span>
+        <span id="settings-language-label">Catalog language</span>
         <Button
           id="settings-language"
+          aria-labelledby="settings-language-label settings-language-value"
           disabled={busy}
           onClick={() =>
             commit({
@@ -131,7 +142,9 @@ export function PlaybackSettings({
             })
           }
         >
-          {preferences.language === "en-US" ? "English" : "Magyar"}
+          <span id="settings-language-value">
+            {preferences.language === "en-US" ? "English" : "Magyar"}
+          </span>
         </Button>
       </div>
     </section>

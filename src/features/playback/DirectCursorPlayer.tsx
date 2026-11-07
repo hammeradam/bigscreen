@@ -27,6 +27,9 @@ function withTimeout<T>(value: Promise<T>): Promise<T | undefined> {
 }
 export function DirectCursorPlayer({
   url,
+  provider,
+  restart,
+  onStart,
   media,
   client,
   episode,
@@ -78,10 +81,9 @@ export function DirectCursorPlayer({
           })
         : null;
       if (!active || request.signal.aborted) return;
-      if (providerNext)
-        postNativeMessage(
-          providerContextMessage(launchId, media, episode, next),
-        );
+      postNativeMessage(providerContextMessage(launchId, media, episode, next));
+      await onStart?.(media, episode, provider, restart);
+      if (!active || request.signal.aborted) return;
       await launchCursorPlayer(url, {
         signal: request.signal,
         launchId,
@@ -94,7 +96,17 @@ export function DirectCursorPlayer({
       active = false;
       request.abort();
     };
-  }, [url, media, client, episode, attempt, queryClient]);
+  }, [
+    url,
+    media,
+    client,
+    episode,
+    attempt,
+    queryClient,
+    onStart,
+    provider,
+    restart,
+  ]);
   useEffect(() => {
     focusById(error ? "cursor-retry" : "cursor-back");
   }, [error, attempt]);

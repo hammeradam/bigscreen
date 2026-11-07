@@ -3,9 +3,32 @@ export type PendingSeek = { position: number; at: number };
 export const pendingSeekHoldMs = 1500;
 export const pendingSeekToleranceSeconds = 2;
 
+function wholeSeconds(seconds: number) {
+  return Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+}
+
 export function formatTime(seconds: number): string {
-  const whole = Math.floor(seconds || 0);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+  const whole = wholeSeconds(seconds);
+  const minutes = Math.floor(whole / 60);
+  const tail = String(whole % 60).padStart(2, "0");
+  return minutes >= 60
+    ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${tail}`
+    : `${minutes}:${tail}`;
+}
+
+export function describeTime(seconds: number): string {
+  const whole = wholeSeconds(seconds);
+  const units = [
+    [Math.floor(whole / 3600), "hour"],
+    [Math.floor((whole % 3600) / 60), "minute"],
+    [whole % 60, "second"],
+  ] as const;
+  return (
+    units
+      .filter(([value]) => value > 0)
+      .map(([value, unit]) => `${value} ${unit}${value === 1 ? "" : "s"}`)
+      .join(", ") || "0 seconds"
+  );
 }
 
 export function clampSeek(position: number, duration: number): number {

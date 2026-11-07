@@ -23,7 +23,9 @@
     "check:format": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx,mjs,html}\" \"scripts/*.mjs\" \"*.{json,ts,mjs}\" \".github/**/*.yml\"",
     "lint": "eslint . --max-warnings 0",
     "test:native": "node scripts/check-native.mjs",
-    "check": "npm run check:types && npm run lint && npm run check:format && npm test && npm run build && npm run test:browser && npm run test:direct && npm run test:native"
+    "check": "npm run check:types && npm run lint && npm run check:format && npm test && npm run build && npm run test:browser && npm run test:direct && npm run test:native",
+    "reminders:serve": "node server/reminders/main.ts",
+    "reminders:check": "node server/reminders/main.ts --check"
   },
   "keywords": [],
   "author": "",

@@ -77,7 +77,7 @@ export function PlayerControls({
       </div>
       {buffering && !error && (
         <div className="player-buffering" role="status">
-          <span className="spinner" />
+          <span className="spinner" aria-hidden="true" />
           Loading video…
         </div>
       )}
@@ -127,13 +127,14 @@ export function PlayerControls({
           <Button
             id="player-subtitles"
             className={subtitles ? "selected" : ""}
+            aria-pressed={subtitles}
             disabled={!source.subtitleUrl}
             onClick={onToggleSubtitles}
           >
             <Captions />
             Subtitles {subtitles ? "on" : "off"}
           </Button>
-          <Button id="player-mute" onClick={onToggleMute}>
+          <Button id="player-mute" aria-pressed={muted} onClick={onToggleMute}>
             {muted ? <VolumeX /> : <Volume2 />}
             {muted ? "Unmute" : "Mute"}
           </Button>

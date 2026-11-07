@@ -1,4 +1,6 @@
 import type { DirectStatus, NowPlaying } from "../../platform/directProtocol";
+import { describeTime } from "../core/playback";
+import { Poster } from "./Poster";
 
 export function NowPlayingCard({
   nowPlaying,
@@ -19,14 +21,7 @@ export function NowPlayingCard({
   return (
     <section id="now-playing">
       {nowPlaying.poster && (
-        <img
-          src={nowPlaying.poster}
-          alt=""
-          loading="lazy"
-          onError={(event) => {
-            event.currentTarget.hidden = true;
-          }}
-        />
+        <Poster src={nowPlaying.poster} className="now-playing-poster" />
       )}
       <div>
         <h3>{nowPlaying.title}</h3>
@@ -44,6 +39,7 @@ export function NowPlayingCard({
             aria-valuemin={0}
             aria-valuemax={seekMax}
             aria-valuenow={seekValue}
+            aria-valuetext={`${describeTime(seekValue)} of ${describeTime(seekMax)}`}
           >
             <span
               style={{

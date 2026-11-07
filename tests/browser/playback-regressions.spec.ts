@@ -45,6 +45,9 @@ test("Continue Watching uses the native source even when Cinezo is preferred", a
   await page.route("https://media.test/resume.mp4", () => {});
   await page.reload();
   await page.locator('[data-focus="continue-movie:693134"]').click();
+  await page
+    .getByRole("button", { name: "Continue watching", exact: true })
+    .click();
   await expect(
     page.getByRole("dialog", { name: "Playback source" }),
   ).toHaveCount(0);
@@ -183,6 +186,9 @@ test("native details resume directly while playback options still allow start ov
   await seedHistory(page, "native", "https://media.test/resume.mp4");
   await page.locator('[data-focus="hero-details"]').click();
   await page.locator('[data-focus="details-play"]').click();
+  await page
+    .getByRole("button", { name: "Continue watching", exact: true })
+    .click();
   await expect(page.locator("video")).toHaveAttribute(
     "src",
     "https://media.test/resume.mp4",
@@ -233,6 +239,9 @@ for (const provider of ["cinezo", "vidsrc"] as const) {
     await seedHistory(page, provider);
     await page.locator('[data-focus="hero-details"]').click();
     await page.locator('[data-focus="details-play"]').click();
+    await page
+      .getByRole("button", { name: "Continue watching", exact: true })
+      .click();
     const enter = page.getByRole("button", {
       name: "Watch fullscreen",
       exact: true,
@@ -287,6 +296,9 @@ for (const provider of ["cinezo", "vidsrc"] as const) {
     await page.clock.install();
     await page.locator('[data-focus="hero-details"]').click();
     await page.locator('[data-focus="details-play"]').click();
+    await page
+      .getByRole("button", { name: "Continue watching", exact: true })
+      .click();
     await page.clock.fastForward(13000);
     await expect(
       page.getByText("The provider is taking a while.", { exact: false }),
@@ -360,6 +372,9 @@ test("native playback publishes display-only now-playing to the host", async ({
   await page.route("https://media.test/resume.mp4", () => {});
   await page.reload();
   await page.locator('[data-focus="continue-movie:693134"]').click();
+  await page
+    .getByRole("button", { name: "Continue watching", exact: true })
+    .click();
   await expect(page.locator("video")).toHaveAttribute(
     "src",
     "https://media.test/resume.mp4",
@@ -386,3 +401,100 @@ test("native playback publishes display-only now-playing to the host", async ({
   expect(body).not.toContain("token");
   expect(body).not.toContain("fixture-token");
 });
+
+test("VidSrc launch URL includes the real saved timestamp", async ({
+  page,
+}) => {
+  await asDirectHost(page);
+  const urls: string[] = [];
+  await page.route("**/tv/status", (route) =>
+    route.fulfill({ json: { mode: "app", paired: false } }),
+  );
+  await page.route("**/tv/provider", (route) => {
+    urls.push(route.request().postDataJSON().url);
+    return route.fulfill({ json: { accepted: true } });
+  });
+  await seedHistory(page, "vidsrc");
+  await page.locator('[data-focus="hero-details"]').click();
+  await page.locator('[data-focus="details-play"]').click();
+  await page
+    .getByRole("button", { name: "Continue watching", exact: true })
+    .click();
+  await expect
+    .poll(() => urls[0])
+    .toBe("https://vidsrc.buzz/embed/movie/693134?autoplay=true&startAt=2");
+});
+
+for (const restart of [false, true]) {
+  test(`observed provider time imports after return and ${restart ? "restarts" : "resumes"} VidSrc`, async ({
+    page,
+  }) => {
+    await asDirectHost(page);
+    const urls: string[] = [];
+    await page.route("**/tv/status", (route) =>
+      route.fulfill({ json: { mode: "app", paired: false } }),
+    );
+    await page.route("**/tv/provider", (route) => {
+      urls.push(route.request().postDataJSON().url);
+      return route.fulfill({ json: { accepted: true } });
+    });
+    await page.route("**/tv/provider-progress", (route) =>
+      route.fulfill({
+        json: [
+          {
+            key: "movie:693134",
+            seconds: 125,
+            duration: 7200,
+            updatedAt: Date.now(),
+            watched: false,
+          },
+        ],
+      }),
+    );
+    await seedHistory(page, "vidsrc");
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const request = indexedDB.open("cinesphere", 1);
+          request.onsuccess = () => {
+            const db = request.result;
+            const tx = db.transaction("progress", "readwrite");
+            const store = tx.objectStore("progress");
+            const read = store.get("movie:693134");
+            read.onsuccess = () =>
+              store.put(
+                {
+                  ...read.result,
+                  provider: "vidsrc",
+                  positionKnown: false,
+                  seconds: 0,
+                  duration: 0,
+                  updatedAt: 1,
+                },
+                "movie:693134",
+              );
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+          };
+        }),
+    );
+    await page.reload();
+    await page.locator('[data-focus="continue-movie:693134"]').click();
+    await expect(
+      page.getByRole("dialog", { name: "Continue watching" }),
+    ).toContainText("2:05");
+    await page
+      .getByRole("button", {
+        name: restart ? "Start over" : "Continue watching",
+        exact: true,
+      })
+      .click();
+    await expect
+      .poll(() => urls[0])
+      .toBe(
+        `https://vidsrc.buzz/embed/movie/693134?autoplay=true&startAt=${restart ? 0 : 125}`,
+      );
+  });
+}

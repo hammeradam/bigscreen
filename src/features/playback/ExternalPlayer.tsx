@@ -4,6 +4,13 @@ import { constructCinezoUrl } from "../../lib/cinezo";
 import { WebPlayer } from "./WebPlayer";
 
 export function ExternalPlayer(props: {
+  onStart?: (
+    media: Media,
+    episode: Episode | undefined,
+    provider: "vidsrc" | "cinezo",
+  ) => Promise<void>;
+  startAt?: number;
+  restart?: boolean;
   media: Media;
   client: CatalogClient;
   episode?: Episode;
@@ -14,7 +21,12 @@ export function ExternalPlayer(props: {
     <WebPlayer
       {...props}
       provider="cinezo"
-      url={constructCinezoUrl(props.media, props.episode)}
+      url={
+        constructCinezoUrl(props.media, props.episode) +
+        ((props.startAt ?? 0) > 0 || props.restart
+          ? `?startAt=${props.restart ? 0 : Math.floor(props.startAt ?? 0)}`
+          : "")
+      }
     />
   );
 }

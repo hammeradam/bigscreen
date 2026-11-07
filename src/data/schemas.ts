@@ -64,6 +64,8 @@ export const episodeSchema = z.object({
 const key = z.string().regex(/^(movie|tv):[1-9]\d*(?::[1-9]\d*:[1-9]\d*)?$/);
 export const progressSchema = z
   .object({
+    provider: z.enum(["vidsrc", "cinezo"]).optional(),
+    positionKnown: z.boolean().optional(),
     key,
     media: mediaSchema,
     episode: episodeSchema.optional(),

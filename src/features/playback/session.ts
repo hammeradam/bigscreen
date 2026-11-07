@@ -25,4 +25,16 @@ export type PlaybackState =
       source: Source;
       restart: boolean;
     }
-  | { kind: "web"; target: PlayableTarget; provider: "cinezo" | "vidsrc" };
+  | {
+      kind: "web-resume";
+      target: PlayableTarget;
+      provider: "cinezo" | "vidsrc";
+      position: number;
+    }
+  | { kind: "resume"; target: PlayableTarget; source: Source; position: number }
+  | {
+      kind: "web";
+      target: PlayableTarget;
+      provider: "cinezo" | "vidsrc";
+      restart?: boolean;
+    };

@@ -1,7 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { searchQuery } from "./queries";
-import { Search as SearchIcon, Delete, ArrowLeft, X } from "lucide-react";
+import {
+  Search as SearchIcon,
+  Delete,
+  ArrowLeft,
+  X,
+  Check,
+} from "lucide-react";
 import type { ViewMemory } from "../../lib/viewMemory";
 import type { Media } from "../../types";
 import { CatalogClient } from "../../lib/tmdb";
@@ -102,7 +108,13 @@ export function Search({
       <div className={`search-layout ${keyboard ? "" : "keyboard-closed"}`}>
         {keyboard && (
           <section className="keyboard" aria-label="On-screen keyboard">
-            <div className="key-grid">
+            <div
+              className="key-grid"
+              role="group"
+              aria-label={
+                symbols ? "Accented characters" : "Letters and numbers"
+              }
+            >
               {keys.map((key) => (
                 <Button
                   key={key}
@@ -128,8 +140,14 @@ export function Search({
               </Button>
             </div>
             <div className="keyboard-actions">
-              <Button id="key-symbols" onClick={() => setSymbols(!symbols)}>
-                {symbols ? "ABC / 123" : "ÀÉÖ"}
+              <Button
+                id="key-symbols"
+                aria-pressed={symbols}
+                className={symbols ? "selected" : ""}
+                onClick={() => setSymbols(!symbols)}
+              >
+                <span>Accents</span>
+                {symbols && <Check size={20} aria-hidden="true" />}
               </Button>
               <Button id="key-done" className="primary" onClick={finish}>
                 Done
@@ -151,10 +169,11 @@ export function Search({
             </p>
           )}
           {loading ? (
-            <Loading />
+            <Loading label="Searching the catalog…" />
           ) : error ? (
             <Empty
               title="Search couldn’t load"
+              tone="error"
               action={
                 <Button id="search-retry" onClick={() => void result.refetch()}>
                   Try again
@@ -177,6 +196,7 @@ export function Search({
             </div>
           ) : (
             <Empty
+              icon={<SearchIcon size={48} />}
               title={
                 query
                   ? "No matching titles"

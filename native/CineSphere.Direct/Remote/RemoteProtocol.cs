@@ -19,6 +19,7 @@ public sealed class RemoteCommand
     public string? Direction { get; set; }
     public double Dx { get; set; }
     public double Dy { get; set; }
+    public bool? Restart { get; set; }
     public string? Action { get; set; }
     public string? TitleType { get; set; }
     public long? TitleId { get; set; }
@@ -86,6 +87,9 @@ public static class RemoteProtocol
             && (command.Episode is null || command.Episode is >= 1 and <= 1000)
             && (command.TitleType == "movie" || command.Action == "open" || (command.Season != null && command.Episode != null))
             && (command.TitleType == "tv" || (command.Season == null && command.Episode == null));
+        bool show = command.Type == "show" && command.TitleType == "tv" && command.TitleId is >= 1 and <= 1_000_000_000 &&
+            ((command.Action is "follow" or "unfollow" && command.Season == null && command.Episode == null) ||
+            (command.Action is "watched" or "unwatched" && command.Season is >= 1 and <= 1000 && command.Episode is >= 1 and <= 1000));
         bool text = command.Type == "text" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length <= TextLimit;
         bool insert = command.Type == "insert" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Text != null && command.Text.Length is > 0 and <= TextLimit;
         bool backspace = command.Type == "backspace" && command.FieldId != null && fieldIds.Contains(command.FieldId) && command.Count is int count && count is >= 1 and <= BackspaceLimit;
@@ -94,8 +98,8 @@ public static class RemoteProtocol
         bool volume = command.Type == "volume" && command.Action is "up" or "down" or "mute";
         bool power = command.Type == "power" && command.Action is "off";
         bool valid = mode == "provider"
-            ? key || next || transport || volume || power || command.Type == "click" || (command.Type == "pointer" && double.IsFinite(command.Dx) && double.IsFinite(command.Dy) && Math.Abs(command.Dx) <= 200 && Math.Abs(command.Dy) <= 200)
-            : key || next || transport || cast || text || insert || backspace || field || submit || volume || power;
+            ? key || next || transport || cast || volume || power || command.Type == "click" || (command.Type == "pointer" && double.IsFinite(command.Dx) && double.IsFinite(command.Dy) && Math.Abs(command.Dx) <= 200 && Math.Abs(command.Dy) <= 200)
+            : key || next || transport || cast || show || text || insert || backspace || field || submit || volume || power;
         if (!valid) throw new RemoteRequestError(400);
         // Drop irrelevant client properties, so secrets cannot hitchhike on navigation commands.
         if (command.Type is not ("text" or "insert")) command.Text = null;
@@ -104,7 +108,7 @@ public static class RemoteProtocol
         if (command.Type != "field") command.Direction = null;
         if (command.Type != "key") command.Key = null;
         if (command.Type != "position") command.Position = null;
-        if (command.Type is not ("cast" or "volume" or "power")) { command.Action = null; command.TitleType = null; command.TitleId = null; command.Season = null; command.Episode = null; }
+        if (command.Type is not ("cast" or "show" or "volume" or "power")) { command.Action = null; command.TitleType = null; command.TitleId = null; command.Season = null; command.Episode = null; }
     }
     public static bool HasRevision(JsonElement body) => body.ValueKind == JsonValueKind.Object && body.TryGetProperty("hostRevision", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _);
     public static long Revision(JsonElement body) => body.GetProperty("hostRevision").GetInt64();

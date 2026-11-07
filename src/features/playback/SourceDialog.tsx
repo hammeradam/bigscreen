@@ -4,6 +4,7 @@ import type { Episode, Media, Source } from "../../types";
 import { playbackKey } from "../../types";
 import { storage } from "../../lib/storage";
 import { validateMediaUrl } from "../../lib/media";
+import { focusById } from "../../lib/remote";
 import { Button, Modal, PlayIcon } from "../../components/UI";
 export function SourceDialog({
   media,
@@ -24,6 +25,9 @@ export function SourceDialog({
   const [subtitle, setSubtitle] = useState(existing?.subtitleUrl || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [invalidField, setInvalidField] = useState<"video" | "subtitle" | null>(
+    null,
+  );
   const active = useRef(true);
   useEffect(() => {
     active.current = true;
@@ -35,15 +39,40 @@ export function SourceDialog({
     active.current = false;
     onClose();
   };
+  const clearFieldError = (field: "video" | "subtitle") => {
+    if (invalidField !== field) return;
+    setInvalidField(null);
+    setError("");
+  };
+  const flagInvalid = (field: "video" | "subtitle", reason: unknown) => {
+    setInvalidField(field);
+    setError(messageOf(reason, "Enter a compatible HTTPS URL."));
+    focusById(field === "video" ? "source-url" : "source-subtitle");
+  };
   const submit = async (restart: boolean) => {
     if (busy) return;
+    setError("");
+    setInvalidField(null);
+    let videoUrl: string;
+    let subtitleUrl: string | undefined;
     try {
-      setBusy(true);
-      setError("");
+      videoUrl = validateMediaUrl(url);
+    } catch (reason) {
+      flagInvalid("video", reason);
+      return;
+    }
+    try {
+      subtitleUrl = subtitle.trim() ? validateMediaUrl(subtitle) : undefined;
+    } catch (reason) {
+      flagInvalid("subtitle", reason);
+      return;
+    }
+    setBusy(true);
+    try {
       const source = {
         key: playbackKey(media, episode),
-        url: validateMediaUrl(url),
-        subtitleUrl: subtitle.trim() ? validateMediaUrl(subtitle) : undefined,
+        url: videoUrl,
+        subtitleUrl,
       };
       await storage.setSource(source);
       if (active.current) start(source, restart);
@@ -56,6 +85,11 @@ export function SourceDialog({
       if (active.current) setBusy(false);
     }
   };
+  const errorMessage = error ? (
+    <p id="source-error" className="error-text source-field-error" role="alert">
+      {error}
+    </p>
+  ) : null;
   return (
     <Modal label="Playback source" initial="source-url" onClose={close}>
       <div className="eyebrow">YOUR PLAYBACK SOURCE</div>
@@ -65,7 +99,7 @@ export function SourceDialog({
           S{episode.season} E{episode.number} · {episode.title}
         </p>
       )}
-      <p>
+      <p id="source-help">
         TMDB provides artwork and information, not video streams. Add a
         compatible HTTPS video URL you have access to. MP4 is the initial
         target; codec support varies by TV.
@@ -76,10 +110,19 @@ export function SourceDialog({
         data-focus="source-url"
         type="url"
         autoComplete="off"
+        required
+        aria-invalid={invalidField === "video"}
+        aria-describedby={
+          invalidField === "video" ? "source-error" : "source-help"
+        }
         value={url}
-        onChange={(e) => setUrl(e.target.value)}
+        onChange={(e) => {
+          setUrl(e.target.value);
+          clearFieldError("video");
+        }}
         placeholder="https://your-media-host/movie.mp4"
       />
+      {invalidField === "video" && errorMessage}
       <label htmlFor="source-subtitle">
         Subtitle URL <span className="muted">optional · WebVTT</span>
       </label>
@@ -88,15 +131,18 @@ export function SourceDialog({
         data-focus="source-subtitle"
         type="url"
         autoComplete="off"
+        aria-invalid={invalidField === "subtitle"}
+        aria-describedby={
+          invalidField === "subtitle" ? "source-error" : undefined
+        }
         value={subtitle}
-        onChange={(e) => setSubtitle(e.target.value)}
+        onChange={(e) => {
+          setSubtitle(e.target.value);
+          clearFieldError("subtitle");
+        }}
         placeholder="https://your-media-host/subtitles.vtt"
       />
-      {error && (
-        <p className="error-text" role="alert">
-          {error}
-        </p>
-      )}
+      {invalidField !== "video" && errorMessage}
       <div className="actions">
         <Button
           id="source-play"

@@ -1,3 +1,5 @@
+using System;
+
 namespace CineSphere.Direct.Host;
 
 // The phone can adjust the TV's media volume and turn the screen off. The

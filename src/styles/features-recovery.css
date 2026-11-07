@@ -1,17 +1,25 @@
 .recovery-banner {
-  position: fixed;
-  bottom: 1rem;
-  left: 3rem;
-  right: 3rem;
-  z-index: 25;
+  /* Reserve space in the app instead of covering the controls being recovered. */
+  position: relative;
+  flex: 0 0 auto;
+  z-index: 3;
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 1rem;
-  border: 1px solid var(--accent);
+  margin: var(--space-sm) var(--page-gutter) var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border: var(--border-thin) solid var(--accent);
   border-radius: 0.5rem;
-  background: #14202c;
+  background: var(--surface-panel);
 }
 .recovery-banner > span {
   flex: 1;
+  min-width: 0;
+  font-size: var(--font-small);
+  line-height: 1.5;
+}
+.recovery-banner > * + * {
+  margin-left: var(--space-lg);
+}
+.recovery-banner .button {
+  font-size: var(--font-label);
 }

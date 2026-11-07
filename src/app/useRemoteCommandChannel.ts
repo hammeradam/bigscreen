@@ -9,12 +9,14 @@ export function useRemoteCommandChannel({
   enabled,
   onCast,
   onNext,
+  onShow,
 }: {
   registerDispatch: (dispatch: DispatchCommand) => void;
   setEnabled: (enabled: boolean) => void;
   enabled: boolean;
   onCast?: (command: RemoteCommand) => void | Promise<void>;
   onNext?: () => void | Promise<void>;
+  onShow?: (command: RemoteCommand) => void | Promise<void>;
 }) {
   const [, commitVersion] = useReducer((value: number) => value + 1, 0);
   const commitWaiters = useRef<Array<() => void>>([]);
@@ -56,13 +58,14 @@ export function useRemoteCommandChannel({
   );
   const dispatchRemote = useCallback(
     async (command: RemoteCommand) => {
-      await applyRemoteCommand(command, onCast, onNext);
+      if (command.type === "show") await onShow?.(command);
+      else await applyRemoteCommand(command, onCast, onNext);
       await commit();
       // Route focus is restored on a short timer. Wait for a focusable
       // destination before a later batched key acts on the wrong screen.
       if (command.type === "key") await waitForFocus();
     },
-    [commit, onCast, onNext, waitForFocus],
+    [commit, onCast, onNext, onShow, waitForFocus],
   );
   useLayoutEffect(
     () => registerDispatch(dispatchRemote),

@@ -70,7 +70,12 @@ async function dispatchPointer(
     { type, id, x, y },
   );
 }
-async function connect(tv: Page, browser: Browser, onboarding = false) {
+async function connect(
+  tv: Page,
+  browser: Browser,
+  onboarding = false,
+  phoneName = "Test phone",
+) {
   await tv.goto("/app/index.html");
   if (!onboarding) {
     await expect(tv.locator('[data-focus="hero-details"]')).toBeFocused();
@@ -100,12 +105,12 @@ async function connect(tv: Page, browser: Browser, onboarding = false) {
     sessionStorage.setItem("cinesphere-session", "stale-prior-session"),
   );
   await phone.goto(url.href);
-  await phone.getByLabel("Phone name").fill("Test phone");
+  await phone.getByLabel("Phone name").fill(phoneName);
   await phone.getByRole("button", { name: "Request connection" }).click();
   await expect(phone.locator("#confirmation")).toContainText(
     "Confirmation code:",
   );
-  await expect(tv.getByText("Test phone wants to connect")).toBeVisible();
+  await expect(tv.getByText(`${phoneName} wants to connect`)).toBeVisible();
   await tv.screenshot({ path: "artifacts/direct-pairing-tv.png" });
   await phone.screenshot({ path: "artifacts/direct-pairing-phone.png" });
   const code = await tv.locator(".phone-code").innerText();
@@ -180,6 +185,15 @@ test("real LAN server pairs by TV approval, sends search text and navigates Back
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(phone.locator("#text-controls")).toBeVisible();
   await expect(phone.locator("#field")).toHaveValue("search-input");
+  await expect(
+    phone.getByRole("button", { name: "Next field", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    phone.getByRole("button", { name: "Previous field", exact: true }),
+  ).toHaveCount(0);
+  await expect(phone.getByLabel("Text to send")).toHaveAccessibleDescription(
+    "Typing appears on your TV as you type.",
+  );
   await phone.getByLabel("Text to send").pressSequentially("dune");
   await expect(page.getByLabel("Search movies and TV shows")).toHaveValue(
     "dune",
@@ -225,6 +239,7 @@ test("live typing sends inserts, backspaces, field moves and submit", async ({
     )
     .toBe(2);
   await phone.getByRole("button", { name: "Next field" }).click();
+  await expect(input).toHaveAttribute("type", "url");
   await expect
     .poll(() => {
       const fields = commands.filter((entry) => entry.type === "field");
@@ -250,7 +265,16 @@ test("phone adjusts volume and confirms TV power off", async ({ browser }) => {
       canPowerOff: true,
     },
   });
-  const { context, phone, commands } = await openMockPhone(browser, state);
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    state,
+    undefined,
+    async (phone) => {
+      await phone.route("**/api/events", (route) =>
+        route.fulfill({ json: { unsupported: true } }),
+      );
+    },
+  );
   await phone.getByRole("button", { name: "Volume up" }).click();
   await expect
     .poll(() => commands.find((entry) => entry.type === "volume")?.action)
@@ -268,7 +292,25 @@ test("phone adjusts volume and confirms TV power off", async ({ browser }) => {
   await expect(
     phone.getByRole("button", { name: "Turn off", exact: true }),
   ).toBeVisible();
+  const cancel = phone.getByRole("button", { name: "Cancel", exact: true });
+  const power = phone.getByRole("button", { name: "Turn off TV", exact: true });
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(power).toBeFocused();
+  await power.click();
+  await cancel.press("Escape");
+  await expect(power).toBeFocused();
+  await phone.clock.install();
+  await power.click();
+  await phone.clock.fastForward(6100);
+  await expect(power).toBeFocused();
+  await power.click();
+  const volumeUp = phone.getByRole("button", { name: "Volume up" });
+  await volumeUp.focus();
+  await phone.clock.fastForward(6100);
+  await expect(volumeUp).toBeFocused();
   expect(commands.some((entry) => entry.type === "power")).toBe(false);
+  await power.click();
   await phone.getByRole("button", { name: "Turn off", exact: true }).click();
   await expect
     .poll(() => commands.find((entry) => entry.type === "power")?.action)
@@ -1148,7 +1190,7 @@ test("browse searches and casts a movie", async ({ browser }) => {
   );
   await phone.getByRole("button", { name: "Browse", exact: true }).click();
   await phone.getByLabel("Search the TV catalog").fill("alien");
-  await phone.getByRole("button", { name: /Alien/ }).click();
+  await phone.getByRole("button", { name: /^Alien/ }).click();
   await phone.getByRole("button", { name: "Play on TV" }).click();
   await expect(phone.getByText("Starting on TV…")).toBeVisible();
   await expect
@@ -1202,31 +1244,26 @@ test("browse resumes a show at its in-progress episode", async ({
   await context.close();
 });
 
-test("browse is disabled while the TV is in the player", async ({
+test("browse can replace a title while the TV is in the player", async ({
   browser,
 }) => {
-  const movieDetails = {
-    summary: movieSummary,
-    seasons: [],
-    progress: {},
-  };
-  const { context, phone } = await openMockPhone(
+  const { context, phone, commands } = await openMockPhone(
     browser,
     appState({ mode: "provider" }),
     undefined,
-    catalogRoutes(movieDetails),
+    catalogRoutes({ summary: movieSummary, seasons: [], progress: {} }),
   );
   await phone.getByRole("button", { name: "Browse", exact: true }).click();
-  await phone.getByRole("button", { name: /Alien/ }).click();
-  await expect(
-    phone.getByText("Return to CineSphere on the TV first."),
-  ).toBeVisible();
-  await expect(
-    phone.getByRole("button", { name: "Play on TV" }),
-  ).toBeDisabled();
-  await expect(
-    phone.getByRole("button", { name: "Open on TV" }),
-  ).toBeDisabled();
+  await phone.getByRole("button", { name: /^Alien/ }).click();
+  await phone.getByRole("button", { name: "Play on TV" }).click();
+  await expect
+    .poll(() => commands.find((command) => command.type === "cast"))
+    .toMatchObject({
+      action: "play",
+      titleType: "movie",
+      titleId: movieSummary.id,
+    });
+  await expect(phone.getByRole("button", { name: "Open on TV" })).toBeEnabled();
   await context.close();
 });
 
@@ -1572,8 +1609,10 @@ test("catalog retry keeps the search and explains one-character trending results
   await expect(
     phone.getByText("The catalog is unavailable right now.", { exact: true }),
   ).toBeVisible();
-  await phone.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(phone.getByRole("button", { name: /Alien/ })).toBeVisible();
+  const retry = phone.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(phone.getByRole("button", { name: /^Alien/ })).toBeVisible();
   await expect(query).toHaveValue("alien");
   expect(searches).toBe(2);
   await expect(
@@ -1589,5 +1628,621 @@ test("catalog retry keeps the search and explains one-character trending results
   await expect(
     phone.getByRole("heading", { name: "Trending now", exact: true }),
   ).toBeVisible();
+  await context.close();
+});
+
+test("catalog details restore the selected result and scroll position", async ({
+  browser,
+}) => {
+  const titles = Array.from({ length: 14 }, (_, i) => ({
+    id: i + 1,
+    type: "movie",
+    title: `Movie ${i + 1}`,
+    year: 2024,
+  }));
+  const { phone, context } = await openMockPhone(
+    browser,
+    appState(),
+    undefined,
+    async (phone) => {
+      await phone.route("**/api/events", (route) =>
+        route.fulfill({ json: { unsupported: true } }),
+      );
+      await phone.route("**/api/catalog/trending", (route) =>
+        route.fulfill({ json: { results: titles } }),
+      );
+      await phone.route("**/api/catalog/title?**", (route) =>
+        route.fulfill({
+          json: {
+            summary: titles[11],
+            overview: "A story for the TV.",
+            progress: {},
+          },
+        }),
+      );
+    },
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  const result = phone.getByRole("button", { name: /Movie 12/ });
+  await result.scrollIntoViewIfNeeded();
+  const position = await phone.evaluate(() => window.scrollY);
+  expect(position).toBeGreaterThan(300);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await result.click();
+    await expect(
+      phone.getByRole("heading", { name: "Movie 12", exact: true }),
+    ).toBeFocused();
+    expect(await phone.evaluate(() => window.scrollY)).toBe(0);
+    await phone
+      .getByRole("button", { name: "Back to results", exact: true })
+      .click();
+    await expect(result).toBeFocused();
+    expect(await phone.evaluate(() => window.scrollY)).toBeCloseTo(position, 0);
+  }
+  await context.close();
+});
+
+test("title and season failures retry locally without losing the chosen season", async ({
+  browser,
+}) => {
+  let detailLoads = 0,
+    seasonLoads = 0;
+  const summary = { id: 42, type: "tv", title: "A Series", year: 2024 };
+  const { phone, context } = await openMockPhone(
+    browser,
+    appState(),
+    undefined,
+    async (phone) => {
+      await phone.route("**/api/events", (route) =>
+        route.fulfill({ json: { unsupported: true } }),
+      );
+      await phone.route("**/api/catalog/trending", (route) =>
+        route.fulfill({ json: { results: [summary] } }),
+      );
+      await phone.route("**/api/catalog/title?**", (route) => {
+        detailLoads++;
+        return detailLoads === 1
+          ? route.fulfill({ status: 503, json: {} })
+          : route.fulfill({
+              json: {
+                summary,
+                seasons: [{ number: 2, name: "Season 2", episodeCount: 1 }],
+                progress: { "tv:42:2:1": { watched: false, updatedAt: 1 } },
+              },
+            });
+      });
+      await phone.route("**/api/catalog/season?**", (route) => {
+        expect(new URL(route.request().url()).searchParams.get("season")).toBe(
+          "2",
+        );
+        seasonLoads++;
+        return seasonLoads === 1
+          ? route.fulfill({ status: 503, json: {} })
+          : route.fulfill({
+              json: {
+                episodes: [
+                  { season: 2, number: 1, title: "Return", runtime: 50 },
+                ],
+              },
+            });
+      });
+    },
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone.getByRole("button", { name: /A Series/ }).click();
+  const retryDetails = phone.getByRole("button", {
+    name: "Retry title details",
+    exact: true,
+  });
+  await expect(retryDetails).toBeVisible();
+  await retryDetails.click();
+  const retryEpisodes = phone.getByRole("button", {
+    name: "Retry episodes",
+    exact: true,
+  });
+  await expect(retryEpisodes).toBeVisible();
+  await expect(phone.getByLabel("Season", { exact: true })).toHaveValue("2");
+  await retryEpisodes.click();
+  await expect(
+    phone.getByRole("button", { name: "E1 · Return", exact: true }),
+  ).toBeVisible();
+  await expect(phone.getByLabel("Season", { exact: true })).toBeFocused();
+  await expect(
+    phone.getByRole("button", { name: "Continue S2E1", exact: true }),
+  ).toBeEnabled();
+  expect(detailLoads).toBe(2);
+  expect(seasonLoads).toBe(2);
+  await context.close();
+});
+
+test("long playback clocks and seek values have readable duration context", async ({
+  browser,
+}) => {
+  const { phone, context } = await openMockPhone(
+    browser,
+    appState({
+      playback: { playing: true, time: 5400, duration: 9960, muted: false },
+      nowPlaying: { type: "movie", title: "A Long Film", hasNext: false },
+    }),
+    undefined,
+    async (phone) => {
+      await phone.route("**/api/events", (route) =>
+        route.fulfill({ json: { unsupported: true } }),
+      );
+    },
+  );
+  await expect(phone.locator("#seek-time")).toHaveText("1:30:00 / 2:46:00");
+  await expect(
+    phone.getByRole("slider", { name: "Playback position", exact: true }),
+  ).toHaveAttribute(
+    "aria-valuetext",
+    "1 hour, 30 minutes of 2 hours, 46 minutes",
+  );
+  await expect(
+    phone.getByRole("progressbar", { name: "Playback progress", exact: true }),
+  ).toHaveAttribute(
+    "aria-valuetext",
+    "1 hour, 30 minutes of 2 hours, 46 minutes",
+  );
+  await context.close();
+});
+
+for (const scale of [1, 2]) {
+  test(`long remembered phone names keep Forget inside the pairing dialog at ${scale}×`, async ({
+    page,
+    browser,
+  }) => {
+    await page.setViewportSize({ width: 1920 * scale, height: 1080 * scale });
+    const name = "A".repeat(80);
+    const { phone, context } = await connect(page, browser, false, name);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.locator('[data-focus="settings-largeText"]').click();
+    await page
+      .getByRole("button", { name: "Phone connected", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: "Connect your phone",
+      exact: true,
+    });
+    const forget = dialog.getByRole("button", {
+      name: `Forget ${name}`,
+      exact: true,
+    });
+    await expect(forget).toBeVisible();
+    const bounds = await dialog.boundingBox();
+    const button = await forget.boundingBox();
+    expect(button!.x + button!.width).toBeLessThanOrEqual(
+      bounds!.x + bounds!.width,
+    );
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await expect(dialog.locator(".phone-qr")).toHaveCount(1);
+    await page.screenshot({
+      path: `artifacts/tv-design-pass2/pairing-long-name-${scale}x.png`,
+    });
+    await forget.click();
+    await expect(phone.getByLabel("Phone name")).toBeVisible();
+    await context.close();
+  });
+}
+
+test("switching to Remote preserves the Browse query and open title", async ({
+  browser,
+}) => {
+  let searches = 0,
+    detailLoads = 0;
+  const summary = { id: 348, type: "movie", title: "Alien", year: 1979 };
+  const { phone, context } = await openMockPhone(
+    browser,
+    appState(),
+    undefined,
+    async (phone) => {
+      await phone.route("**/api/events", (route) =>
+        route.fulfill({ json: { unsupported: true } }),
+      );
+      await phone.route("**/api/catalog/trending", (route) =>
+        route.fulfill({ json: { results: [summary] } }),
+      );
+      await phone.route("**/api/catalog/search?**", (route) => {
+        searches++;
+        return route.fulfill({ json: { results: [summary] } });
+      });
+      await phone.route("**/api/catalog/title?**", (route) => {
+        detailLoads++;
+        return route.fulfill({
+          json: { summary, overview: "A crew in space.", progress: {} },
+        });
+      });
+    },
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone.getByLabel("Search the TV catalog").fill("alien");
+  await expect(
+    phone.getByRole("heading", { name: "Search results", exact: true }),
+  ).toBeVisible();
+  await phone.getByRole("button", { name: /^Alien/ }).click();
+  await expect(phone.getByText("A crew in space.")).toBeVisible();
+  await phone.getByRole("button", { name: "Remote", exact: true }).click();
+  await expect(phone.locator("#controls")).toBeVisible();
+  await expect(
+    phone.getByRole("heading", { name: "Alien", exact: true }),
+  ).toBeHidden();
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await expect(
+    phone.getByRole("heading", { name: "Alien", exact: true }),
+  ).toBeVisible();
+  await phone
+    .getByRole("button", { name: "Back to results", exact: true })
+    .click();
+  await expect(phone.getByLabel("Search the TV catalog")).toHaveValue("alien");
+  expect(searches).toBe(1);
+  expect(detailLoads).toBe(1);
+  await context.close();
+});
+
+test("the primary playback action follows TV state without losing focus", async ({
+  browser,
+}) => {
+  const playback = { playing: true, time: 60, duration: 120, muted: false };
+  const { phone, context, commands } = await openMockPhone(
+    browser,
+    appState({ playback }),
+    undefined,
+    async (phone) => {
+      await phone.route("**/api/events", (route) =>
+        route.fulfill({ json: { unsupported: true } }),
+      );
+    },
+  );
+  const pause = phone.getByRole("button", { name: "Pause", exact: true });
+  const play = phone.getByRole("button", { name: "Play", exact: true });
+  await expect(pause).toBeVisible();
+  await expect(play).toHaveCount(0);
+  await pause.click();
+  await expect.poll(() => commands[commands.length - 1]?.type).toBe("pause");
+  playback.playing = false;
+  await expect(play).toBeVisible();
+  await expect(play).toBeFocused();
+  await expect(pause).toHaveCount(0);
+  await play.click();
+  await expect.poll(() => commands[commands.length - 1]?.type).toBe("play");
+  playback.playing = true;
+  await expect(pause).toBeFocused();
+  await context.close();
+});
+
+test("phone library refreshes from the TV and casts the saved episode", async ({
+  browser,
+}) => {
+  let saved = [movieSummary];
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState(),
+    undefined,
+    async (page) => {
+      await catalogRoutes({ summary: movieSummary, progress: {} })(page);
+      await page.route("**/api/catalog/library", (route) =>
+        route.fulfill({
+          json: {
+            saved,
+            continuing: [
+              {
+                ...showSummary,
+                key: "tv:95396:2:3",
+                season: 2,
+                episode: 3,
+                seconds: 120,
+              },
+            ],
+          },
+        }),
+      );
+    },
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone.getByRole("button", { name: "My List", exact: true }).click();
+  await expect(phone.getByRole("button", { name: /^Alien/ })).toBeVisible();
+  await phone.getByRole("button", { name: "My List", exact: true }).click();
+  await phone
+    .getByRole("button", { name: "Play Alien on TV", exact: true })
+    .click();
+  await expect
+    .poll(() => commands.find((command) => command.type === "cast"))
+    .toMatchObject({ titleId: movieSummary.id, action: "play" });
+  await expect(phone.getByText("Starting Alien on TV…")).toBeVisible();
+  saved = [];
+  await phone.getByRole("button", { name: "Refresh library" }).click();
+  await expect(phone.getByText("No titles in this collection")).toBeVisible();
+  await phone
+    .getByRole("button", { name: "Continue Watching", exact: true })
+    .click();
+  await phone.route(
+    "**/api/command",
+    (route) => route.fulfill({ status: 409, json: { error: "busy" } }),
+    { times: 1 },
+  );
+  await phone
+    .getByRole("button", { name: "Play Severance season 2 episode 3 on TV" })
+    .click();
+  await phone
+    .getByRole("button", { name: "Continue watching", exact: true })
+    .click();
+  await expect(
+    phone.getByText("Could not start Severance. Try again."),
+  ).toBeVisible();
+  await phone
+    .getByRole("button", { name: "Play Severance season 2 episode 3 on TV" })
+    .click();
+  await phone.getByRole("button", { name: "Start over", exact: true }).click();
+  await expect
+    .poll(
+      () => commands.filter((command) => command.type === "cast").slice(-1)[0],
+    )
+    .toMatchObject({
+      titleId: showSummary.id,
+      season: 2,
+      episode: 3,
+      restart: true,
+      action: "play",
+    });
+  await context.close();
+});
+
+for (const viewport of [
+  { width: 390, height: 340 },
+  { width: 844, height: 220 },
+]) {
+  test(`text entry stays before the remote and submits in ${viewport.width}x${viewport.height}`, async ({
+    browser,
+  }) => {
+    const { context, phone, commands } = await openMockPhone(
+      browser,
+      appState({
+        fields: [
+          {
+            id: "search",
+            label: "Search with a long field description",
+            type: "text",
+          },
+          { id: "url", label: "URL", type: "url" },
+        ],
+      }),
+    );
+    await phone.setViewportSize(viewport);
+    await phone.emulateMedia({ reducedMotion: "reduce" });
+    const input = phone.getByLabel("Text to send");
+    const submit = phone.getByRole("button", { name: "Submit", exact: true });
+    await input.fill("a long search title to send to the TV");
+    await input.scrollIntoViewIfNeeded();
+    const fieldBox = await input.boundingBox();
+    const submitBox = await submit.boundingBox();
+    expect(fieldBox).not.toBeNull();
+    expect(submitBox).not.toBeNull();
+    expect(Math.abs(fieldBox!.y - submitBox!.y)).toBeLessThan(12);
+    expect(submitBox!.y + submitBox!.height).toBeLessThanOrEqual(
+      viewport.height,
+    );
+    expect(
+      await phone
+        .locator("#text-controls")
+        .evaluate((node) =>
+          Boolean(
+            node.compareDocumentPosition(
+              document.querySelector(".navigation-controls")!,
+            ) & Node.DOCUMENT_POSITION_FOLLOWING,
+          ),
+        ),
+    ).toBe(true);
+    expect(
+      await phone.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await submit.click();
+    await expect
+      .poll(() => commands.some((command) => command.type === "submit"))
+      .toBe(true);
+    await phone.getByRole("button", { name: "Next field" }).click();
+    await expect(phone.locator("#field")).toHaveValue("url");
+    await context.close();
+  });
+}
+
+test("a refused TV control shows its error beside the volume buttons", async ({
+  browser,
+}) => {
+  const { context, phone } = await openMockPhone(
+    browser,
+    appState({ device: { volume: null, canPowerOff: true } }),
+  );
+  await phone.route("**/api/command", (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        error: "device",
+        message: "Allow CineSphere Direct on the TV, then retry.",
+      },
+    }),
+  );
+  await phone.getByRole("button", { name: "Volume up" }).click();
+  await expect(
+    phone
+      .getByRole("status")
+      .filter({ hasText: "Allow CineSphere Direct on the TV, then retry." }),
+  ).toBeVisible();
+  await context.close();
+});
+
+test("observed provider progress offers Continue or Start over from the phone", async ({
+  browser,
+}) => {
+  const { context, phone, commands } = await openMockPhone(
+    browser,
+    appState({ mode: "provider" }),
+    undefined,
+    async (page) => {
+      await catalogRoutes({ summary: movieSummary, progress: {} })(page);
+      await page.route("**/api/catalog/library", (route) =>
+        route.fulfill({
+          json: {
+            saved: [],
+            continuing: [
+              {
+                ...movieSummary,
+                key: `movie:${movieSummary.id}`,
+                seconds: 125,
+                duration: 7200,
+                provider: "vidsrc",
+                positionKnown: true,
+              },
+            ],
+          },
+        }),
+      );
+    },
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone
+    .getByRole("button", { name: "Continue Watching", exact: true })
+    .click();
+  await phone
+    .getByRole("button", { name: "Play Alien on TV", exact: true })
+    .click();
+  await expect(
+    phone.getByRole("group", { name: "Continue watching", exact: true }),
+  ).toContainText("2:05");
+  await phone.getByRole("button", { name: "Start over", exact: true }).click();
+  await expect
+    .poll(() => commands.find((command) => command.type === "cast"))
+    .toMatchObject({ titleId: movieSummary.id, restart: true });
+  await context.close();
+});
+
+test("phone following updates the TV owned library", async ({
+  page,
+  browser,
+}) => {
+  const { phone, context } = await connect(page, browser);
+  const show = { type: "tv", id: 100088, title: "The Last of Us", year: 2023 };
+  await phone.route("**/api/catalog/trending", (route) =>
+    route.fulfill({ json: { results: [show] } }),
+  );
+  await phone.route("**/api/catalog/title**", async (route) => {
+    const following = await page.evaluate(async () => {
+      const req = indexedDB.open("cinesphere");
+      return new Promise<boolean>((resolve) => {
+        req.onsuccess = () => {
+          const db = req.result;
+          const read = db
+            .transaction("settings")
+            .objectStore("settings")
+            .get("show-follow:100088");
+          read.onsuccess = () => {
+            resolve(read.result?.following === true);
+            db.close();
+          };
+        };
+      });
+    });
+    await route.fulfill({
+      json: { summary: show, seasons: [], progress: {}, following },
+    });
+  });
+  await phone.route("**/api/catalog/season**", (route) =>
+    route.fulfill({ json: { episodes: [] } }),
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone.getByRole("button", { name: /The Last of Us/ }).click();
+  await phone.getByRole("button", { name: "Follow show", exact: true }).click();
+  await expect(
+    phone.getByRole("button", { name: "Unfollow show", exact: true }),
+  ).toBeVisible();
+  const record = await page.evaluate(
+    () =>
+      new Promise<{ following: boolean; remindersEnabled: boolean }>(
+        (resolve) => {
+          const req = indexedDB.open("cinesphere");
+          req.onsuccess = () => {
+            const db = req.result;
+            const read = db
+              .transaction("settings")
+              .objectStore("settings")
+              .get("show-follow:100088");
+            read.onsuccess = () => {
+              resolve(read.result);
+              db.close();
+            };
+          };
+        },
+      ),
+  );
+  expect(record).toMatchObject({ following: true, remindersEnabled: true });
+  await phone
+    .getByRole("button", { name: "Unfollow show", exact: true })
+    .click();
+  await expect(
+    phone.getByRole("button", { name: "Follow show", exact: true }),
+  ).toBeVisible();
+  await context.close();
+});
+
+test("phone watched controls update durable TV episode history", async ({
+  page,
+  browser,
+}) => {
+  const { phone, context } = await connect(page, browser);
+  const show = { type: "tv", id: 100088, title: "The Last of Us" };
+  await phone.route("**/api/catalog/trending", (route) =>
+    route.fulfill({ json: { results: [show] } }),
+  );
+  await phone.route("**/api/catalog/title**", async (route) => {
+    const watched = await page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const req = indexedDB.open("cinesphere");
+          req.onsuccess = () => {
+            const db = req.result;
+            const record = db
+              .transaction("settings")
+              .objectStore("settings")
+              .get("episode-history:tv:100088:1:1");
+            record.onsuccess = () => {
+              resolve(record.result?.watched === true);
+              db.close();
+            };
+          };
+        }),
+    );
+    await route.fulfill({
+      json: {
+        summary: show,
+        seasons: [{ number: 1, name: "Season 1", episodeCount: 1 }],
+        progress: watched
+          ? { "tv:100088:1:1": { watched: true, updatedAt: 1 } }
+          : {},
+      },
+    });
+  });
+  await phone.route("**/api/catalog/season**", (route) =>
+    route.fulfill({
+      json: {
+        episodes: [
+          { season: 1, number: 1, title: "Episode 1", airDate: "2023-01-01" },
+        ],
+      },
+    }),
+  );
+  await phone.getByRole("button", { name: "Browse", exact: true }).click();
+  await phone.getByRole("button", { name: /The Last of Us/ }).click();
+  await phone
+    .getByRole("button", { name: "Mark episode watched", exact: true })
+    .click();
+  await expect(phone.locator(".episode .watched")).toHaveText("Watched");
+  await phone.locator(".episode").first().click();
+  await phone
+    .getByRole("button", { name: "Mark episode unwatched", exact: true })
+    .click();
+  await expect(phone.locator(".episode .watched")).toHaveCount(0);
   await context.close();
 });

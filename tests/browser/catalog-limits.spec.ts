@@ -65,6 +65,8 @@ for (const scale of [1, 2]) {
     );
     await page.goto("/");
     await page.getByRole("button", { name: "Movies", exact: true }).click();
+    // Do not mistake the pending initial page for a request to load page two.
+    await expect(page.locator(".catalog-grid .media-card")).toHaveCount(20);
     const results: Record<string, Awaited<ReturnType<typeof measure>>> = {};
     for (const pages of [1, 10, 50]) {
       await loadPages(page, pages);

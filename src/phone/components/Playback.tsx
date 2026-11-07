@@ -1,5 +1,14 @@
+import {
+  Play,
+  Pause,
+  Volume2,
+  VolumeX,
+  RotateCcw,
+  RotateCw,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { DirectStatus } from "../../platform/directProtocol";
+import { describeTime } from "../core/playback";
 import type { RemoteActions } from "../useRemote";
 
 export function Playback({
@@ -45,24 +54,26 @@ export function Playback({
           step={1}
           value={seekValue}
           aria-label="Playback position"
+          aria-valuetext={`${describeTime(seekValue)} of ${describeTime(seekMax)}`}
           disabled={disabled}
         />
         <span id="seek-time">{seekTime}</span>
       </div>
       <div className="row">
         <button
-          data-command="play"
+          className="primary playback-toggle"
+          data-command={playback?.playing ? "pause" : "play"}
           disabled={disabled}
-          onClick={() => void actions.command({ type: "play" })}
+          onClick={() =>
+            void actions.command({ type: playback?.playing ? "pause" : "play" })
+          }
         >
-          Play
-        </button>
-        <button
-          data-command="pause"
-          disabled={disabled}
-          onClick={() => void actions.command({ type: "pause" })}
-        >
-          Pause
+          {playback?.playing ? (
+            <Pause size={22} aria-hidden="true" />
+          ) : (
+            <Play size={22} aria-hidden="true" />
+          )}
+          {playback?.playing ? "Pause" : "Play"}
         </button>
       </div>
       <div className="row">
@@ -72,7 +83,7 @@ export function Playback({
           disabled={disabled}
           onClick={() => void actions.command({ type: "seek", delta: -10 })}
         >
-          −10 sec
+          <RotateCcw size={18} aria-hidden="true" /> −10 sec
         </button>
         <button
           data-command="seek"
@@ -80,14 +91,21 @@ export function Playback({
           disabled={disabled}
           onClick={() => void actions.command({ type: "seek", delta: 10 })}
         >
-          +10 sec
+          <RotateCw size={18} aria-hidden="true" /> +10 sec
         </button>
         <button
           data-command="mute"
+          aria-label="Mute video audio"
+          aria-pressed={playback?.muted ?? false}
           disabled={disabled}
           onClick={() => void actions.command({ type: "mute" })}
         >
-          Mute / unmute
+          {playback?.muted ? (
+            <VolumeX size={18} aria-hidden="true" />
+          ) : (
+            <Volume2 size={18} aria-hidden="true" />
+          )}
+          {playback?.muted ? "Video muted" : "Mute video"}
         </button>
       </div>
     </section>

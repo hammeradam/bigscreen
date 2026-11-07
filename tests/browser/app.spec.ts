@@ -343,6 +343,12 @@ test("up next only appears for a configured next source and its countdown can be
     page.getByRole("button", { name: "Play next", exact: true }),
   ).toBeVisible();
   await expect(page.getByText(/Starts in \d+ seconds/)).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Up next", exact: true }),
+  ).toContainText("Infected");
+  await expect(
+    page.getByRole("button", { name: "Play next", exact: true }),
+  ).toHaveAccessibleDescription(/Season 1.*Episode 2.*Infected/);
   await page.getByRole("button", { name: "Stay here" }).click();
   await expect(page.getByRole("button", { name: "Play again" })).toBeFocused();
   await expect(page.getByText(/Starts in \d+ seconds/)).not.toBeVisible();
@@ -415,4 +421,33 @@ test("saving a settings preference does not jump focus to the token field", asyn
   await expect(language).toHaveText("Magyar");
   await page.waitForTimeout(250);
   await expect(page.locator('[data-focus="settings-token"]')).not.toBeFocused();
+});
+
+test("source validation points to the invalid field without a duplicate banner", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await page.locator('[data-focus="hero-details"]').click();
+  await page.locator('[data-focus="details-play"]').click();
+  const video = page.getByLabel("Video URL", { exact: true });
+  const subtitle = page.locator('[data-focus="source-subtitle"]');
+  const play = page.locator('[data-focus="source-play"]');
+  await video.fill("http://media.test/video.mp4");
+  await play.click();
+  await expect(video).toHaveAttribute("aria-invalid", "true");
+  await expect(video).toBeFocused();
+  await expect(video).toHaveAttribute("aria-describedby", "source-error");
+  await expect(page.locator(".error-banner")).toHaveCount(0);
+  await video.fill("https://media.test/video.mp4");
+  await subtitle.fill("ftp://media.test/subtitles.vtt");
+  await play.click();
+  await expect(video).toHaveAttribute("aria-invalid", "false");
+  await expect(subtitle).toHaveAttribute("aria-invalid", "true");
+  await expect(subtitle).toBeFocused();
+  await expect(subtitle).toHaveAttribute("aria-describedby", "source-error");
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "HTTPS",
+  );
+  await expect(page.locator(".error-banner")).toHaveCount(0);
 });

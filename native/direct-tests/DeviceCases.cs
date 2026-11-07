@@ -29,6 +29,24 @@ internal static class DeviceCases
 {
     public static async Task Run(Action<bool, string> check)
     {
+        var handler = new VolumeService();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:9197") };
+        var network = new NetworkDeviceControls(Path.GetTempPath(), http);
+        check(network.Volume() == new DeviceVolume(14, 100, false), "network volume reads TV output volume and mute");
+        network.AdjustVolume("mute");
+        check(network.Volume()!.Muted && handler.Level == 14, "network mute preserves the audible level");
+        network.AdjustVolume("up");
+        check(handler.Level == 15 && network.Volume()!.Muted, "network volume adjustment preserves TV mute");
+        network.AdjustVolume("mute");
+        check(!network.Volume()!.Muted && handler.Level == 15, "network unmute restores the current output level");
+        var keys = new List<string>();
+        using var failedHttp = new HttpClient(new FailedVolumeService()) { BaseAddress = new Uri("http://127.0.0.1:9197") };
+        var fallback = new NetworkDeviceControls(Path.GetTempPath(), failedHttp, keys.Add);
+        fallback.AdjustVolume("up");
+        fallback.AdjustVolume("down");
+        fallback.AdjustVolume("mute");
+        fallback.PowerOff();
+        check(keys.SequenceEqual(new[] { "KEY_VOLUP", "KEY_VOLDOWN", "KEY_MUTE", "KEY_POWEROFF" }), "unavailable volume service falls back to TV remote keys, including discrete power off");
         var device = new FakeDeviceControls();
         using var fixture = new DirectFixture(device: device);
         var token = await fixture.Pair(check);
@@ -68,4 +86,24 @@ internal static class DeviceCases
         check(refusedBody.GetProperty("error").GetString() == "device" && refusedBody.GetProperty("message").GetString()!.Length > 0, "a refused device command explains why");
         check(!blocked.PowerCalled, "unavailable power is never invoked");
     }
+}
+
+internal sealed class VolumeService : HttpMessageHandler
+{
+    public int Level = 14;
+    private bool muted;
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        string action = request.Headers.GetValues("SOAPACTION").Single().Split('#')[1].Trim('"');
+        var doc = System.Xml.Linq.XDocument.Parse(await request.Content!.ReadAsStringAsync());
+        if (action == "SetVolume") Level = int.Parse(doc.Descendants().Single(e => e.Name.LocalName == "DesiredVolume").Value);
+        if (action == "SetMute") muted = doc.Descendants().Single(e => e.Name.LocalName == "DesiredMute").Value == "1";
+        string result = action == "GetVolume" ? $"<CurrentVolume>{Level}</CurrentVolume>" : action == "GetMute" ? $"<CurrentMute>{(muted ? 1 : 0)}</CurrentMute>" : "";
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<Envelope><Body>" + result + "</Body></Envelope>") };
+    }
+}
+
+internal sealed class FailedVolumeService : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("Unavailable") });
 }

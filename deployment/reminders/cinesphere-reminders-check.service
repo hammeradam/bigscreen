@@ -1,0 +1,11 @@
+[Unit]
+Description=Check followed TV shows for new episodes
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/cinesphere
+ExecStart=/usr/bin/docker compose -f deployment/reminders/compose.yaml run --rm checker
+TimeoutStartSec=15min

@@ -32,19 +32,23 @@ export function PhonePairingDialog({
     forget,
   } = usePhoneRemote();
   const [qr, setQr] = useState("");
+  const [qrError, setQrError] = useState(false);
   const pending = status?.pending;
   const phones = status?.phones ?? [];
   const visible =
     direct && enabled && (open || Boolean(pending && pending.id !== dismissed));
   useEffect(() => {
     setQr("");
+    setQrError(false);
     if (!status?.pairing?.url) return;
     let active = true;
     void QRCode.toDataURL(status.pairing.url, { width: 512, margin: 2 })
       .then((value) => {
         if (active) setQr(value);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setQrError(true);
+      });
     return () => {
       active = false;
     };
@@ -126,9 +130,17 @@ export function PhonePairingDialog({
           )}
           {status?.pairing ? (
             <div className="phone-pairing">
-              {qr && (
-                <img src={qr} alt="Scan with your phone to request pairing" />
-              )}
+              <div className="phone-qr" aria-busy={!qr && !qrError}>
+                {qr ? (
+                  <img src={qr} alt="Scan with your phone to request pairing" />
+                ) : (
+                  <p role="status">
+                    {qrError
+                      ? "QR code unavailable. Select New pairing code to try again."
+                      : "Preparing QR code…"}
+                  </p>
+                )}
+              </div>
               <div>
                 <p>
                   Scan the QR code, then compare and approve the code shown on

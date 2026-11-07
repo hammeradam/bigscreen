@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Check } from "lucide-react";
 import type { Preferences } from "../../types";
 import { isDirectHost } from "../../platform/runtime";
 import { Button, Modal } from "../../components/UI";
@@ -21,7 +22,11 @@ export function PlaybackSetup({
       onClose={cancel}
     >
       <h2>Set up playback</h2>
-      <p>
+      <div className="playback-setup-progress" aria-hidden="true">
+        <span className="complete" />
+        <span className={step === 2 ? "complete" : ""} />
+      </div>
+      <p className="playback-setup-step">
         Step {step} of 2 ·{" "}
         {step === 1 ? "Choose how you watch" : "Try your player"}
       </p>
@@ -31,30 +36,57 @@ export function PlaybackSetup({
             Native playback uses a video URL you provide and saves viewing
             progress. Web players open a third-party page for the title.
           </p>
-          <div className="actions">
+          <div
+            className="playback-choices"
+            role="group"
+            aria-label="Playback provider"
+          >
             {(["native", "cinezo", "vidsrc"] as const).map((value) => (
               <Button
                 key={value}
                 id={`setup-${value}`}
                 aria-pressed={provider === value}
-                className={provider === value ? "selected" : ""}
+                className={`setup-provider ${provider === value ? "selected" : ""}`}
+                aria-label={
+                  value === "native"
+                    ? "Native player"
+                    : value === "cinezo"
+                      ? "Cinezo"
+                      : "VidSrc"
+                }
+                aria-describedby={`setup-${value}-help`}
                 onClick={() => setProvider(value)}
               >
-                {value === "native"
-                  ? "Native player"
-                  : value === "cinezo"
-                    ? "Cinezo"
-                    : "VidSrc"}
+                <span className="choice-title">
+                  <strong>
+                    {value === "native"
+                      ? "Native player"
+                      : value === "cinezo"
+                        ? "Cinezo"
+                        : "VidSrc"}
+                  </strong>
+                  {provider === value && <Check size={24} aria-hidden="true" />}
+                </span>
+                <small id={`setup-${value}-help`}>
+                  {value === "native"
+                    ? "Use your own HTTPS video URL."
+                    : "Open an external web player."}
+                </small>
               </Button>
             ))}
           </div>
-          <Button
-            id="setup-next"
-            className="primary"
-            onClick={() => setStep(2)}
-          >
-            Next
-          </Button>
+          <div className="actions">
+            <Button
+              id="setup-next"
+              className="primary"
+              onClick={() => setStep(2)}
+            >
+              Next
+            </Button>
+            <Button id="setup-cancel" onClick={cancel}>
+              Cancel
+            </Button>
+          </div>
         </>
       ) : (
         <>
@@ -87,14 +119,14 @@ export function PlaybackSetup({
                 }
               }}
             >
-              Save and try player
+              {busy ? "Saving…" : "Save and try player"}
+            </Button>
+            <Button id="setup-cancel" onClick={cancel}>
+              Cancel
             </Button>
           </div>
         </>
       )}
-      <Button id="setup-cancel" onClick={cancel}>
-        Cancel
-      </Button>
     </Modal>
   );
 }

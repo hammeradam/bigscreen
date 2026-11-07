@@ -22,7 +22,16 @@ test("watched status persists and Continue Watching can undo marking watched", a
   );
   await page.reload();
   await page.locator('[data-focus="continue-manage"]').click();
+  await expect(
+    page.locator('[data-focus="mark-movie:693134"]'),
+  ).toHaveAccessibleName("Mark Dune: Part Two as watched");
   await page.locator('[data-focus="mark-movie:693134"]').click();
+  await expect(
+    page.getByRole("button", { name: "Undo marking watched", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".continue-shelf [role=status]")).toHaveText(
+    "Marked Dune: Part Two as watched",
+  );
   await expect(
     page.locator('[data-focus="continue-movie:693134"]'),
   ).toHaveCount(0);
@@ -160,7 +169,24 @@ test("playback setup cancels safely and tries the selected native player", async
     page.getByRole("dialog", { name: "Set up playback" }),
   ).toHaveCount(0);
   await page.locator('[data-focus="details-play"]').click();
-  await page.locator('[data-focus="setup-native"]').click();
+  const choices = page.getByRole("group", {
+    name: "Playback provider",
+    exact: true,
+  });
+  await expect(choices).toBeVisible();
+  for (const provider of ["cinezo", "vidsrc", "native"]) {
+    const choice = choices.locator(`[data-focus="setup-${provider}"]`);
+    await choice.click();
+    await expect(choice).toHaveAttribute("aria-pressed", "true");
+    await expect(choice).toBeFocused();
+    await expect(choices.getByRole("button", { pressed: true })).toHaveCount(1);
+    await expect(choice).toHaveAccessibleDescription(
+      /video URL|external web player/,
+    );
+  }
+  await page.locator('[data-focus="setup-next"]').click();
+  await page.locator('[data-focus="setup-previous"]').click();
+  await expect(page.locator('[data-focus="setup-native"]')).toBeFocused();
   await page.locator('[data-focus="setup-next"]').click();
   await page.locator('[data-focus="setup-open"]').click();
   await expect(page.getByLabel("Video URL", { exact: true })).toBeVisible();

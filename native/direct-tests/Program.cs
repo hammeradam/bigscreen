@@ -37,7 +37,10 @@ async Task<HttpResponseMessage> Send(string path, object? body = null, string? t
 async Task<JsonElement> Json(HttpResponseMessage response) { Check(response.IsSuccessStatusCode, "HTTP success: " + await response.Content.ReadAsStringAsync()); return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone(); }
 try
 {
+    await ShowReminderCases.Run(Check);
     HostCases.Run(Check);
+    ProviderProgressCases.Run(Check);
+    await ProviderProgressCases.Integration(Check);
     HostOwnershipCases.Run(Check);
     await JournalCases.Run(Check);
     await ProtocolCases.Run(Check);

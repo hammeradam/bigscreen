@@ -2,12 +2,16 @@
   margin-top: var(--space-md);
   margin-bottom: var(--space-md);
 }
+/* Inline text nodes use the icon margin; wrapped labels use sibling spacing. */
 .button > svg + * {
-  margin-left: var(--space-sm);
+  margin-left: 0;
 }
 
 .button > svg {
   margin-right: var(--space-sm);
+}
+.button > svg:last-child:not(:first-child) {
+  margin-right: 0;
 }
 .embed-page {
   width: 100%;
@@ -88,6 +92,15 @@
   border-bottom: var(--border-thin) solid #ffffff15;
   padding-bottom: var(--space-lg);
   margin-bottom: var(--space-sm);
+}
+.provider-setting h3 {
+  font-size: var(--font-label);
+  font-weight: 600;
+  margin-bottom: var(--space-sm);
+}
+.provider-setting > p {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
 }
 .provider-setting .actions {
   margin-top: var(--space-sm);

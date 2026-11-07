@@ -28,3 +28,32 @@ Choose Native player in Settings, or Use native player from the embed toolbar. T
 ## Stream URL automation
 
 No stream extraction is needed for the documented embed flow, and no extractor was added. The reviewed public interface is an embed API, not a direct HLS/MP4 resolver. A future native-TV source adapter should use a documented media-source API with stable playback URLs and explicit access information. Scraping rotating or protected player internals would not provide a dependable no-backend integration.
+
+## Saved VidSrc launch position — 2026-11-07
+
+VidSrc URLs now include `startAt=<whole seconds>` when the title/episode has a
+saved unfinished position; unknown positions omit it. Completed entries restart
+without forwarding their old end position. This is documented by
+[VidSrc's published API](https://vidsrc.sh/vidsrc/docs/). The configured .buzz
+mirror could not be verified against that documentation, so honoring the query
+on the physical TV remains pending user sign-off. A browser regression confirms
+the actual Direct launch URL contains the saved timestamp. This does not add
+ongoing VidSrc progress capture.
+
+## Observed provider progress — 2026-11-07
+
+Direct now uses the same top-level HTML video observations for the phone's live
+seek bar and saved progress. Samples are bound to the current native navigation
+generation and trusted title/episode context; non-finite, absent or impossible
+readings do not overwrite saved progress. Native app-private data persists valid
+readings periodically and flushes on pause/return. The app imports newer readings
+into IndexedDB on return/startup, without restoring removed entries or overriding
+newer local edits. The phone library overlays the same observed positions.
+
+Known provider positions offer Continue / Start over on phone and TV. The native
+host also interprets `startAt` as a seek target for the accessible video, uses the
+same currentTime setter as the phone seek control, and saves the resulting
+observed position after confirmation. This does not rely solely on the provider
+honoring that URL parameter. If no top-level video is reachable, no new progress
+is invented and the last valid position is retained. Physical provider behavior
+still requires user sign-off.

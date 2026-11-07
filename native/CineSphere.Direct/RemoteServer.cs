@@ -8,6 +8,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using CineSphere.Direct.Catalog;
@@ -43,10 +44,17 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     private DateTimeOffset addressesRefreshedAt = DateTimeOffset.MinValue;
     private Task? acceptTask;
 
+    private readonly ProviderProgressStore providerProgress;
+    private readonly ShowReminderService showReminders;
+    private JsonElement? library;
+    public void SetLibrary(JsonElement value) { lock (gate) library = value.Clone(); }
+
     public CrashJournal? Diagnostics { get; set; }
 
-    public RemoteServer(string appDirectory, string phoneDirectory, int port = 9376, string? advertiseHost = null, Func<DateTimeOffset>? clock = null, Func<IPAddress[]>? addresses = null, TimeSpan? responseTimeout = null, ICatalogSource? catalog = null, IPhoneSessionStore? store = null, IDeviceControls? device = null)
+    public RemoteServer(string appDirectory, string phoneDirectory, int port = 9376, string? advertiseHost = null, Func<DateTimeOffset>? clock = null, Func<IPAddress[]>? addresses = null, TimeSpan? responseTimeout = null, ICatalogSource? catalog = null, IPhoneSessionStore? store = null, IDeviceControls? device = null, string? progressDirectory = null)
     {
+        providerProgress = new ProviderProgressStore(progressDirectory);
+        showReminders = new ShowReminderService(progressDirectory);
         this.catalog = catalog;
         this.appDirectory = Path.GetFullPath(appDirectory);
         this.phoneDirectory = Path.GetFullPath(phoneDirectory);
@@ -56,6 +64,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         this.addressSource = addresses ?? DiscoverAddresses;
         this.responseTimeout = responseTimeout ?? TimeSpan.FromSeconds(5);
         session = new RemoteSession(this.clock, () => $"http://{this.advertiseHost}:{this.port}", store, device);
+        session.ProviderProgress = providerProgress.Record;
         RefreshAddresses();
         listener.Prefixes.Add($"http://*:{port}/");
     }
@@ -69,6 +78,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         }
         shutdown.Cancel();
         session.Dispose();
+        showReminders.Dispose();
         listener.Close();
         // One shutdown budget shared by the accept loop and active requests.
         var deadline = Stopwatch.StartNew();
@@ -86,6 +96,16 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             idle.Dispose();
         }
     }
+    private bool IsFollowing(long id)
+    {
+        lock(gate)
+        {
+            if(library.HasValue && library.Value.TryGetProperty("follows",out var values) && values.ValueKind == JsonValueKind.Array)
+                foreach(var value in values.EnumerateArray())
+                    if(value.TryGetProperty("seriesId",out var series) && series.TryGetInt64(out var number) && number==id && value.TryGetProperty("following",out var followed)) return followed.ValueKind==JsonValueKind.True;
+            return false;
+        }
+    }
     private async Task<object> CatalogRoute(HttpListenerRequest request)
     {
         string? authorization = request.Headers["Authorization"];
@@ -98,6 +118,25 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         session.Touch(authorization);
         if (request.HttpMethod != "GET")
             throw new RemoteRequestError(405);
+        if (request.Url!.AbsolutePath == "/api/catalog/library")
+        {
+            lock (gate)
+            {
+                var result = library.HasValue ? JsonNode.Parse(library.Value.GetRawText())! : JsonNode.Parse("{\"saved\":[],\"continuing\":[]}")!;
+                var positions = providerProgress.Snapshot().ToDictionary(p => p.Key);
+                var list = result["continuing"]!.AsArray();
+                for (int i = list.Count - 1; i >= 0; i--)
+                {
+                    var item = list[i]!;
+                    string key = item["key"]?.GetValue<string>() ?? "";
+                    if (!positions.TryGetValue(key, out var position)) continue;
+                    if (item["updatedAt"] != null && item["updatedAt"]!.GetValue<long>() >= position.UpdatedAt) continue;
+                    if (position.Watched) { list.RemoveAt(i); continue; }
+                    item["seconds"] = position.Seconds; item["duration"] = position.Duration; item["positionKnown"] = true;
+                }
+                return result;
+            }
+        }
         var auth = session.CatalogAuth;
         if (auth == null || auth.Token.Length == 0 || catalog == null)
             throw new RemoteRequestError(409, new { error = "catalog" });
@@ -128,6 +167,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                     genres = details.Genres,
                     runtime = details.Runtime,
                     seasons = details.Seasons,
+                    following = type == "tv" && IsFollowing(id),
                     progress = ProgressFor(type, id)
                 };
             }
@@ -153,6 +193,9 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         foreach (var entry in session.Progress)
             if (entry.Key == type + ":" + id || entry.Key.StartsWith(prefix, StringComparison.Ordinal))
                 result[entry.Key] = new { watched = entry.Watched, updatedAt = entry.UpdatedAt };
+        foreach (var entry in providerProgress.Snapshot().Where(entry => !session.Progress.Any(p => p.Key == entry.Key && p.UpdatedAt >= entry.UpdatedAt)))
+            if (entry.Key == type + ":" + id || entry.Key.StartsWith(prefix, StringComparison.Ordinal))
+                result[entry.Key] = new { watched = entry.Watched, updatedAt = entry.UpdatedAt };
         return result;
     }
     public long HostRevision => session.HostRevision;
@@ -168,8 +211,8 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     public void ActivateProviderContext(string launchId) => session.ActivateProviderContext(launchId);
     public void SetCatalogAuth(HostCatalogAuth? value) => session.SetCatalogAuth(value);
     public void SetProgress(IReadOnlyList<HostProgressEntry> value) => session.SetProgress(value);
-    public void SetActive(bool value) => session.SetActive(value);
-    public void SetAppMode() => session.SetAppMode();
+    public void SetActive(bool value) { if (!value) providerProgress.Flush(); session.SetActive(value); }
+    public void SetAppMode() { providerProgress.Flush(); session.SetAppMode(); }
     public void UpdateProviderState(string value) => session.UpdateProviderState(value);
     public bool TryDequeueExit() => session.TryDequeueExit();
     public bool TryDequeueNative(out RemoteCommand command) => session.TryDequeueNative(out command);
@@ -320,8 +363,12 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                     RefreshAddressesIfStale();
                 if (path == "/tv/pairing" && request.HttpMethod == "POST")
                     RefreshAddresses();
-                object result = path.StartsWith("/api/catalog/", StringComparison.Ordinal)
+                object result = tv && path.StartsWith("/tv/reminders/", StringComparison.Ordinal)
+                    ? await showReminders.Route(path, body).ConfigureAwait(false)
+                    : path.StartsWith("/api/catalog/", StringComparison.Ordinal)
                     ? await CatalogRoute(request).ConfigureAwait(false)
+                    : path == "/tv/provider-progress" && request.HttpMethod == "GET"
+                        ? providerProgress.Snapshot()
                     : path == "/tv/diagnostics"
                         ? Diagnostics?.Snapshot() ?? new { available = false }
                         : path == "/tv/build"

@@ -14,7 +14,12 @@ export default [
     ],
   },
   {
-    files: ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "*.ts"],
+    files: [
+      "src/**/*.{ts,tsx}",
+      "tests/**/*.{ts,tsx}",
+      "server/**/*.ts",
+      "*.ts",
+    ],
     languageOptions: {
       parser: babelParser,
       parserOptions: {

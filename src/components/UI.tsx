@@ -4,7 +4,7 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from "react";
-import { Film, Play, BookmarkCheck } from "lucide-react";
+import { Film, Play, BookmarkCheck, CircleAlert } from "lucide-react";
 import type { Media, Progress } from "../types";
 import { image } from "../lib/tmdb";
 import { focusById } from "../lib/remote";
@@ -61,6 +61,7 @@ export function Card({
   saved,
   progress,
   wide = false,
+  disabled = false,
 }: {
   media: Media;
   id: string;
@@ -68,12 +69,23 @@ export function Card({
   saved?: boolean;
   progress?: Progress;
   wide?: boolean;
+  disabled?: boolean;
 }) {
+  const episodeLabel = progress?.episode
+    ? `S${progress.episode.season} · E${progress.episode.number} · `
+    : "";
+  const metadata = progress
+    ? `${episodeLabel}${progress.provider ? "Open player" : progress.duration > 0 ? `${Math.max(0, Math.ceil((progress.duration - progress.seconds) / 60))} min left` : "Resume playback"}`
+    : `${media.year} · ${media.type === "tv" ? "Series" : "Movie"}`;
+  const metadataId = `${id}-metadata`;
+  const savedId = `${id}-saved`;
   return (
     <button
       className={`media-card ${wide ? "wide" : ""}`}
+      disabled={disabled}
       data-focus={id}
       onClick={open}
+      aria-describedby={`${metadataId}${saved ? ` ${savedId}` : ""}`}
       aria-label={
         progress
           ? `Resume ${media.title}${progress.episode ? `, season ${progress.episode.season}, episode ${progress.episode.number}` : ""}`
@@ -86,25 +98,26 @@ export function Card({
           alt={media.title}
         />
         {saved && (
-          <span className="saved-badge">
-            <BookmarkCheck size={22} />
+          <span className="saved-badge" id={savedId}>
+            <BookmarkCheck size={22} aria-hidden="true" />
+            <span className="sr-only">In My List</span>
           </span>
         )}
-        {progress && (
-          <div className="card-progress">
-            <i
-              style={{
-                width: `${progress.duration > 0 ? Math.max(0, Math.min(100, (progress.seconds / progress.duration) * 100)) : 0}%`,
-              }}
-            />
-          </div>
-        )}
+        {progress &&
+          (!progress.provider || progress.positionKnown) &&
+          progress.duration > 0 && (
+            <div className="card-progress" aria-hidden="true">
+              <i
+                style={{
+                  width: `${progress.duration > 0 ? Math.max(0, Math.min(100, (progress.seconds / progress.duration) * 100)) : 0}%`,
+                }}
+              />
+            </div>
+          )}
       </div>
       <span className="card-title">{media.title}</span>
-      <span className="card-meta">
-        {progress
-          ? `${progress.episode ? `S${progress.episode.season} · E${progress.episode.number} · ` : ""}${Math.max(0, Math.ceil((progress.duration - progress.seconds) / 60))} min left`
-          : `${media.year} · ${media.type === "tv" ? "Series" : "Movie"}`}
+      <span className="card-meta" id={metadataId}>
+        {metadata}
       </span>
     </button>
   );
@@ -134,24 +147,35 @@ export function Empty({
   title,
   children,
   action,
+  icon,
+  tone = "neutral",
 }: {
   title: string;
   children: ReactNode;
   action?: ReactNode;
+  icon?: ReactNode;
+  tone?: "neutral" | "error";
 }) {
   return (
-    <div className="empty">
-      <Film size={48} />
+    <div className={`empty ${tone === "error" ? "empty-error" : ""}`}>
+      <div className="empty-icon" aria-hidden="true">
+        {icon ||
+          (tone === "error" ? <CircleAlert size={48} /> : <Film size={48} />)}
+      </div>
       <h2>{title}</h2>
       <p>{children}</p>
       {action}
     </div>
   );
 }
-export function Loading() {
+export function Loading({
+  label = "Finding your next great watch…",
+}: {
+  label?: string;
+}) {
   return (
     <div className="loading" role="status">
-      <span className="spinner" /> Finding your next great watch…
+      <span className="spinner" aria-hidden="true" /> {label}
     </div>
   );
 }
@@ -167,9 +191,12 @@ export function Modal({
   onClose: () => void;
 }) {
   useEffect(() => {
-    const previous = (document.activeElement as HTMLElement)?.dataset.focus;
+    const previousElement = document.activeElement as HTMLElement;
+    const previous = previousElement?.dataset.focus;
     return () => {
-      setTimeout(() => focusById(previous), 0);
+      setTimeout(() => {
+        if (previous && previousElement.isConnected) focusById(previous);
+      }, 0);
     };
   }, []);
   useEffect(() => {

@@ -15,3 +15,7 @@ native/**/obj/
 # Bundled web builds for the native Direct edition
 native/CineSphere.Direct/res/app/
 native/CineSphere.Direct/res/phone/
+
+# Local episode reminder service data
+reminders.sqlite*
+deployment/reminders/reminders.env

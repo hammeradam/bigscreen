@@ -1,3 +1,6 @@
+import { storage } from "../../lib/storage";
+import { ShowSeasonActions } from "../shows/ShowSeasonActions";
+import { ShowTracking } from "../shows/ShowTracking";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { detailsQuery, seasonQuery } from "./queries";
@@ -46,6 +49,15 @@ export function Details({
   markWatched: (media: Media, episode?: Episode) => Promise<void>;
   onSeasonChange?: (season: number) => void;
 }) {
+  const historyResult = useQuery({
+    queryKey: [
+      "library",
+      "episode-history",
+      progress.map((p) => `${p.key}:${p.updatedAt}:${p.watched}`).join("|"),
+    ],
+    queryFn: () => storage.episodeHistory(),
+    enabled: media.type === "tv",
+  });
   const detailResult = useQuery(detailsQuery(client, media));
   const details = detailResult.data ?? media;
   const busy = detailResult.isPending;
@@ -79,7 +91,9 @@ export function Details({
   const continuationError = continuationResult.error;
   const isSaved = saved.has(mediaKey(media));
   return (
-    <main className="details-page scroll-page">
+    <main
+      className={`details-page scroll-page ${details.backdrop ? "" : "no-backdrop"}`}
+    >
       <div
         className="detail-background"
         style={{
@@ -149,6 +163,13 @@ export function Details({
               {isSaved ? <Check /> : <BookmarkPlus />}
               {isSaved ? "In My List" : "My List"}
             </Button>
+            {details.type === "tv" && (
+              <ShowTracking
+                media={details}
+                client={client}
+                progress={progress}
+              />
+            )}
             {details.type === "movie" && (
               <Button
                 id="details-watched"
@@ -210,7 +231,7 @@ export function Details({
           <section className="episodes">
             <div className="section-heading">
               <h2>Episodes</h2>
-              <div className="season-switch">
+              <div className="season-switch" role="group" aria-label="Season">
                 {(
                   details.seasons || [
                     { number: 1, name: "Season 1", episodes: 0 },
@@ -220,6 +241,7 @@ export function Details({
                     key={s.number}
                     id={`season-${s.number}`}
                     className={season === s.number ? "selected" : ""}
+                    aria-pressed={season === s.number}
                     onClick={() => {
                       setSeason(s.number);
                       onSeasonChange?.(s.number);
@@ -230,11 +252,17 @@ export function Details({
                 ))}
               </div>
             </div>
+            <ShowSeasonActions
+              key={`${media.id}:${season}`}
+              media={details}
+              episodes={episodes}
+            />
             {episodeBusy ? (
-              <Loading />
+              <Loading label="Loading episodes…" />
             ) : episodeError ? (
               <Empty
                 title="Episodes couldn’t load"
+                tone="error"
                 action={
                   <Button
                     id="episode-retry"
@@ -252,11 +280,24 @@ export function Details({
                   const p = progress.find(
                     (p) => p.key === playbackKey(details, episode),
                   );
+                  const watched =
+                    historyResult.data?.find(
+                      (item) => item.key === playbackKey(details, episode),
+                    )?.watched ?? (p ? isWatched(p) : false);
+                  const viewingState = watched
+                    ? "Watched"
+                    : p
+                      ? p.duration > 0
+                        ? `${Math.max(0, Math.ceil((p.duration - p.seconds) / 60))} min left`
+                        : "Resume playback"
+                      : "";
                   return (
                     <div key={episode.id} className="episode-item">
                       <button
                         className="episode-card"
                         data-focus={`episode-${episode.number}`}
+                        aria-label={`${p && !watched ? "Resume" : "Play"} season ${episode.season}, episode ${episode.number}: ${episode.title}`}
+                        aria-describedby={`episode-${episode.number}-meta`}
                         key={episode.id}
                         onClick={() => play(details, episode)}
                       >
@@ -268,21 +309,32 @@ export function Details({
                           <span className="episode-number">
                             {episode.number.toString().padStart(2, "0")}
                           </span>
-                          {p && (
-                            <div className="card-progress">
+                          {p && (watched || p.duration > 0) && (
+                            <div className="card-progress" aria-hidden="true">
                               <i
                                 style={{
-                                  width: `${isWatched(p) ? 100 : Math.min(100, (p.seconds / (p.duration || 1)) * 100)}%`,
+                                  width: `${watched ? 100 : Math.max(0, Math.min(100, (p.seconds / p.duration) * 100))}%`,
                                 }}
                               />
                             </div>
                           )}
                         </div>
                         <strong>{episode.title}</strong>
-                        <span className="muted">
+                        <span
+                          className="episode-meta muted"
+                          id={`episode-${episode.number}-meta`}
+                        >
                           {episode.runtime
                             ? `${episode.runtime} min`
                             : "Runtime unavailable"}
+                          {viewingState && (
+                            <>
+                              {" · "}
+                              <span className="episode-state">
+                                {viewingState}
+                              </span>
+                            </>
+                          )}
                         </span>
                       </button>
                     </div>

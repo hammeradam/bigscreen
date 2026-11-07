@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, BookmarkPlus } from "lucide-react";
 import type { Media } from "../../types";
 import { mediaKey } from "../../types";
 import { Button, Card, Empty } from "../../components/UI";
@@ -15,7 +15,10 @@ export function MyListPage({
     <main className="page scroll-page">
       <div className="eyebrow">SAVED FOR A GOOD EVENING</div>
       <h1>
-        My List<span className="title-count">{saved.length}</span>
+        My List
+        <span className="title-count">
+          {saved.length} {saved.length === 1 ? "title" : "titles"}
+        </span>
       </h1>
       <p className="page-description">Your next great watch, saved.</p>
       {saved.length ? (
@@ -33,9 +36,11 @@ export function MyListPage({
       ) : (
         <Empty
           title="Make room for your favorites"
+          icon={<BookmarkPlus size={48} />}
           action={
             <Button id="empty-browse" className="primary" onClick={browse}>
-              Explore movies <ArrowRight size={22} />
+              <span>Explore movies</span>{" "}
+              <ArrowRight size={22} aria-hidden="true" />
             </Button>
           }
         >

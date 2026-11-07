@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   catalogTokenMessage,
+  libraryMessage,
   progressMessage,
   providerContextMessage,
 } from "../src/features/phone/handover";
@@ -135,4 +136,66 @@ describe("phone handover messages", () => {
     expect(parsed.nowPlaying.title).toBe("T".repeat(160));
     expect(parsed.nowPlaying.episodeTitle).toBe("t".repeat(160));
   });
+});
+
+it("publishes saved titles and only unfinished playback, newest first", () => {
+  const parsed = JSON.parse(
+    libraryMessage(
+      [media],
+      [
+        entry({ seconds: 20, updatedAt: 1 }),
+        entry({ seconds: 100, updatedAt: 3 }),
+        entry({
+          key: "tv:2:3:4",
+          seconds: 30,
+          updatedAt: 2,
+          episode: { season: 3, number: 4 } as Episode,
+        }),
+      ],
+    ),
+  );
+  expect(parsed.saved[0]).toMatchObject({ id: 1, title: "Alien" });
+  expect(parsed.saved[0]).not.toHaveProperty("overview");
+  expect(parsed.continuing.map((item: { key: string }) => item.key)).toEqual([
+    "tv:2:3:4",
+    "movie:1",
+  ]);
+  expect(parsed.continuing[0]).toMatchObject({ season: 3, episode: 4 });
+  expect(JSON.parse(libraryMessage([], [])).saved).toEqual([]);
+});
+
+it("includes external player bookmarks with unknown timestamps in Continue Watching", () => {
+  const bookmark = entry({
+    seconds: 0,
+    duration: 0,
+    watched: false,
+    provider: "vidsrc",
+  });
+  expect(JSON.parse(libraryMessage([], [bookmark])).continuing).toHaveLength(1);
+  expect(
+    JSON.parse(libraryMessage([], [{ ...bookmark, watched: true }])).continuing,
+  ).toEqual([]);
+});
+
+it("includes durable watched history in the host projection after resume cleanup", () => {
+  const payload = JSON.parse(
+    progressMessage([], [{ key: "tv:10:1:1", watched: true, updatedAt: 1 }]),
+  );
+  expect(payload.entries).toEqual([
+    { key: "tv:10:1:1", watched: true, updatedAt: 1 },
+  ]);
+});
+it("projects only public following fields to the paired-phone library", () => {
+  const value = {
+    seriesId: 10,
+    following: true,
+    remindersEnabled: true,
+    revision: 3,
+    token: "private",
+  };
+  const payload = JSON.parse(libraryMessage([], [], [value]));
+  expect(payload.follows).toEqual([
+    { seriesId: 10, following: true, remindersEnabled: true },
+  ]);
+  expect(JSON.stringify(payload)).not.toContain("private");
 });

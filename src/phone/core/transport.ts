@@ -56,6 +56,12 @@ export async function request(
           409,
           false,
         );
+      if (response.status === 409 && payload?.error === "device")
+        throw new PhoneRequestError(
+          payload.message || "The TV could not apply that control.",
+          409,
+          false,
+        );
       const reconnect = Boolean(payload && payload.reconnect);
       const message = reconnect
         ? "This phone session is out of date. Scan a new QR code on the TV."

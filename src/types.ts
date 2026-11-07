@@ -39,6 +39,8 @@ export interface Preferences {
   reducedMotion: boolean;
 }
 export interface Progress {
+  provider?: "vidsrc" | "cinezo";
+  positionKnown?: boolean;
   watched?: boolean;
   key: string;
   media: Media;
