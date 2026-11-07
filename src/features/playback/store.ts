@@ -124,6 +124,26 @@ export function createPlaybackController(ports: PlaybackPorts) {
   };
   return {
     store,
+    startCaptured(
+      target: PlayableTarget,
+      playlist: string,
+      restart: boolean,
+      stream?: { launchId: string; subtitleLabels: string[] },
+    ) {
+      transition({
+        kind: "native",
+        provider: "native",
+        target,
+        restart,
+        source: {
+          key: playbackKey(target.media, target.episode),
+          url: "",
+          playlist,
+          streamId: stream?.launchId,
+          subtitleLabels: stream?.subtitleLabels,
+        },
+      });
+    },
     requestPlay,
     chooseResume(restart: boolean) {
       const current = store.state;

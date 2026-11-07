@@ -39,6 +39,7 @@ try
 {
     await ShowReminderCases.Run(Check);
     HostCases.Run(Check);
+    StreamHandoffCases.Run(Check);
     ProviderProgressCases.Run(Check);
     await ProviderProgressCases.Integration(Check);
     HostOwnershipCases.Run(Check);

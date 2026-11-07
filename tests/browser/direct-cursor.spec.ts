@@ -65,7 +65,7 @@ for (const provider of ["cinezo", "vidsrc"] as const) {
     await expect.poll(() => launches.length).toBe(1);
     expect(launches[0]).toBe(
       provider === "vidsrc"
-        ? "https://vidsrc.buzz/embed/movie/693134?autoplay=true"
+        ? "https://vidsrc.buzz/embed/movie/693134?autoplay=true&nativeStream=1"
         : "https://www.cinezo.st/watch/movie/693134",
     );
     const bookmark = await page.evaluate(

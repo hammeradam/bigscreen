@@ -17,18 +17,19 @@ were signed off on 2026-11-04; see the
 The order is: release confidence, then product work by user value, then work
 that needs a TV session or new hardware, then the large or speculative items.
 
-| # | Task | Effort | Track | Source |
-| --- | --- | --- | --- | --- |
-| 1 | Verify phone controls and Continue Watching on the QE65S90F | S | Device acceptance | Phone ideas |
-| 2 | Measure catalog navigation on the TV and add a row window if needed | S–M | Engineering | Plan Task 11 follow-up |
-| 3 | HTTPS and secure context | L | Phone | Phone ideas |
-| 4 | TV screen preview | L (low) | Phone | Phone ideas |
-| 5 | Find the intermittent freeze root cause | Investigation | Reliability | Device validation |
-| 6 | Validate other Samsung models and emulators | Deferred | Compatibility | Device validation |
-| 7 | Validate the refined interface on the QE65S90F | S | Design acceptance | [Design record](reviews/2026-11-05-design-iteration.md) |
-| 8 | Continuous design iteration: mobile → TV → mobile (in progress) | M | Design | [Current design record](reviews/2026-11-06-design-continuation.md) |
-| 9 | Movie Night Director: local room, phone ballots and TV reveal | L | Product | [Proposed plan](superpowers/plans/2026-11-06-movie-night-director.md) |
-| 10 | Deploy and validate show tracking and episode reminders | M | Release acceptance | [Proposed plan](superpowers/plans/2026-11-07-server-show-reminders.md) |
+| #   | Task                                                                | Effort        | Track              | Source                                                                 |
+| --- | ------------------------------------------------------------------- | ------------- | ------------------ | ---------------------------------------------------------------------- |
+| 1   | Verify phone controls and Continue Watching on the QE65S90F         | S             | Device acceptance  | Phone ideas                                                            |
+| 2   | Measure catalog navigation on the TV and add a row window if needed | S–M           | Engineering        | Plan Task 11 follow-up                                                 |
+| 3   | HTTPS and secure context                                            | L             | Phone              | Phone ideas                                                            |
+| 4   | TV screen preview                                                   | L (low)       | Phone              | Phone ideas                                                            |
+| 5   | Find the intermittent freeze root cause                             | Investigation | Reliability        | Device validation                                                      |
+| 6   | Validate other Samsung models and emulators                         | Deferred      | Compatibility      | Device validation                                                      |
+| 7   | Validate the refined interface on the QE65S90F                      | S             | Design acceptance  | [Design record](reviews/2026-11-05-design-iteration.md)                |
+| 8   | Continuous design iteration: mobile → TV → mobile (in progress)     | M             | Design             | [Current design record](reviews/2026-11-06-design-continuation.md)     |
+| 9   | Movie Night Director: local room, phone ballots and TV reveal       | L             | Product            | [Proposed plan](superpowers/plans/2026-11-06-movie-night-director.md)  |
+| 10  | Deploy and validate show tracking and episode reminders             | M             | Release acceptance | [Proposed plan](superpowers/plans/2026-11-07-server-show-reminders.md) |
+| 11  | Integrate the demonstrated VidSrc stream handoff and validate on TV | Investigation | Playback           | User request 2026-11-07                                                |
 
 ## Details and done-when
 
@@ -174,12 +175,68 @@ from the UI for now. Connection/address/disconnection controls are removed;
 the backend, show following and episode inbox remain. See the
 [UI repair record](reviews/2026-11-07-continue-watching-ui-repair.md).
 
+### 11. VidSrc direct-stream integration
+
+User explicitly reopened stream extraction on 2026-11-07. Investigation found
+and exercised a workable handoff: an independent blank browser page played a
+30-second HLS sample, decoded 271 frames and sought to 20 seconds. Full details,
+failed attempts and limitations are in the
+[investigation record](reviews/2026-11-07-vidsrc-stream-investigation.md).
+Research is complete for that example. Standalone runnable proof of concept is
+implemented in [experiments/vidsrc-poc](../experiments/vidsrc-poc/README.md);
+the production integration is implemented at the user’s request. The user
+reported the PoC seems to work; this is not TV acceptance. The integration adds
+generation-bound capture, in-memory delivery, an HLS loader with PNG-prefixed
+segment preprocessing, provider fallback, regression checks and a signed TV
+build. Automated verification on 2026-11-07: `npm run check:types`, `npm run
+lint` and `npm run check:format` exited 0; 221 unit tests, 151 browser tests,
+58 Direct-host tests, 878 Direct HTTP integration checks and 29 native
+policy/bounds checks passed. `npm run build:tv -- --connect … --device
+QE65S90FATXXH` exited 0, installed and verified build `bb11e7e38bf32967`; the
+app was terminated after launch at the user’s request (do not auto-launch).
+A manual TV pass then played most titles but reported one title error and that
+the progress bar was not focusable with the remote. The timeline is now a
+focusable `player-timeline` slider: Down from Play focuses it and Left/Right
+seek without leaving it. HLS failures now name the failing stage (manifest,
+segment, format or timeout) instead of a generic message, so the failing title
+can be retried and its exact cause reported. `npm run check` exited 0: 222 unit
+tests, 152 browser tests, 58 Direct-host tests, 878 Direct HTTP integration
+checks and 29 native policy/bounds checks passed. The signed package was
+rebuilt and reinstalled without launching. The one-title error was then
+identified as a CORS failure on a segment CDN, not a codec or format problem;
+a same-origin segment proxy would fix it but is explicitly deferred. A design
+for the default-off subtitle menu, provider loading cover and the deferred
+proxy plan is in
+[the subtitle/cover design](superpowers/specs/2026-11-07-vidsrc-subtitles-cover-design.md),
+approved 2026-11-07, with its
+[implementation plan](superpowers/plans/2026-11-07-vidsrc-subtitles-cover.md);
+implementation completed 2026-11-07 (below).
+
+2026-11-07: subtitle capture and the provider loading cover are now implemented
+and installed. The provider page enumerates `#mSubs`, intercepts and fetches
+each VTT inside its own session, and posts labels before the playlist handoff;
+the host caches the text in memory (validated: 1–64 labels, 64 code points per
+label, `WEBVTT` prefix, 256 KB per track, 4 MB total, 12-second budget inside
+the 90-second capture deadline) and serves it only to the trusted app document
+on claim, so the native menu always starts **Off**. The cover is injected only
+for capture-enabled VidSrc launches, mutes provider video and removes itself at
+95 seconds with a one-shot expiry, so a provider fallback keeps user-controlled
+audio afterwards; Cinezo and the deliberate VidSrc fallback are never covered. The
+segment proxy remains unimplemented, so *The Odyssey* still falls back to
+VidSrc. Automated verification: `npm run check` exited 0 with 222 unit tests,
+158 browser tests, 58 Direct-host tests, 893 Direct HTTP integration checks and
+29 native policy/bounds checks. Signed build `70fc7a55a3328516` was installed
+with `tizen install` and not launched. Physical subtitle switching, provider
+hiding, audio and the *Odyssey* title remain unsigned. Finish with explicit
+Samsung/provider user sign-off. No physical or provider acceptance check is
+marked passed.
+
 ## Not on this list
 
 Decided 2026-11-02 as won't-do: one-handed/larger layouts, a custom dictation
 button, a clipboard button, and a standalone PWA story (it unlocks with HTTPS,
-item 3). Provider stream extraction is also out of scope by design; see
-[providers](providers.md).
+item 3). Provider stream extraction was previously out of scope; the user reopened
+it as item 11 on 2026-11-07; see [providers](providers.md).
 
 Scope limits that are not tasks: adaptive streaming, DRM, Samsung AVPlay, track
 enumeration, seeking thumbnails, multiple profiles, offline images/streams,
@@ -267,3 +324,10 @@ Home spotlight follow-up complete: set minimum height to the requested 75vh.
 Build, CSS formatting and diff checks exited 0; the focused Playwright command
 in the linked spotlight record exited 0 with 4 tests passed at 1080p/4K.
 Physical TV acceptance remains pending.
+
+## Completed VidSrc feasibility investigation — 2026-11-07
+
+Found and tested stream extraction and independent HLS playback for one movie.
+Browser evidence: 30.03-second sample, 271 decoded frames, successful seek to
+20.000213 seconds. See the [record](reviews/2026-11-07-vidsrc-stream-investigation.md).
+Production integration remains item 11; this is not TV/provider acceptance.

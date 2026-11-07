@@ -1,3 +1,4 @@
+import { rememberStreamTarget } from "./streamReturn";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
@@ -84,7 +85,13 @@ export function DirectCursorPlayer({
       postNativeMessage(providerContextMessage(launchId, media, episode, next));
       await onStart?.(media, episode, provider, restart);
       if (!active || request.signal.aborted) return;
-      await launchCursorPlayer(url, {
+      const launchUrl = new URL(url);
+      if (
+        provider === "vidsrc" &&
+        rememberStreamTarget(media, episode, restart, launchId)
+      )
+        launchUrl.searchParams.set("nativeStream", "1");
+      await launchCursorPlayer(launchUrl.href, {
         signal: request.signal,
         launchId,
       });

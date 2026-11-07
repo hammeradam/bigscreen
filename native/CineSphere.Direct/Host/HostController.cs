@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CineSphere.Cursor;
@@ -25,6 +28,20 @@ public sealed class HostController : IDisposable
     private HostMode mode = HostMode.App;
     private long generation, operation, playbackPollAt;
     private double? pendingResume;
+    private bool streamCaptureEnabled;
+    private string? streamLaunchId, pendingStream;
+    private long pendingStreamAt, streamCoverUntil;
+    // The cover's expiry is evaluated once: after that the provider page owns
+    // the video again, so a muted provider fallback stays under user control.
+    private bool streamCoverExpired;
+    // Captured subtitle text lives only in memory for the current provider
+    // session. It is cleared when a provider opens or the host disposes, never
+    // journaled, and only the trusted app document may claim it.
+    private readonly Dictionary<string, string> capturedSubtitles = new(StringComparer.Ordinal);
+    private int capturedSubtitleBytes;
+    // Subtitle text is embedded in a JS evaluation, not HTML, so escaping
+    // quotes and control characters is sufficient and labels stay readable.
+    private static readonly JsonSerializerOptions StreamJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private int resumeAttempts;
     private int pendingEvaluations, x, y;
     private bool active = true, videoPending, hardwareVideo, disposed;
@@ -71,6 +88,9 @@ public sealed class HostController : IDisposable
                 retiredUrls.Remove(retiredOrder.Dequeue());
         }
         generation++;
+        pendingStream = null;
+        streamCaptureEnabled = false;
+        streamCoverExpired = false;
         foreach (var ticket in deferred)
             ticket.Dispose();
         deferred.Clear();
@@ -154,6 +174,10 @@ public sealed class HostController : IDisposable
     {
         if (disposed)
             return;
+        if (message.Contains("\"kind\":\"stream-subtitle\"")) { ReportStreamSubtitle(message); return; }
+        if (message.Contains("\"kind\":\"subtitle-claim\"")) { ClaimSubtitle(message); return; }
+        if (message.Contains("\"kind\":\"stream-capture\"")) { ReportStreamCapture(message); return; }
+        if (message.Contains("\"kind\":\"stream-claim\"")) { ClaimStream(); return; }
         if (message.Contains("\"kind\":\"playback\""))
         {
             ReportPlayback(message);
@@ -253,6 +277,86 @@ public sealed class HostController : IDisposable
         }
         catch (JsonException) { }
     }
+    private void ReportStreamCapture(string message)
+    {
+        if (!active || mode != HostMode.ProviderActive || !streamCaptureEnabled || documentUrl != providerUrl || message.Length > 1_100_000) return;
+        try
+        {
+            using var parsed = JsonDocument.Parse(message);
+            var root = parsed.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("generation", out var gen) || gen.ValueKind != JsonValueKind.Number || !gen.TryGetInt64(out long observed) || observed != generation ||
+                !root.TryGetProperty("base", out var b) || b.ValueKind != JsonValueKind.String ||
+                !root.TryGetProperty("playlist", out var p) || p.ValueKind != JsonValueKind.String) return;
+            var playlist = p.GetString() ?? "";
+            var address = b.GetString() ?? "";
+            if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host != "vidsrc.buzz" || uri.Port != 443 || uri.UserInfo.Length != 0 || uri.AbsolutePath != "/_stream" ||
+                playlist.Length > 1_000_000 || !playlist.StartsWith("#EXTM3U") || !playlist.Contains("#EXTINF:") || !playlist.Contains("#EXT-X-ENDLIST") || Regex.IsMatch(playlist, @"#EXT-X-(KEY|MAP|BYTERANGE|MEDIA):")) return;
+            var payload = JsonSerializer.Serialize(new { launchId = streamLaunchId, playlist, @base = address, subtitles = capturedSubtitles.Keys.OrderBy(x => x, StringComparer.Ordinal).ToArray() }, StreamJson);
+            ReturnToApp(ReturnUrl + "&streamReturn=1");
+            pendingStream = payload;
+            pendingStreamAt = clock();
+        }
+        catch (JsonException) { }
+    }
+    private void ReportStreamSubtitle(string message)
+    {
+        if (!active || mode != HostMode.ProviderActive || !streamCaptureEnabled || documentUrl != providerUrl || message.Length > 1_100_000) return;
+        try
+        {
+            using var parsed = JsonDocument.Parse(message);
+            var root = parsed.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("generation", out var gen) || gen.ValueKind != JsonValueKind.Number || !gen.TryGetInt64(out long observed) || observed != generation ||
+                !root.TryGetProperty("label", out var labelValue) || labelValue.ValueKind != JsonValueKind.String ||
+                !root.TryGetProperty("text", out var textValue) || textValue.ValueKind != JsonValueKind.String) return;
+            var label = ValidSubtitleLabel(labelValue.GetString());
+            var text = textValue.GetString();
+            if (label == null || text == null || text.Length > 262144 || !text.StartsWith("WEBVTT", StringComparison.Ordinal)) return;
+            if (capturedSubtitles.ContainsKey(label) || capturedSubtitles.Count >= 64 || capturedSubtitleBytes + text.Length > 4_194_304) return;
+            capturedSubtitles[label] = text;
+            capturedSubtitleBytes += text.Length;
+        }
+        catch (JsonException) { }
+    }
+    private static string? ValidSubtitleLabel(string? value)
+    {
+        if (value == null) return null;
+        var label = value.Trim();
+        int points = 0;
+        foreach (var rune in label.EnumerateRunes())
+        {
+            if (Rune.IsControl(rune)) return null;
+            points++;
+        }
+        if (points < 1 || points > 64) return null;
+        if (string.Equals(label, "Off", StringComparison.OrdinalIgnoreCase) || string.Equals(label, "Upload", StringComparison.OrdinalIgnoreCase)) return null;
+        return label;
+    }
+    private void ClaimSubtitle(string message)
+    {
+        if (ProviderMode || !active || !IsAppDocument(documentUrl)) return;
+        try
+        {
+            using var parsed = JsonDocument.Parse(message);
+            var root = parsed.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("launchId", out var launchValue) || launchValue.ValueKind != JsonValueKind.String ||
+                !root.TryGetProperty("label", out var labelValue) || labelValue.ValueKind != JsonValueKind.String) return;
+            if ((launchValue.GetString() ?? "") != streamLaunchId) return;
+            if (!capturedSubtitles.TryGetValue(labelValue.GetString() ?? "", out var text)) return;
+            var detail = JsonSerializer.Serialize(new { label = labelValue.GetString(), text }, StreamJson);
+            surface.Evaluate("window.dispatchEvent(new CustomEvent('cinesphere-subtitle',{detail:" + detail + "}))");
+        }
+        catch (JsonException) { }
+    }
+    private void ClaimStream()
+    {
+        if (ProviderMode || !active || !IsAppDocument(documentUrl) || pendingStream == null) return;
+        var value = pendingStream;
+        pendingStream = null;
+        if (clock() - pendingStreamAt > 120000) return;
+        surface.Evaluate("window.dispatchEvent(new CustomEvent('cinesphere-stream',{detail:" + value + "}))");
+    }
     private void ReportPlayback(string message)
     {
         try
@@ -349,6 +453,8 @@ public sealed class HostController : IDisposable
             return;
         Trace(HostStage.PageLoaded);
         mode = HostMode.ProviderActive;
+        if (streamCaptureEnabled && url == providerUrl)
+            ApplyCover();
         InspectProvider();
         videoPending = true;
         MovePointerInPage();
@@ -367,6 +473,15 @@ public sealed class HostController : IDisposable
         if (!ProviderMode || Suspended)
             return;
         Evaluate("JSON.stringify({title:document.title,text:(document.body?document.body.innerText:'').slice(0,180),width:innerWidth,height:innerHeight,frames:frames.length,video:(()=>{const v=document.querySelector('video');return v?{paused:v.paused,time:v.currentTime,ready:v.readyState,error:v.error?{code:v.error.code,message:v.error.message}:null}:null})()})");
+    }
+    private void ApplyCover()
+    {
+        if (!streamCaptureEnabled || streamCoverExpired)
+            return;
+        var remaining = Math.Max(0, streamCoverUntil - clock());
+        if (remaining == 0)
+            streamCoverExpired = true;
+        surface.Evaluate(StreamCapture.CoverScript + "(" + remaining + ")");
     }
     public void Drain()
     {
@@ -401,6 +516,10 @@ public sealed class HostController : IDisposable
         if (mode == HostMode.ProviderActive && clock() - playbackPollAt >= 1000)
         {
             playbackPollAt = clock();
+            if (streamCaptureEnabled && documentUrl == providerUrl)
+                ApplyCover();
+            if (streamCaptureEnabled && hardwareVideo && documentUrl == providerUrl)
+                surface.Evaluate(StreamCapture.Script + "(" + generation + ")");
             // The provider page owns its player. Report its top-level video
             // through the rooted message channel; a page without one (for
             // example, a cross-origin failover frame) reports absent. This
@@ -431,6 +550,8 @@ public sealed class HostController : IDisposable
             return;
         if (!CursorPolicy.Allowed(url))
             return;
+        capturedSubtitles.Clear();
+        capturedSubtitleBytes = 0;
         // Only the context published for this exact launch may caption the
         // provider that is actually opening.
         var timestamp = Regex.Match(new Uri(url).Query, @"(?:^|[?&])startAt=(\d+)(?:&|$)");
@@ -438,6 +559,9 @@ public sealed class HostController : IDisposable
         resumeAttempts = 0;
         remote.ActivateProviderContext(launchId ?? "");
         Advance(HostMode.ProviderLoading, url);
+        streamLaunchId = launchId;
+        streamCaptureEnabled = !string.IsNullOrEmpty(launchId) && new Uri(url).Host == "vidsrc.buzz" && Regex.IsMatch(new Uri(url).Query, @"(?:^|[?&])nativeStream=1(?:&|$)");
+        streamCoverUntil = clock() + 95000;
         Trace(HostStage.ProviderOpen);
         surface.Evaluate("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-provider-opening'));");
         cursorMotion.Reset();
@@ -646,6 +770,8 @@ public sealed class HostController : IDisposable
         pendingEvaluations = 0;
         videoPending = false;
         active = false;
+        capturedSubtitles.Clear();
+        capturedSubtitleBytes = 0;
         foreach (var ticket in deferred)
             ticket.Dispose();
         deferred.Clear();

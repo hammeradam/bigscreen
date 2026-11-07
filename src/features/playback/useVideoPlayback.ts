@@ -11,6 +11,7 @@ export function useVideoPlayback({
   restart,
   initialProgress,
   onProgress,
+  progressProvider,
   report,
 }: {
   media: Media;
@@ -18,6 +19,7 @@ export function useVideoPlayback({
   restart: boolean;
   initialProgress?: Progress;
   onProgress: (progress: Progress) => void;
+  progressProvider?: "vidsrc";
   report: (message: string) => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -150,6 +152,9 @@ export function useVideoPlayback({
         seconds: v.currentTime,
         duration: v.duration,
         updatedAt: Date.now(),
+        ...(progressProvider
+          ? { provider: progressProvider, positionKnown: true }
+          : {}),
       };
       if (Date.now() - lastSave.current > 5000) {
         lastSave.current = Date.now();

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width" />
+  <title>VidSrc stream proof of concept</title>
+  <style>
+    body {
+      margin: 24px auto;
+      padding: 0 20px;
+      max-width: 1100px;
+      background: #11151d;
+      color: #edf0f7;
+      font: 16px system-ui;
+    }
+    video {
+      width: 100%;
+      max-height: 70vh;
+      background: #000;
+    }
+    pre {
+      white-space: pre-wrap;
+    }
+    button {
+      padding: 10px 18px;
+      font: inherit;
+    }
+    small {
+      color: #aeb9cc;
+    }
+  </style>
+  <h1>Independent stream player</h1>
+  <p id="title"></p>
+  <video controls playsinline></video>
+  <p><button id="stop">Stop and release stream</button></p>
+  <pre id="status" role="status">Loading captured playlist…</pre>
+  <small
+    >Experimental HLS playback. No provider iframe in this page. This does not
+    validate Samsung AVPlay or TV compatibility.</small
+  >
+  <script src="/hls.js"></script>
+  <script type="module">
+    import { stripImagePrefix } from "/stream.mjs";
+    const video = document.querySelector("video");
+    const status = document.querySelector("#status");
+    window.poc = { state: "loading", errors: [] };
+    let hls, blob, timer;
+    function stop() {
+      clearInterval(timer);
+      video.pause();
+      hls?.destroy();
+      video.removeAttribute("src");
+      video.load();
+      if (blob) URL.revokeObjectURL(blob);
+      window.poc.state = "stopped";
+      status.textContent = "Stopped. Stream released.";
+    }
+    document.querySelector("#stop").onclick = stop;
+    window.addEventListener("pagehide", stop);
+    try {
+      const capture = await (await fetch("/capture.json")).json();
+      document.querySelector("#title").textContent = capture.title;
+      if (!Hls.isSupported())
+        throw new Error(
+          "This browser does not support Hls.js MediaSource playback",
+        );
+      class SegmentLoader extends Hls.DefaultConfig.loader {
+        load(context, config, callbacks) {
+          super.load(context, config, {
+            ...callbacks,
+            onSuccess: (response, stats, ctx, network) => {
+              try {
+                response.data = stripImagePrefix(response.data);
+              } catch (error) {
+                callbacks.onError(
+                  { code: 0, text: error.message },
+                  ctx,
+                  network,
+                  stats,
+                );
+                return;
+              }
+              callbacks.onSuccess(response, stats, ctx, network);
+            },
+          });
+        }
+      }
+      hls = new Hls({
+        fLoader: SegmentLoader,
+        enableWorker: false,
+        maxBufferLength: 20,
+        maxMaxBufferLength: 30,
+      });
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        window.poc.errors.push({
+          fatal: data.fatal,
+          type: data.type,
+          details: data.details,
+        });
+        if (data.fatal) {
+          window.poc.state = "error";
+          hls.stopLoad();
+        }
+      });
+      video.muted = true;
+      video.addEventListener("loadedmetadata", () =>
+        video.play().catch(() => {
+          window.poc.state = "press-play";
+        }),
+      );
+      video.addEventListener("playing", () => {
+        window.poc.state = "playing";
+      });
+      video.addEventListener("error", () => {
+        window.poc.state = "error";
+      });
+      blob = URL.createObjectURL(
+        new Blob([capture.playlist], { type: "application/vnd.apple.mpegurl" }),
+      );
+      hls.loadSource(blob);
+      hls.attachMedia(video);
+      timer = setInterval(() => {
+        Object.assign(window.poc, {
+          time: video.currentTime,
+          duration: video.duration,
+          frames: video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0,
+          width: video.videoWidth,
+          height: video.videoHeight,
+        });
+        status.textContent = JSON.stringify(window.poc, null, 2);
+      }, 500);
+    } catch (error) {
+      window.poc.state = "error";
+      status.textContent = error.message;
+      window.poc.errors.push({ message: error.message });
+    }
+  </script>
+</html>

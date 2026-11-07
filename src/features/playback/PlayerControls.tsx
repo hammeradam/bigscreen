@@ -23,11 +23,13 @@ export function PlayerControls({
   buffering,
   error,
   subtitles,
+  capturedSubtitles,
   back,
   edit,
   seek,
   toggle,
   onToggleSubtitles,
+  onOpenSubtitles,
   onToggleMute,
 }: {
   media: Media;
@@ -40,11 +42,13 @@ export function PlayerControls({
   buffering: boolean;
   error: string;
   subtitles: boolean;
+  capturedSubtitles?: string[];
   back: () => void;
   edit: () => void;
   seek: (delta: number) => void;
   toggle: () => void;
   onToggleSubtitles: () => void;
+  onOpenSubtitles: () => void;
   onToggleMute: () => void;
 }) {
   return (
@@ -70,7 +74,7 @@ export function PlayerControls({
           id="player-source"
           className="icon-button"
           onClick={edit}
-          aria-label="Edit media source"
+          aria-label={source.playlist ? "Open VidSrc" : "Edit media source"}
         >
           <Settings2 />
         </Button>
@@ -114,7 +118,24 @@ export function PlayerControls({
         </Button>
       </div>
       <div className="player-bottom">
-        <div className="timeline">
+        <div
+          id="player-timeline"
+          className="timeline"
+          data-focus="player-timeline"
+          role="slider"
+          tabIndex={0}
+          aria-label="Playback position"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration)}
+          aria-valuenow={Math.round(time)}
+          aria-valuetext={`${clock(time)} of ${clock(duration)}`}
+          onKeyDown={(event) => {
+            if (event.keyCode !== 37 && event.keyCode !== 39) return;
+            event.preventDefault();
+            event.stopPropagation();
+            seek(event.keyCode === 37 ? -10 : 10);
+          }}
+        >
           <span>{clock(time)}</span>
           <div>
             <i
@@ -128,8 +149,11 @@ export function PlayerControls({
             id="player-subtitles"
             className={subtitles ? "selected" : ""}
             aria-pressed={subtitles}
-            disabled={!source.subtitleUrl}
-            onClick={onToggleSubtitles}
+            aria-haspopup={capturedSubtitles?.length ? "dialog" : undefined}
+            disabled={!source.subtitleUrl && !capturedSubtitles?.length}
+            onClick={
+              capturedSubtitles?.length ? onOpenSubtitles : onToggleSubtitles
+            }
           >
             <Captions />
             Subtitles {subtitles ? "on" : "off"}

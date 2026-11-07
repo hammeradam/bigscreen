@@ -1,3 +1,7 @@
+import {
+  useStreamReturn,
+  skipStreamOnce,
+} from "./features/playback/streamReturn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -100,8 +104,16 @@ export default function App() {
     useAppBootstrap(load, report);
   const navigationPorts = useRef<NavigationPorts>();
   const [initial] = useState(() => {
+    const streamReturn =
+      new URL(location.href).searchParams.get("streamReturn") === "1";
     const previous = consumePlayerDetails();
+    if (streamReturn) {
+      const url = new URL(location.href);
+      url.searchParams.delete("streamReturn");
+      history.replaceState(null, "", url);
+    }
     return {
+      streamReturn,
       routes: (previous?.media
         ? [
             { page: "home" },
@@ -142,6 +154,7 @@ export default function App() {
     report,
     navigationGeneration,
   );
+  useStreamReturn(controller, ready, initial.streamReturn, report);
   const setup = session.kind === "setup" ? session.target : undefined;
   const sourceDialog = useMemo(
     () =>
@@ -344,16 +357,17 @@ export default function App() {
     client,
     queryClient,
   );
+  const startNextPlayback = useCallback(() => {
+    if (!nextPlayback) return;
+    const target = toPlayableTarget(nextPlayback.media, nextPlayback.episode);
+    if (playback?.provider === "native" && playback.source.playlist) {
+      void controller.requestPlay(target, "vidsrc", true, false);
+    } else
+      controller.startNext(target, nextPlayback.source, nextPlayback.restart);
+  }, [controller, nextPlayback, playback]);
   useEffect(() => {
-    nextAction.current = nextPlayback
-      ? () =>
-          controller.startNext(
-            toPlayableTarget(nextPlayback.media, nextPlayback.episode),
-            nextPlayback.source,
-            nextPlayback.restart,
-          )
-      : () => {};
-  }, [controller, nextPlayback]);
+    nextAction.current = startNextPlayback;
+  }, [startNextPlayback]);
   useEffect(() => {
     const target = initial.next;
     if (!ready || !client.live || !target || startedNext.current) return;
@@ -667,18 +681,19 @@ export default function App() {
               (p) => p.key === playback.source.key,
             )}
             next={nextPlayback?.episode}
-            onNext={() => {
-              if (nextPlayback)
-                controller.startNext(
-                  toPlayableTarget(nextPlayback.media, nextPlayback.episode),
-                  nextPlayback.source,
-                  nextPlayback.restart,
-                );
-            }}
+            onNext={startNextPlayback}
             back={back}
             edit={() => {
               const current = playback;
-              void configureNative(current.media, current.episode);
+              if (current.provider === "native" && current.source.playlist) {
+                skipStreamOnce(current.source.key);
+                void controller.requestPlay(
+                  toPlayableTarget(current.media, current.episode),
+                  "vidsrc",
+                  true,
+                  false,
+                );
+              } else void configureNative(current.media, current.episode);
             }}
             report={report}
             onProgress={updateProgress}

@@ -27,7 +27,7 @@ Choose Native player in Settings, or Use native player from the embed toolbar. T
 
 ## Stream URL automation
 
-No stream extraction is needed for the documented embed flow, and no extractor was added. The reviewed public interface is an embed API, not a direct HLS/MP4 resolver. A future native-TV source adapter should use a documented media-source API with stable playback URLs and explicit access information. Scraping rotating or protected player internals would not provide a dependable no-backend integration.
+No stream extraction is needed for the documented embed flow, and no production extractor has been added. The user reopened this scope on 2026-11-07; the [investigation](reviews/2026-11-07-vidsrc-stream-investigation.md) demonstrated independent HLS playback with playlist transfer and segment preprocessing. Integration is implemented and automated checks pass; physical provider acceptance remains open in backlog item 11. The reviewed public interface is an embed API, not a direct HLS/MP4 resolver. A future native-TV source adapter should use a documented media-source API with stable playback URLs and explicit access information. Scraping rotating or protected player internals would not provide a dependable no-backend integration.
 
 ## Saved VidSrc launch position — 2026-11-07
 

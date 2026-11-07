@@ -1,0 +1,114 @@
+using System.Text.Json;
+using CineSphere.Direct.Host;
+internal static class StreamHandoffCases
+{
+    public static void Run(Action<bool,string> check)
+    {
+        var f = new HostCases.Fixture();
+        const string url = "https://vidsrc.buzz/embed/movie/1?nativeStream=1";
+        f.Host.Initialize(); f.Host.PageLoaded(HostController.AppUrl);
+        f.Host.OpenProvider(url, "capture-1"); f.Host.PageLoaded(url);
+        string Sample(long generation) => JsonSerializer.Serialize(new { kind = "stream-capture", generation, playlist = "#EXTM3U\n#EXTINF:10,\nhttps://cdn.example.com/1.ts\n#EXT-X-ENDLIST", @base = "https://vidsrc.buzz/_stream?id=1" });
+        f.Host.ReportMessage(Sample(f.Host.State.Generation - 1));
+        check(f.Host.State.Mode != HostMode.App, "stale stream capture cannot navigate the host");
+        f.Host.ReportMessage(Sample(f.Host.State.Generation).Replace("vidsrc.buzz/_stream", "attacker.example/_stream"));
+        check(f.Host.State.Mode != HostMode.App, "capture from an unapproved origin cannot return the host");
+        f.Host.ReportMessage(Sample(f.Host.State.Generation));
+        check(f.Host.State.Mode == HostMode.App && f.Log.Last().Contains("streamReturn=1"), "current stream capture returns to native app");
+        f.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+        check(!f.Surface.Evaluated.Any(s => s.Contains("new CustomEvent('cinesphere-stream'")), "provider document cannot claim captured stream during return race");
+        f.Host.PageLoaded(HostController.ReturnUrl + "&streamReturn=1");
+        f.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+        var deliveries = f.Surface.Evaluated.Count(s => s.Contains("new CustomEvent('cinesphere-stream'"));
+        check(deliveries == 1 && f.Surface.Evaluated.Last().Contains("capture-1"), "trusted app receives launch-bound stream once");
+        f.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+        check(f.Surface.Evaluated.Count(s => s.Contains("new CustomEvent('cinesphere-stream'")) == deliveries, "stream handoff cannot be replayed");
+        var expired = new HostCases.Fixture();
+        expired.Host.OpenProvider(url, "expired"); expired.Host.PageLoaded(url);
+        expired.Host.ReportMessage(Sample(expired.Host.State.Generation));
+        expired.Now += 120001;
+        expired.Host.PageLoaded(HostController.ReturnUrl + "&streamReturn=1");
+        expired.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+        check(!expired.Surface.Evaluated.Any(s => s.Contains("new CustomEvent('cinesphere-stream'")), "expired playlist is never delivered");
+        var g = new HostCases.Fixture(); g.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1"); g.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");
+        g.Host.ReportMessage(Sample(g.Host.State.Generation));
+        check(g.Host.State.Mode != HostMode.App, "non-opted provider stays in provider mode");
+
+        // Subtitles: captured during the provider session, labelled on handoff,
+        // and claimable only from the trusted app document.
+        var s = new HostCases.Fixture();
+        const string hostUrl = "https://vidsrc.buzz/embed/movie/1?nativeStream=1";
+        s.Host.Initialize(); s.Host.PageLoaded(HostController.AppUrl);
+        s.Host.OpenProvider(hostUrl, "capture-1"); s.Host.PageLoaded(hostUrl);
+        string Sub(string label, string text, long generation) => JsonSerializer.Serialize(new { kind = "stream-subtitle", generation, label, text });
+        string Capture(long generation) => JsonSerializer.Serialize(new { kind = "stream-capture", generation, playlist = "#EXTM3U\n#EXTINF:10,\nhttps://cdn.example.com/1.ts\n#EXT-X-ENDLIST", @base = "https://vidsrc.buzz/_stream?id=1" });
+        long generation = s.Host.State.Generation;
+        s.Host.ReportMessage("{\"kind\":\"subtitle-claim\",\"launchId\":\"capture-1\",\"label\":\"English\"}");
+        check(!s.Surface.Evaluated.Any(x => x.Contains("cinesphere-subtitle")), "a provider document cannot claim a subtitle");
+        s.Host.ReportMessage(Sub("English", "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHi\n", generation));
+        s.Host.ReportMessage(Sub("Português (BR)", "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nOlá\n", generation));
+        s.Host.ReportMessage(Sub("Off", "WEBVTT\n", generation));
+        s.Host.ReportMessage(Sub("bad\u0001label", "WEBVTT\n", generation));
+        s.Host.ReportMessage(Sub("Old", "WEBVTT\n", generation - 1));
+        s.Host.ReportMessage(Capture(generation));
+        check(s.Log.Last().Contains("streamReturn=1"), "capture returns to the app with subtitle labels pending");
+        s.Host.PageLoaded(HostController.ReturnUrl + "&streamReturn=1");
+        s.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+        var delivered = s.Surface.Evaluated.Last(x => x.Contains("cinesphere-stream"));
+        check(delivered.Contains("\"subtitles\":[\"English\",\"Português (BR)\"]"), "only valid labels are handed to the app");
+        s.Host.ReportMessage("{\"kind\":\"subtitle-claim\",\"launchId\":\"capture-1\",\"label\":\"English\"}");
+        check(s.Surface.Evaluated.Any(x => x.Contains("cinesphere-subtitle") && x.Contains("Hi")), "the app can claim a captured subtitle");
+        s.Host.ReportMessage("{\"kind\":\"subtitle-claim\",\"launchId\":\"wrong\",\"label\":\"English\"}");
+        check(s.Surface.Evaluated.Count(x => x.Contains("cinesphere-subtitle")) == 1, "a wrong launch cannot claim a subtitle");
+        s.Host.ReportMessage("{\"kind\":\"subtitle-claim\",\"launchId\":\"capture-1\",\"label\":\"English\"}");
+        check(s.Surface.Evaluated.Count(x => x.Contains("cinesphere-subtitle")) == 2, "a subtitle claim can be repeated");
+        s.Host.OpenProvider(hostUrl, "capture-2"); s.Host.PageLoaded(hostUrl);
+        s.Host.ReportMessage("{\"kind\":\"subtitle-claim\",\"launchId\":\"capture-2\",\"label\":\"English\"}");
+        check(s.Surface.Evaluated.Count(x => x.Contains("cinesphere-subtitle")) == 2, "a provider document still cannot claim after reopen");
+        s.Host.ReportMessage(Capture(s.Host.State.Generation));
+        s.Host.PageLoaded(HostController.ReturnUrl + "&streamReturn=1");
+        s.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+        s.Host.ReportMessage("{\"kind\":\"subtitle-claim\",\"launchId\":\"capture-2\",\"label\":\"English\"}");
+        check(s.Surface.Evaluated.Count(x => x.Contains("cinesphere-subtitle")) == 2, "reopening a provider clears its subtitle cache");
+
+        var limits = new HostCases.Fixture();
+        limits.Host.Initialize(); limits.Host.PageLoaded(HostController.AppUrl);
+        limits.Host.OpenProvider(hostUrl, "limits"); limits.Host.PageLoaded(hostUrl);
+        long limitGeneration = limits.Host.State.Generation;
+        for (int i = 0; i < 65; i++)
+            limits.Host.ReportMessage(Sub("L" + i, "WEBVTT\n", limitGeneration));
+        limits.Host.ReportMessage(Capture(limitGeneration));
+        limits.Host.PageLoaded(HostController.ReturnUrl + "&streamReturn=1");
+        limits.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+        var limited = limits.Surface.Evaluated.Last(x => x.Contains("cinesphere-stream"));
+        check(limited.Contains("\"L63\"") && !limited.Contains("\"L64\""), "the subtitle cache stops at 64 labels");
+
+        // The cover is injected only for capture-enabled VidSrc launches and its
+        // remaining lifetime decreases on every provider poll.
+        var cover = new HostCases.Fixture();
+        cover.Host.OpenProvider(hostUrl, "cover-1"); cover.Host.PageLoaded(hostUrl);
+        var firstCover = cover.Surface.Evaluated.Last(x => x.Contains("cinesphere-stream-cover"));
+        check(firstCover.Contains("(95000)"), "a capture launch covers the provider on load");
+        cover.Now += 1000;
+        cover.Host.Drain();
+        var polledCover = cover.Surface.Evaluated.Last(x => x.Contains("cinesphere-stream-cover"));
+        check(polledCover.Contains("(94000)"), "the cover lifetime decreases while the capture runs");
+        cover.Now += 95000;
+        cover.Host.Drain();
+        var expiredCovers = () => cover.Surface.Evaluated.Count(x => x.Contains("cinesphere-stream-cover") && x.Contains("(0)"));
+        check(expiredCovers() == 1, "the cover expires after 95 seconds");
+        cover.Now += 1000;
+        cover.Host.Drain();
+        check(expiredCovers() == 1, "the expired cover is not re-evaluated every poll");
+
+        var transparent = new HostCases.Fixture();
+        transparent.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1"); transparent.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");
+        transparent.Now += 1000; transparent.Host.Drain();
+        check(!transparent.Surface.Evaluated.Any(x => x.Contains("cinesphere-stream-cover")), "the deliberate VidSrc fallback is never covered");
+
+        var cinezo = new HostCases.Fixture();
+        cinezo.Host.OpenProvider("https://www.cinezo.st/watch/movie/1", "cinezo-1"); cinezo.Host.PageLoaded("https://www.cinezo.st/watch/movie/1");
+        cinezo.Now += 1000; cinezo.Host.Drain();
+        check(!cinezo.Surface.Evaluated.Any(x => x.Contains("cinesphere-stream-cover")), "Cinezo is never covered");
+    }
+}

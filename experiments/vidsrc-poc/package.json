@@ -1,0 +1,12 @@
+{
+  "name": "vidsrc-stream-poc",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node run.mjs",
+    "test": "node --test stream.test.mjs"
+  },
+  "dependencies": {
+    "hls.js": "1.4.12"
+  }
+}

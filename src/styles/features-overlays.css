@@ -232,6 +232,12 @@
   font-size: var(--font-label);
   font-variant-numeric: tabular-nums;
 }
+.timeline:focus {
+  outline: none;
+}
+.timeline:focus > div {
+  box-shadow: 0 0 0 0.125rem #fff;
+}
 .timeline > span {
   min-width: 4.25rem;
 }
@@ -361,6 +367,13 @@
 .modal .playback-dialog-heading.error > svg {
   background: var(--status-error-surface);
   color: var(--status-error);
+}
+.subtitle-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  max-height: 60vh;
+  overflow-y: auto;
 }
 .up-next-preview {
   display: flex;

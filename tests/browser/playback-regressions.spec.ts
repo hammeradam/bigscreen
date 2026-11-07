@@ -422,7 +422,9 @@ test("VidSrc launch URL includes the real saved timestamp", async ({
     .click();
   await expect
     .poll(() => urls[0])
-    .toBe("https://vidsrc.buzz/embed/movie/693134?autoplay=true&startAt=2");
+    .toBe(
+      "https://vidsrc.buzz/embed/movie/693134?autoplay=true&startAt=2&nativeStream=1",
+    );
 });
 
 for (const restart of [false, true]) {
@@ -494,7 +496,7 @@ for (const restart of [false, true]) {
     await expect
       .poll(() => urls[0])
       .toBe(
-        `https://vidsrc.buzz/embed/movie/693134?autoplay=true&startAt=${restart ? 0 : 125}`,
+        `https://vidsrc.buzz/embed/movie/693134?autoplay=true&startAt=${restart ? 0 : 125}&nativeStream=1`,
       );
   });
 }

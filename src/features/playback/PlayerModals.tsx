@@ -1,7 +1,10 @@
-import { Check, CircleAlert } from "lucide-react";
+import { useEffect } from "react";
+import { Captions, Check, CircleAlert } from "lucide-react";
 import type { Episode, Media } from "../../types";
 import { Artwork, Button, Modal, PlayIcon } from "../../components/UI";
+import { isBackKey } from "../../lib/keys";
 export function PlayerModals({
+  stream = false,
   error,
   ended,
   next,
@@ -10,6 +13,11 @@ export function PlayerModals({
   countdown,
   media,
   episode,
+  subtitleLabels,
+  subtitleSelection,
+  subtitleMenuOpen,
+  onChooseSubtitle,
+  onCloseSubtitles,
   back,
   edit,
   retry,
@@ -17,6 +25,7 @@ export function PlayerModals({
   onStay,
   onReplay,
 }: {
+  stream?: boolean;
   error: string;
   ended: boolean;
   next?: Episode;
@@ -25,6 +34,11 @@ export function PlayerModals({
   countdown: number;
   media: Media;
   episode?: Episode;
+  subtitleLabels?: string[];
+  subtitleSelection: string | null;
+  subtitleMenuOpen: boolean;
+  onChooseSubtitle: (label: string | null) => void;
+  onCloseSubtitles: () => void;
   back: () => void;
   edit: () => void;
   retry: () => void;
@@ -34,6 +48,14 @@ export function PlayerModals({
 }) {
   return (
     <>
+      {subtitleMenuOpen && subtitleLabels?.length ? (
+        <SubtitleMenu
+          labels={subtitleLabels}
+          selected={subtitleSelection}
+          onChoose={onChooseSubtitle}
+          onClose={onCloseSubtitles}
+        />
+      ) : null}
       {error && (
         <Modal
           label="Playback interrupted"
@@ -52,7 +74,7 @@ export function PlayerModals({
               Try again
             </Button>
             <Button id="player-edit" onClick={edit}>
-              Edit source
+              {stream ? "Open VidSrc" : "Edit source"}
             </Button>
             <Button id="player-leave" onClick={back}>
               Back to details
@@ -129,5 +151,63 @@ export function PlayerModals({
         </Modal>
       )}
     </>
+  );
+}
+
+function SubtitleMenu({
+  labels,
+  selected,
+  onChoose,
+  onClose,
+}: {
+  labels: string[];
+  selected: string | null;
+  onChoose: (label: string | null) => void;
+  onClose: () => void;
+}) {
+  const index = selected ? labels.indexOf(selected) : -1;
+  const initial = index >= 0 ? `subtitle-option-${index}` : "subtitle-off";
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isBackKey(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+  return (
+    <Modal label="Subtitles" initial={initial} onClose={onClose}>
+      <div className="playback-dialog-heading">
+        <Captions aria-hidden="true" />
+        <h2>Subtitles</h2>
+      </div>
+      <div
+        className="subtitle-options"
+        role="group"
+        aria-label="Subtitle language"
+      >
+        <Button
+          id="subtitle-off"
+          className={selected ? "" : "primary"}
+          aria-pressed={!selected}
+          onClick={() => onChoose(null)}
+        >
+          Off
+        </Button>
+        {labels.map((label, index) => (
+          <Button
+            key={`${index}-${label}`}
+            id={`subtitle-option-${index}`}
+            className={selected === label ? "primary" : ""}
+            aria-pressed={selected === label}
+            onClick={() => onChoose(label)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+    </Modal>
   );
 }

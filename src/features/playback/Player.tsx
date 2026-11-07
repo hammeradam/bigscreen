@@ -1,3 +1,4 @@
+import { useStreamPlayback } from "./useStreamPlayback";
 import { useEffect, useState } from "react";
 import type {
   Episode,
@@ -9,6 +10,7 @@ import type {
 import { useVideoPlayback } from "./useVideoPlayback";
 import { usePlayerChrome } from "./usePlayerChrome";
 import { useNextEpisode } from "./useNextEpisode";
+import { useCapturedSubtitles } from "./useCapturedSubtitles";
 import { PlayerControls } from "./PlayerControls";
 import { PlayerModals } from "./PlayerModals";
 export function Player({
@@ -44,8 +46,14 @@ export function Player({
     restart,
     initialProgress,
     onProgress,
+    progressProvider: source.playlist ? "vidsrc" : undefined,
     report,
   });
+  const retryStream = useStreamPlayback(
+    playback.video,
+    source.playlist,
+    playback.setError,
+  );
   const { surface, controlsVisible, revealControls } = usePlayerChrome({
     playing: playback.playing,
     buffering: playback.buffering,
@@ -58,17 +66,32 @@ export function Player({
     autoplay: preferences.autoplay,
     onNext,
   });
-  const [subtitles, setSubtitles] = useState(preferences.subtitles);
+  const [subtitles, setSubtitles] = useState(
+    source.playlist ? false : preferences.subtitles,
+  );
+  const captured = Boolean(source.playlist);
+  const capturedSubtitle = useCapturedSubtitles(source, report);
+  const [subtitleMenuOpen, setSubtitleMenuOpen] = useState(false);
   useEffect(() => {
     const tracks = playback.video.current?.textTracks;
     if (tracks)
       for (let i = 0; i < tracks.length; i++)
         tracks[i].mode = subtitles ? "showing" : "hidden";
   }, [subtitles, playback.video]);
+  const toggleSubtitles = () => {
+    if (captured && source.subtitleLabels?.length) setSubtitleMenuOpen(true);
+    else setSubtitles((value) => !value);
+  };
+  const chooseSubtitle = (label: string | null) => {
+    setSubtitles(!!label);
+    capturedSubtitle.claim(label);
+    setSubtitleMenuOpen(false);
+  };
   const retry = () => {
     playback.setError("");
     playback.setBuffering(true);
-    playback.video.current?.load();
+    if (source.playlist) retryStream();
+    else playback.video.current?.load();
   };
   const replay = () => {
     playback.setEnded(false);
@@ -95,7 +118,7 @@ export function Player({
     >
       <video
         ref={playback.video}
-        src={source.url}
+        src={source.playlist ? undefined : source.url}
         crossOrigin="anonymous"
         {...playback.videoProps}
         onSeeking={revealControls}
@@ -125,6 +148,16 @@ export function Player({
             }}
           />
         )}
+        {capturedSubtitle.vttUrl && (
+          <track
+            kind="subtitles"
+            src={capturedSubtitle.vttUrl}
+            key={capturedSubtitle.vttUrl}
+            srcLang="en"
+            label={capturedSubtitle.selected ?? "Captured subtitles"}
+            default
+          />
+        )}
       </video>
       <PlayerControls
         media={media}
@@ -137,14 +170,17 @@ export function Player({
         buffering={playback.buffering}
         error={playback.error}
         subtitles={subtitles}
+        capturedSubtitles={source.subtitleLabels}
         back={back}
         edit={edit}
         seek={playback.seek}
         toggle={playback.toggle}
-        onToggleSubtitles={() => setSubtitles(!subtitles)}
+        onToggleSubtitles={toggleSubtitles}
+        onOpenSubtitles={() => setSubtitleMenuOpen(true)}
         onToggleMute={toggleMute}
       />
       <PlayerModals
+        stream={!!source.playlist}
         error={playback.error}
         ended={playback.ended}
         next={next}
@@ -153,6 +189,11 @@ export function Player({
         countdown={countdown}
         media={media}
         episode={episode}
+        subtitleLabels={source.subtitleLabels}
+        subtitleSelection={capturedSubtitle.selected}
+        subtitleMenuOpen={subtitleMenuOpen}
+        onChooseSubtitle={chooseSubtitle}
+        onCloseSubtitles={() => setSubtitleMenuOpen(false)}
         back={back}
         edit={edit}
         retry={retry}

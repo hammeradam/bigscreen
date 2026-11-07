@@ -50,6 +50,12 @@ export interface Progress {
   updatedAt: number;
 }
 export interface Source {
+  /** Session-only captured HLS; never persisted as a source. */
+  playlist?: string;
+  /** Session-only launch id for captured subtitle claims. */
+  streamId?: string;
+  /** Session-only labels captured with the playlist. */
+  subtitleLabels?: string[];
   key: string;
   url: string;
   subtitleUrl?: string;
