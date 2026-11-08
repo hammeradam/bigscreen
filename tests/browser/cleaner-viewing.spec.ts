@@ -181,3 +181,59 @@ test("seek controls stay readable over dark video and mute exposes its state", a
     path: "artifacts/tv-design-pass3/native-controls.png",
   });
 });
+
+test("held timeline seeking accelerates and resets on release or reversal", async ({
+  page,
+}) => {
+  await page.locator("video").evaluate((video: HTMLVideoElement) => {
+    video.pause();
+    let time = 100;
+    Object.defineProperty(video, "duration", {
+      configurable: true,
+      get: () => 10000,
+    });
+    Object.defineProperty(video, "currentTime", {
+      configurable: true,
+      get: () => time,
+      set: (value) => {
+        time = value;
+        video.dispatchEvent(new Event("timeupdate"));
+      },
+    });
+  });
+  await page.clock.install();
+  const timeline = page.locator('[data-focus="player-timeline"]');
+  const time = () =>
+    page
+      .locator("video")
+      .evaluate((video: HTMLVideoElement) => video.currentTime);
+  await timeline.focus();
+  await page.keyboard.down("ArrowRight");
+  expect(await time()).toBe(110);
+  await page.clock.runFor(1200);
+  expect(await time()).toBe(150);
+  await expect(page.locator(".player-time-bubble")).toContainText("+20s");
+  await page.clock.runFor(2000);
+  await expect(page.locator(".player-time-bubble")).toContainText("+40s");
+  const heldTime = await time();
+  await page.keyboard.down("ArrowLeft");
+  expect(await time()).toBe(heldTime - 10);
+  await page.keyboard.up("ArrowRight");
+  await page.keyboard.up("ArrowLeft");
+  const released = await time();
+  await page.clock.runFor(1200);
+  expect(await time()).toBe(released);
+  await page.keyboard.press("ArrowRight");
+  expect(await time()).toBe(released + 10);
+  await page.locator('[data-focus="player-forward"]').focus();
+  const beforeButton = await time();
+  await page.keyboard.press("Enter");
+  expect(await time()).toBe(beforeButton + 10);
+  await page.keyboard.down("Enter");
+  await page.clock.runFor(1200);
+  await expect(page.locator(".player-time-bubble")).toContainText("+20s");
+  await page.keyboard.up("Enter");
+  const stopped = await time();
+  await page.clock.runFor(800);
+  expect(await time()).toBe(stopped);
+});

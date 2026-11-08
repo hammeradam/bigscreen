@@ -471,6 +471,18 @@ Critical.
 
 ---
 
+### Follow-up fixes after merge (2026-11-07)
+
+- [x] Subtitle capture opens the provider's lazily built menu (`#bSubs`) and
+  waits for the language list before enumerating. Evidence: a live-page probe
+  captured 35 real `WEBVTT` tracks; `stream-capture-script.spec.ts` gained a
+  lazy-menu case. Signed build `ca5b7cbc23c3c4aa`.
+- [x] The host raises a native `Loading video…` cover before loading a
+  capture-enabled provider and lowers it on return, page error or 95-second
+  expiry, so the provider never paints first. Evidence: native ordering,
+  lifetime and gating checks; 900 HTTP integration checks; signed build
+  `51f73b4a4de72d9e` installed and not launched.
+
 ## Self-Review Notes
 
 - Spec coverage: subtitle capture (Task 2), host cache/claim (Task 1), menu/default-off/Back (Task 4), cover and gating/expiry (Tasks 2–3), proxy plan (design doc only), verification (Task 5).

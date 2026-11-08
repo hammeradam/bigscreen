@@ -1,3 +1,5 @@
+import { useHoldSeek } from "./useHoldSeek";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Pause,
@@ -20,6 +22,7 @@ export function PlayerControls({
   muted,
   time,
   duration,
+  buffered,
   buffering,
   error,
   subtitles,
@@ -39,6 +42,7 @@ export function PlayerControls({
   muted: boolean;
   time: number;
   duration: number;
+  buffered: number;
   buffering: boolean;
   error: string;
   subtitles: boolean;
@@ -51,6 +55,22 @@ export function PlayerControls({
   onOpenSubtitles: () => void;
   onToggleMute: () => void;
 }) {
+  const [flash, setFlash] = useState(0);
+  const [flashRevision, setFlashRevision] = useState(0);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(0), 900);
+    return () => clearTimeout(timer);
+  }, [flash, flashRevision]);
+  const jump = (delta: number) => {
+    seek(delta);
+    setFlash(delta);
+    setFlashRevision((value) => value + 1);
+  };
+  const hold = useHoldSeek(jump);
+  const percent = duration
+    ? Math.max(0, Math.min(100, (time / duration) * 100))
+    : 0;
   return (
     <>
       <div className="player-top">
@@ -82,14 +102,23 @@ export function PlayerControls({
       {buffering && !error && (
         <div className="player-buffering" role="status">
           <span className="spinner" aria-hidden="true" />
-          Loading video…
+          Buffering…
         </div>
       )}
       <div className="player-center">
         <Button
           id="player-rewind"
           className="icon-button"
-          onClick={() => seek(-10)}
+          onClick={() => jump(-10)}
+          onKeyDown={(event) => {
+            if (event.keyCode === 13 || event.keyCode === 32)
+              hold.start(event, -1);
+          }}
+          onKeyUp={(event) => {
+            if (event.keyCode === 13 || event.keyCode === 32)
+              event.preventDefault();
+          }}
+          onBlur={hold.stop}
           aria-label="Rewind 10 seconds"
         >
           <RotateCcw />
@@ -110,7 +139,16 @@ export function PlayerControls({
         <Button
           id="player-forward"
           className="icon-button"
-          onClick={() => seek(10)}
+          onClick={() => jump(10)}
+          onKeyDown={(event) => {
+            if (event.keyCode === 13 || event.keyCode === 32)
+              hold.start(event, 1);
+          }}
+          onKeyUp={(event) => {
+            if (event.keyCode === 13 || event.keyCode === 32)
+              event.preventDefault();
+          }}
+          onBlur={hold.stop}
           aria-label="Forward 10 seconds"
         >
           <RotateCw />
@@ -129,18 +167,32 @@ export function PlayerControls({
           aria-valuemax={Math.round(duration)}
           aria-valuenow={Math.round(time)}
           aria-valuetext={`${clock(time)} of ${clock(duration)}`}
+          onBlur={hold.stop}
           onKeyDown={(event) => {
             if (event.keyCode !== 37 && event.keyCode !== 39) return;
-            event.preventDefault();
-            event.stopPropagation();
-            seek(event.keyCode === 37 ? -10 : 10);
+            hold.start(event, event.keyCode === 37 ? -1 : 1);
           }}
         >
           <span>{clock(time)}</span>
-          <div>
+          <div className="player-track">
             <i
-              style={{ width: `${duration ? (time / duration) * 100 : 0}%` }}
+              className="player-buffered"
+              style={{
+                width: `${duration ? Math.min(100, (buffered / duration) * 100) : 0}%`,
+              }}
             />
+            <i style={{ width: `${percent}%` }} />
+            <b className="player-thumb" style={{ left: `${percent}%` }} />
+            <span
+              className={`player-time-bubble ${flash ? "is-seeking" : ""}`}
+              style={{
+                left: `clamp(2.5rem, ${percent}%, calc(100% - 2.5rem))`,
+              }}
+              aria-hidden="true"
+            >
+              {flash ? `${flash > 0 ? "+" : "−"}${Math.abs(flash)}s · ` : ""}
+              {clock(time)}
+            </span>
           </div>
           <span>{clock(duration)}</span>
         </div>
@@ -162,8 +214,11 @@ export function PlayerControls({
             {muted ? <VolumeX /> : <Volume2 />}
             {muted ? "Unmute" : "Mute"}
           </Button>
-          <span className="fine-print">
-            Use ◀ / ▶ controls to seek · Return goes back
+          <span
+            className="player-remaining"
+            aria-label={`${clock(Math.max(0, duration - time))} remaining`}
+          >
+            −{clock(Math.max(0, duration - time))}
           </span>
         </div>
       </div>

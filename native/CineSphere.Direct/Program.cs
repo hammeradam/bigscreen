@@ -17,6 +17,8 @@ internal sealed class DirectApp : NUIApplication
     private Window window = null!;
     private WebView web = null!;
     private TextLabel banner = null!;
+    private View cover = null!;
+    private TextLabel coverLabel = null!;
     private RemoteServer? server;
     private CrashJournal? journal;
     private HostController? host;
@@ -50,6 +52,15 @@ internal sealed class DirectApp : NUIApplication
         var size = window.WindowSize;
         banner = new TextLabel { Size2D = new Size2D(size.Width, 64), TextColor = Color.White, BackgroundColor = Color.Black, PointSize = 18, Sensitive = false };
         window.Add(banner);
+        // Native provider cover: shown before the provider page loads so its
+        // first paint can never reach the viewer, and above the WebView so it
+        // also covers the hardware video hole until the app takes over.
+        coverLabel = new TextLabel { Text = "Loading video…", TextColor = Color.White, PointSize = 28, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Size2D = new Size2D(size.Width, size.Height) };
+        cover = new View { Size2D = new Size2D(size.Width, size.Height), BackgroundColor = Color.Black, Sensitive = false, Focusable = false };
+        cover.Add(coverLabel);
+        window.Add(cover);
+        cover.SiblingOrder = 1;
+        cover.Hide();
         window.InterceptKeyEvent += (_, e) =>
         {
             if (!Keys.TryGetValue(e.Key.KeyPressedName, out var key))
@@ -91,7 +102,7 @@ internal sealed class DirectApp : NUIApplication
             pointer.Hide();
             banner.SiblingOrder = 2;
             pointer.SiblingOrder = 3;
-            var adapter = new SurfaceAdapter(window, web, pointer, banner, Exit, message => host?.ReportMessage(message));
+            var adapter = new SurfaceAdapter(window, web, pointer, banner, cover, coverLabel, Exit, message => host?.ReportMessage(message));
             scheduler = new NuiScheduler(ex => journal.Record("scheduler-error:" + ex.GetType().Name));
             host = new HostController(adapter, adapter, server, scheduler, clickScript, journal.Record);
             web.PageLoadFinished += (_, e) => host?.PageLoaded(e.PageUrl);
@@ -163,14 +174,18 @@ internal sealed class DirectApp : NUIApplication
         private readonly WebView web;
         private readonly View pointer;
         private readonly TextLabel banner;
+        private readonly View cover;
+        private readonly TextLabel coverLabel;
         private readonly Action exit;
         private readonly Action<string> onMessage;
-        public SurfaceAdapter(Window window, WebView web, View pointer, TextLabel banner, Action exit, Action<string> onMessage)
+        public SurfaceAdapter(Window window, WebView web, View pointer, TextLabel banner, View cover, TextLabel coverLabel, Action exit, Action<string> onMessage)
         {
             this.window = window;
             this.web = web;
             this.pointer = pointer;
             this.banner = banner;
+            this.cover = cover;
+            this.coverLabel = coverLabel;
             this.exit = exit;
             this.onMessage = onMessage;
             // Registered once, before the first load. Tizen.NUI roots this
@@ -186,6 +201,9 @@ internal sealed class DirectApp : NUIApplication
         {
             web.Position2D = new Position2D(0, 0);
             web.Size2D = new Size2D(Width, Height);
+            cover.Position2D = new Position2D(0, 0);
+            cover.Size2D = new Size2D(Width, Height);
+            coverLabel.Size2D = new Size2D(Width, Height);
         }
         public void Show() => web.Show();
         public void FocusApp()
@@ -210,6 +228,8 @@ internal sealed class DirectApp : NUIApplication
                 pointer.Hide();
         }
         public void SetPointerOpacity(float value) => pointer.Opacity = value;
+        public void ShowProviderCover() => cover.Show();
+        public void HideProviderCover() => cover.Hide();
         public void PlacePointer(int x, int y)
         {
             pointer.Position2D = new Position2D(x - 10, y - 10);

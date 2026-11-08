@@ -69,8 +69,12 @@ Extend `StreamCapture.Script` so that, after the playlist is validated and
 before posting `stream-capture`, it attempts subtitle capture with a hard time
 budget (12 seconds, and never beyond the existing 90-second capture deadline):
 
-1. Locate `#mSubs`. If absent or empty, skip subtitles.
-2. Collect language buttons, excluding `Off` and `Upload`. Keep at most 64.
+1. Open `#mSubs`. The live provider builds this menu lazily, so if it has no
+   language buttons, click `#bSubs` (once) and wait up to 4 seconds for the
+   `Loading...` row to be replaced by the language list. If the menu or its
+   toggle is absent, skip subtitles.
+2. Collect language buttons, excluding `Off`, `Upload` and `Loading...`. Keep
+   at most 64.
 3. Install a short-lived `MutationObserver` on the video element that records
    the `src` of an added `<track>`, then removes its `src` and the element.
 4. For each language, click its button and wait up to 300 ms for the track
@@ -144,6 +148,11 @@ deliberate VidSrc fallback, where the user must see and drive the provider:
 - Creates an opaque, full-viewport element with `pointer-events:none`,
   maximum z-index, black background, and the text "Loading video…". The text is
   intentionally the same as the app's buffering label.
+- The host also raises a native full-screen black view with the same text
+  before it loads a capture-enabled provider, and lowers it only when the app
+  returns, the provider page errors, or 95 seconds pass. It sits above the
+  WebView, so the provider's first paint and its hardware video surface are
+  never visible ahead of the loader.
 - Mutes every provider `<video>` on each pass so no provider audio leaks while
   the native player starts.
 - Re-creates the cover if provider scripts remove it, with a bounded lifetime
@@ -216,11 +225,12 @@ TV. This change is explicitly deferred.
 
 ## Implementation record — 2026-11-07
 
-- `StreamCapture.Script` now enumerates `#mSubs`, intercepts each generated
-  `<track>`, fetches every VTT inside the provider session, and posts one
-  `stream-subtitle` per language before `stream-capture`, under a 12-second
-  budget within the 90-second capture deadline. Failure is soft: no menu,
-  404s and hanging fetches still hand off the playlist.
+- `StreamCapture.Script` now opens the provider's lazily built subtitle menu,
+  enumerates its language buttons, intercepts each generated `<track>`, fetches
+  every VTT inside the provider session, and posts one `stream-subtitle` per
+  language before `stream-capture`, under a 12-second budget within the
+  90-second capture deadline. Failure is soft: no menu, 404s and hanging fetches
+  still hand off the playlist.
 - `HostController` caches subtitle text in memory only, validates labels and
   text against the stated bounds, adds the sorted labels to the handoff
   payload, and serves text only to the trusted app document on
@@ -241,6 +251,18 @@ TV. This change is explicitly deferred.
   to **Off** (track removed, second URL revoked).
 - Signed build `70fc7a55a3328516` was built with `build:tv --no-deploy` and
   installed with `tizen install -t QE65S90FATXXH`; the app was not launched.
+- Follow-up fix: the live provider builds `#mSubs` lazily, so the capture script
+  now clicks `#bSubs` and waits for the language list before enumerating.
+  Verification: 222 unit, 159 browser, 58 Direct-host, 893 Direct HTTP
+  integration and 29 native checks; signed build `ca5b7cbc23c3c4aa` installed
+  with `tizen install` and not launched.
+- Follow-up fix: the DOM cover is injected only after the provider page loads,
+  so the provider's first paint could escape it. `HostController` now raises a
+  native black `Loading video…` view before `surface.Load` for capture-enabled
+  launches and lowers it on return, page error or the 95-second expiry.
+  Verification: 222 unit, 159 browser, 58 Direct-host, 900 Direct HTTP
+  integration and 29 native checks; signed build `51f73b4a4de72d9e` installed
+  with `tizen install` and not launched.
   `sdb shell` produced no output on this TV, so the absence of a running
   process could not be confirmed remotely; no launch command was run.
 - Physical subtitle switching, provider hiding and audio, and *The Odyssey*

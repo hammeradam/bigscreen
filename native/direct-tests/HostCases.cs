@@ -10,6 +10,8 @@ internal static class HostCases
         f.Host.Initialize();
         check(f.Log.SequenceEqual(new[] { "load:" + HostController.AppUrl, "hide-banner", "focus-app" }), "host startup preserves load/banner/focus order");
         f.Host.PageLoaded(HostController.AppUrl);
+        f.Host.HandleKey("ArrowRight", 39, false);
+        check(f.Surface.Evaluated.Any(script => script.Contains("KeyboardEvent('keyup'") && script.Contains("39")), "app arrow release reaches held-seek controls");
         check(f.Surface.Evaluated.Any(script => script.Contains("cinesphere-native-ready")), "trusted app readiness requests library republishing");
         var context = "{\"kind\":\"provider-context\",\"launchId\":\"launch-1\",\"nowPlaying\":{\"title\":\"The Last of Us\",\"poster\":\"https://image.tmdb.org/t/p/w342/p.jpg\",\"type\":\"tv\",\"season\":2,\"episode\":5,\"episodeTitle\":\"When We Are in Need\",\"hasNext\":true},\"titleType\":\"tv\",\"titleId\":100088,\"next\":{\"season\":2,\"episode\":6}}";
         f.Host.ReportMessage(context);
@@ -152,6 +154,8 @@ internal static class HostCases
         public void Load(string url) => log.Add("load:" + url);
         public void EnableHardwareVideo() => log.Add("hardware");
         public void ShowPointer(bool visible) => log.Add("pointer:" + visible);
+        public void ShowProviderCover() => log.Add("cover:on");
+        public void HideProviderCover() => log.Add("cover:off");
         public void SetPointerOpacity(float value) { PointerOpacity = value; log.Add("opacity:" + value); }
         public void PlacePointer(int x, int y) => log.Add($"place:{x},{y}");
         public void ShowBanner(string message) => log.Add("banner:" + message);

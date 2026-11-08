@@ -191,12 +191,13 @@ the dialog. Physical remote seeking and provider acceptance remain unsigned.
 ## Subtitle capture and provider cover — 2026-11-07
 
 Subtitles are now captured while the provider page is alive. The injected
-capture script enumerates the `#mSubs` language buttons, clicks each one,
-intercepts the short-lived `<track>` URL through a `MutationObserver`, fetches
-every VTT from inside the provider session, and posts one `stream-subtitle`
-message per language before `stream-capture`. The subtitle budget is 12 seconds
-inside the existing 90-second capture deadline; absent menus, 404s and hanging
-fetches never block the playlist handoff.
+capture script opens the provider's subtitle menu (`#bSubs`), which the live
+page builds lazily, waits for its language buttons to replace the loading row,
+clicks each one, intercepts the short-lived `<track>` URL through a
+`MutationObserver`, fetches every VTT from inside the provider session, and
+posts one `stream-subtitle` message per language before `stream-capture`. The
+subtitle budget is 12 seconds inside the existing 90-second capture deadline;
+absent menus, 404s and hanging fetches never block the playlist handoff.
 
 The native host keeps the text in memory only. It accepts `stream-subtitle`
 only from an active, opted-in VidSrc provider document at the matching
@@ -239,3 +240,70 @@ Verification:
 
 Physical subtitle switching, provider hiding and audio behavior, and the
 *Odyssey* title that needs the deferred proxy remain unsigned.
+
+## Subtitle loading fix — 2026-11-07
+
+A TV report said subtitles did not load. Reproduction against the live provider
+page found the root cause: VidSrc renders `#mSubs` lazily. On load the container
+exists with **zero** buttons; its language list is built only when `#bSubs` is
+clicked (and briefly shows a `Loading...` row while `api.php?a=subs` resolves).
+The capture script only read `#mSubs`, saw no languages, and handed off zero
+labels, so the native Subtitles button stayed disabled. The original fake
+provider pre-filled the menu, so the automated tests never exercised this.
+
+A Playwright probe of the real embed page showed 0 menu buttons before clicking
+`#bSubs` and 39 after (Upload, Off and 37 languages), with labels such as
+`English`, `Portuguese (BR)` and `Chinese (simplified)`.
+
+Fix: `captureSubtitles` now opens the menu through `#bSubs` when it has no
+language buttons, polls up to 4 seconds for the language list to replace the
+loading row, skips `Off`/`Upload`/`Loading...`, reads the `.n1` label span, and
+then proceeds as before. Failure, absence and timeouts still resolve without
+blocking the playlist handoff.
+
+Verification:
+
+- Failing test first: `tests/browser/stream-capture-script.spec.ts` gained a
+  lazy-menu provider; it failed because zero subtitles were posted.
+- After the fix that spec passed 6 tests and the subtitle menu spec passed 1.
+- Live-page probe with the fixed script: 35 `stream-subtitle` messages with real
+  `WEBVTT` text (English 70,809 bytes, Arabic 84,940, Spanish 82,396), then
+  `stream-capture`, no `<track>` elements left behind and no page errors.
+- `npm run test:native`: 893 Direct HTTP integration checks and 29 native
+  policy/bounds checks passed.
+- `npm run check` exited 0: 222 unit tests, 159 browser tests, 58 Direct-host
+  tests, 893 Direct HTTP integration checks and 29 native policy/bounds checks.
+- Signed build `ca5b7cbc23c3c4aa` was built with `build:tv --no-deploy` and
+  installed with `tizen install -t QE65S90FATXXH`; the app was not launched.
+
+Physical subtitle display on the TV still needs user confirmation.
+
+## Provider cover flash fix — 2026-11-07
+
+A TV report said the provider was visible before the loader. The DOM cover is
+injected only after `PageLoadFinished`, which is after the provider's first
+paint, and the host enables hardware video and reloads the page, giving it a
+second chance to paint. The page-owned cover therefore cannot be the first
+thing on screen.
+
+Fix: for capture-enabled launches, `HostController` raises a native
+full-screen black view labelled `Loading video…` **before** `surface.Load(url)`.
+It is a NUI sibling above the WebView, so it also hides the provider's hardware
+video surface. It is lowered when the app returns, when the provider page
+errors, or after the 95-second cover lifetime, whichever comes first. The page
+script still mutes provider video and manages its own cover; Cinezo and the
+deliberate VidSrc fallback never show the native cover.
+
+Verification:
+
+- Native checks: the cover is raised before the provider load, stays during the
+  session, and is lowered on return, page error and 95-second expiry; Cinezo and
+  the non-capturing VidSrc fallback never raise it.
+- `npm run test:native`: 900 Direct HTTP integration checks and 29 native
+  policy/bounds checks passed.
+- `npm run check` exited 0: 222 unit tests, 159 browser tests, 58 Direct-host
+  tests, 900 Direct HTTP integration checks and 29 native policy/bounds checks.
+- `build:tv --no-deploy` exited 0; signed build `51f73b4a4de72d9e` was installed
+  with `tizen install -t QE65S90FATXXH` and not launched.
+
+The visual result on the TV still needs user confirmation.

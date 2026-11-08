@@ -101,14 +101,38 @@ internal static class StreamHandoffCases
         cover.Host.Drain();
         check(expiredCovers() == 1, "the expired cover is not re-evaluated every poll");
 
+        // The native cover is shown before the provider document can paint, so
+        // the provider is never visible before its own overlay is injected.
+        var native = new HostCases.Fixture();
+        native.Host.OpenProvider(hostUrl, "native-cover");
+        var coverShown = native.Log.IndexOf("cover:on");
+        var providerLoad = native.Log.IndexOf("load:" + hostUrl);
+        check(coverShown >= 0 && providerLoad > coverShown, "the native cover is shown before the provider loads");
+        native.Host.PageLoaded(hostUrl);
+        check(!native.Log.Skip(coverShown).Contains("cover:off"), "the native cover stays while the provider session runs");
+        native.Host.ReturnToApp();
+        check(native.Log.Last(x => x.StartsWith("cover:")) == "cover:off", "returning to the app removes the native cover");
+
+        var nativeExpired = new HostCases.Fixture();
+        nativeExpired.Host.OpenProvider(hostUrl, "native-cover-expiry"); nativeExpired.Host.PageLoaded(hostUrl);
+        nativeExpired.Now += 95001; nativeExpired.Host.Drain();
+        check(nativeExpired.Log.Last(x => x.StartsWith("cover:")) == "cover:off", "the native cover expires at 95 seconds");
+
+        var nativeError = new HostCases.Fixture();
+        nativeError.Host.OpenProvider(hostUrl, "native-cover-error"); nativeError.Host.PageLoaded(hostUrl);
+        nativeError.Host.PageError(hostUrl, "boom");
+        check(nativeError.Log.Last(x => x.StartsWith("cover:")) == "cover:off", "a provider page error removes the native cover");
+
         var transparent = new HostCases.Fixture();
         transparent.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1"); transparent.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");
         transparent.Now += 1000; transparent.Host.Drain();
         check(!transparent.Surface.Evaluated.Any(x => x.Contains("cinesphere-stream-cover")), "the deliberate VidSrc fallback is never covered");
+        check(!transparent.Log.Contains("cover:on"), "the deliberate VidSrc fallback never shows the native cover");
 
         var cinezo = new HostCases.Fixture();
         cinezo.Host.OpenProvider("https://www.cinezo.st/watch/movie/1", "cinezo-1"); cinezo.Host.PageLoaded("https://www.cinezo.st/watch/movie/1");
         cinezo.Now += 1000; cinezo.Host.Drain();
         check(!cinezo.Surface.Evaluated.Any(x => x.Contains("cinesphere-stream-cover")), "Cinezo is never covered");
+        check(!cinezo.Log.Contains("cover:on"), "Cinezo never shows the native cover");
     }
 }

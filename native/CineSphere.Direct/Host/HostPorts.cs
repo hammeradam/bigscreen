@@ -21,6 +21,8 @@ public interface IHostChrome
     float PointerOpacity { get; }
     void ShowPointer(bool visible);
     void SetPointerOpacity(float value);
+    void ShowProviderCover();
+    void HideProviderCover();
     void PlacePointer(int x, int y);
     void ShowBanner(string message);
     void HideBanner();

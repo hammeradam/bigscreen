@@ -34,6 +34,9 @@ public sealed class HostController : IDisposable
     // The cover's expiry is evaluated once: after that the provider page owns
     // the video again, so a muted provider fallback stays under user control.
     private bool streamCoverExpired;
+    // The native cover is raised before the provider loads so no provider pixel
+    // is ever visible ahead of it. It is separate from the page-owned overlay.
+    private bool providerCoverShown;
     // Captured subtitle text lives only in memory for the current provider
     // session. It is cleared when a provider opens or the host disposes, never
     // journaled, and only the trusted app document may claim it.
@@ -409,6 +412,12 @@ public sealed class HostController : IDisposable
     {
         if (disposed || !active)
             return;
+        if (!down && !ProviderMode)
+        {
+            if (key == "Enter") okPress.Accept(false);
+            Evaluate("(document.activeElement||document).dispatchEvent(new KeyboardEvent('keyup'," + JsonSerializer.Serialize(new { key, keyCode = code, bubbles = true, cancelable = true }) + "))");
+            return;
+        }
         if (key == "Enter")
         {
             if (!okPress.Accept(down))
@@ -432,13 +441,13 @@ public sealed class HostController : IDisposable
         surface.FocusApp();
         // The dispatch is first and unconditional; the focus report is
         // best-effort and must never affect navigation.
-        Evaluate("(()=>{(document.activeElement||document).dispatchEvent(new KeyboardEvent('keydown'," + JsonSerializer.Serialize(new
+        Evaluate("(()=>{const event=new KeyboardEvent('keydown'," + JsonSerializer.Serialize(new
         {
             key,
             keyCode = code,
             bubbles = true,
             cancelable = true
-        }) + "));try{const e=document.activeElement;const s=getComputedStyle(e);window.cinesphereDirect.postMessage(JSON.stringify({key:" + JsonSerializer.Serialize(key) + ",active:e.dataset.focus,hasFocus:document.hasFocus(),matches:e.matches(':focus'),outline:s.outline,rect:e.getBoundingClientRect().toJSON()}))}catch(_){}})()");
+        }) + ");event.cinesphereHold=true;(document.activeElement||document).dispatchEvent(event);try{const e=document.activeElement;const s=getComputedStyle(e);window.cinesphereDirect.postMessage(JSON.stringify({key:" + JsonSerializer.Serialize(key) + ",active:e.dataset.focus,hasFocus:document.hasFocus(),matches:e.matches(':focus'),outline:s.outline,rect:e.getBoundingClientRect().toJSON()}))}catch(_){}})()");
         remote.RecordKeyAcknowledged(sequence);
     }
     private bool ObsoletePage(string url) => IsAppDocument(url) || url == "about:blank" || (retiredUrls.Contains(url) && url != providerUrl);
@@ -464,6 +473,7 @@ public sealed class HostController : IDisposable
     {
         if (disposed || !active || !ProviderMode || Suspended || ObsoletePage(url))
             return;
+        HideCover();
         Trace(HostStage.PageError);
         ShowProviderError(message + " · Back returns");
         remote.ReportProviderPage(message);
@@ -473,6 +483,20 @@ public sealed class HostController : IDisposable
         if (!ProviderMode || Suspended)
             return;
         Evaluate("JSON.stringify({title:document.title,text:(document.body?document.body.innerText:'').slice(0,180),width:innerWidth,height:innerHeight,frames:frames.length,video:(()=>{const v=document.querySelector('video');return v?{paused:v.paused,time:v.currentTime,ready:v.readyState,error:v.error?{code:v.error.code,message:v.error.message}:null}:null})()})");
+    }
+    private void ShowCover()
+    {
+        if (providerCoverShown)
+            return;
+        providerCoverShown = true;
+        chrome.ShowProviderCover();
+    }
+    private void HideCover()
+    {
+        if (!providerCoverShown)
+            return;
+        providerCoverShown = false;
+        chrome.HideProviderCover();
     }
     private void ApplyCover()
     {
@@ -490,6 +514,8 @@ public sealed class HostController : IDisposable
         remote.RecordNativeTick();
         if (!active)
             return;
+        if (providerCoverShown && clock() >= streamCoverUntil)
+            HideCover();
         if (ProviderMode && chrome.PointerOpacity != (cursorIdle.Visible ? 1 : 0))
             chrome.SetPointerOpacity(cursorIdle.Visible ? 1 : 0);
         if (videoPending)
@@ -562,6 +588,10 @@ public sealed class HostController : IDisposable
         streamLaunchId = launchId;
         streamCaptureEnabled = !string.IsNullOrEmpty(launchId) && new Uri(url).Host == "vidsrc.buzz" && Regex.IsMatch(new Uri(url).Query, @"(?:^|[?&])nativeStream=1(?:&|$)");
         streamCoverUntil = clock() + 95000;
+        if (streamCaptureEnabled)
+            ShowCover();
+        else
+            HideCover();
         Trace(HostStage.ProviderOpen);
         surface.Evaluate("document.querySelectorAll('video').forEach(v=>v.pause());window.dispatchEvent(new Event('direct-provider-opening'));");
         cursorMotion.Reset();
@@ -580,6 +610,7 @@ public sealed class HostController : IDisposable
     {
         if (disposed)
             return;
+        HideCover();
         Advance(HostMode.App, null);
         Trace(HostStage.ReturnToApp);
         surface.Load("about:blank");
@@ -770,6 +801,7 @@ public sealed class HostController : IDisposable
         pendingEvaluations = 0;
         videoPending = false;
         active = false;
+        HideCover();
         capturedSubtitles.Clear();
         capturedSubtitleBytes = 0;
         foreach (var ticket in deferred)

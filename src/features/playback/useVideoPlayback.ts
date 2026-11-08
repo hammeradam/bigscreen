@@ -29,6 +29,14 @@ export function useVideoPlayback({
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [time, setTime] = useState(0);
+  const [buffered, setBuffered] = useState(0);
+  const updateBuffered = () => {
+    const v = video.current;
+    if (v)
+      setBuffered(
+        v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0,
+      );
+  };
   const [duration, setDuration] = useState(0);
   const [buffering, setBuffering] = useState(true);
   const [error, setError] = useState("");
@@ -117,6 +125,7 @@ export function useVideoPlayback({
   }, [initialProgress, restart]);
   const videoProps = {
     onLoadedMetadata: loaded,
+    onProgress: updateBuffered,
     onCanPlay: () => setBuffering(false),
     onWaiting: () => setBuffering(true),
     onVolumeChange: () => {
@@ -142,6 +151,7 @@ export function useVideoPlayback({
       );
     },
     onTimeUpdate: () => {
+      updateBuffered();
       const v = video.current!;
       setTime(v.currentTime);
       if (!Number.isFinite(v.duration) || !v.duration) return;
@@ -169,6 +179,7 @@ export function useVideoPlayback({
     muted,
     time,
     duration,
+    buffered,
     buffering,
     error,
     ended,

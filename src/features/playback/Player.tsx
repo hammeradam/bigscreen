@@ -54,7 +54,9 @@ export function Player({
     source.playlist,
     playback.setError,
   );
+  const [subtitleMenuOpen, setSubtitleMenuOpen] = useState(false);
   const { surface, controlsVisible, revealControls } = usePlayerChrome({
+    menuOpen: subtitleMenuOpen,
     playing: playback.playing,
     buffering: playback.buffering,
     error: playback.error,
@@ -71,7 +73,6 @@ export function Player({
   );
   const captured = Boolean(source.playlist);
   const capturedSubtitle = useCapturedSubtitles(source, report);
-  const [subtitleMenuOpen, setSubtitleMenuOpen] = useState(false);
   useEffect(() => {
     const tracks = playback.video.current?.textTracks;
     if (tracks)
@@ -167,13 +168,17 @@ export function Player({
         muted={playback.muted}
         time={playback.time}
         duration={playback.duration}
+        buffered={playback.buffered}
         buffering={playback.buffering}
         error={playback.error}
         subtitles={subtitles}
         capturedSubtitles={source.subtitleLabels}
         back={back}
         edit={edit}
-        seek={playback.seek}
+        seek={(delta) => {
+          revealControls();
+          playback.seek(delta);
+        }}
         toggle={playback.toggle}
         onToggleSubtitles={toggleSubtitles}
         onOpenSubtitles={() => setSubtitleMenuOpen(true)}

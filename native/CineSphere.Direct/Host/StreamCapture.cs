@@ -37,79 +37,105 @@ internal static class StreamCapture
     });
   }).catch(function(){}).finally(function(){clearTimeout(timeout);state.busy=false;});
 
-  // The provider exposes subtitle languages as buttons under #mSubs. Clicking
-  // one makes the provider attach a short-lived <track>. Capture its URL,
-  // discard the element, then fetch every URL from inside the provider page,
-  // which is the only session that can read them. Failure is soft: this always
-  // resolves within its budget, and the playlist handoff does not wait for it.
+  // The provider exposes subtitle languages as buttons under #mSubs, but it
+  // builds that menu lazily: #mSubs is empty until its Subtitles button is
+  // clicked. Open the menu first, wait for the Loading... row to be replaced
+  // by the language list, then click each language so the provider attaches a
+  // short-lived <track>. Capture its URL, discard the element, then fetch every
+  // URL from inside the provider page, which is the only session that can read
+  // them. Failure is soft: this always resolves within its budget, and the
+  // playlist handoff does not wait for it.
   function captureSubtitles(scope,state){
     return new Promise(function(resolve){
       var menu=document.getElementById('mSubs');
       if(!menu)return resolve();
-      var choices=[];
-      var buttons=menu.querySelectorAll('button');
-      for(var i=0;i<buttons.length&&choices.length<64;i++){
-        var label=(buttons[i].textContent||'').trim();
-        var lower=label.toLowerCase();
-        if(!label||lower==='off'||lower==='upload')continue;
-        choices.push({label:label,button:buttons[i]});
-      }
-      if(!choices.length)return resolve();
       var deadline=Math.min(state.deadline,Date.now()+12000);
-      var video=document.querySelector('video');
-      var pending=null;
-      var observer=new MutationObserver(function(records){
-        records.forEach(function(record){
-          record.addedNodes.forEach(function(node){
-            if(!node||node.nodeType!==1||node.tagName!=='TRACK')return;
-            var src=node.getAttribute('src');
-            if(src&&!pending)pending=src;
-            node.removeAttribute('src');
-            if(node.parentNode)node.parentNode.removeChild(node);
+      var buildDeadline=Math.min(deadline,Date.now()+4000);
+      var opened=false;
+      function labelOf(button){
+        var text=button.querySelector('.n1');
+        var label=((text?text.textContent:button.textContent)||'').trim();
+        var lower=label.toLowerCase();
+        if(!label||lower==='off'||lower==='upload'||lower==='loading...'||lower==='loading…')return null;
+        return label;
+      }
+      function languageButtons(){
+        var list=[];
+        var buttons=menu.querySelectorAll('button');
+        for(var i=0;i<buttons.length&&list.length<64;i++){
+          var label=labelOf(buttons[i]);
+          if(label)list.push({label:label,button:buttons[i]});
+        }
+        return list;
+      }
+      (function ready(){
+        var choices=languageButtons();
+        if(choices.length)return start(choices);
+        if(Date.now()>=buildDeadline)return resolve();
+        if(!opened){
+          opened=true;
+          var toggle=document.getElementById('bSubs');
+          if(!toggle)return resolve();
+          try{if(!menu.classList.contains('on'))toggle.click();}catch(_){return resolve();}
+        }
+        setTimeout(ready,100);
+      })();
+      function start(choices){
+        var video=document.querySelector('video');
+        var pending=null;
+        var observer=new MutationObserver(function(records){
+          records.forEach(function(record){
+            record.addedNodes.forEach(function(node){
+              if(!node||node.nodeType!==1||node.tagName!=='TRACK')return;
+              var src=node.getAttribute('src');
+              if(src&&!pending)pending=src;
+              node.removeAttribute('src');
+              if(node.parentNode)node.parentNode.removeChild(node);
+            });
           });
         });
-      });
-      if(video)observer.observe(video,{childList:true});
-      var sources=[];
-      var index=0;
-      function collect(){
-        observer.disconnect();
-        if(!sources.length)return resolve();
-        var budget=new Promise(function(done){
-          setTimeout(function(){done(null);},Math.max(0,deadline-Date.now()));
-        });
-        Promise.all(sources.map(function(source){
-          var request=fetch(source.url).then(function(response){
-            if(!response.ok)throw Error('unavailable');
-            return response.text().then(function(text){return {label:source.label,text:text};});
-          }).catch(function(){return null;});
-          return Promise.race([request,budget.then(function(){return null;})]);
-        })).then(function(results){
-          results.forEach(function(result){
-            if(!result||Date.now()>state.deadline)return;
-            if(result.text.indexOf('WEBVTT')!==0||result.text.length>262144)return;
-            window.cinesphereDirect.postMessage(JSON.stringify({kind:'stream-subtitle',generation:generation,label:result.label,text:result.text}));
+        if(video)observer.observe(video,{childList:true});
+        var sources=[];
+        var index=0;
+        function collect(){
+          observer.disconnect();
+          if(!sources.length)return resolve();
+          var budget=new Promise(function(done){
+            setTimeout(function(){done(null);},Math.max(0,deadline-Date.now()));
           });
-          resolve();
-        }).catch(function(){resolve();});
+          Promise.all(sources.map(function(source){
+            var request=fetch(source.url).then(function(response){
+              if(!response.ok)throw Error('unavailable');
+              return response.text().then(function(text){return {label:source.label,text:text};});
+            }).catch(function(){return null;});
+            return Promise.race([request,budget.then(function(){return null;})]);
+          })).then(function(results){
+            results.forEach(function(result){
+              if(!result||Date.now()>state.deadline)return;
+              if(result.text.indexOf('WEBVTT')!==0||result.text.length>262144)return;
+              window.cinesphereDirect.postMessage(JSON.stringify({kind:'stream-subtitle',generation:generation,label:result.label,text:result.text}));
+            });
+            resolve();
+          }).catch(function(){resolve();});
+        }
+        function next(){
+          if(index>=choices.length||Date.now()>deadline)return collect();
+          var choice=choices[index++];
+          pending=null;
+          try{choice.button.click();}catch(_){}
+          var waited=0;
+          (function poll(){
+            if(pending){
+              sources.push({label:choice.label,url:new URL(pending,document.baseURI).href});
+              return next();
+            }
+            if(Date.now()>deadline)return collect();
+            if(waited>=300)return next();
+            waited+=30;setTimeout(poll,30);
+          })();
+        }
+        next();
       }
-      function next(){
-        if(index>=choices.length||Date.now()>deadline)return collect();
-        var choice=choices[index++];
-        pending=null;
-        try{choice.button.click();}catch(_){}
-        var waited=0;
-        (function poll(){
-          if(pending){
-            sources.push({label:choice.label,url:new URL(pending,document.baseURI).href});
-            return next();
-          }
-          if(Date.now()>deadline)return collect();
-          if(waited>=300)return next();
-          waited+=30;setTimeout(poll,30);
-        })();
-      }
-      next();
     });
   }
 })

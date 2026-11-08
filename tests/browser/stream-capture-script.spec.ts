@@ -45,6 +45,42 @@ function providerHtml(menu: string) {
 </body></html>`;
 }
 
+// The live provider renders #mSubs only when its Subtitles button is clicked
+// and briefly shows a "Loading..." row while its subtitle list resolves.
+function lazyProviderHtml() {
+  return `<!doctype html><html><head><meta charset="utf-8"></head><body>
+<video></video>
+<button id="bSubs">Subtitles</button>
+<div id="mSubs"></div>
+<script>
+  window.cinesphereDirect = { messages: [], postMessage: function (m) { this.messages.push(JSON.parse(m)); } };
+  var built = false;
+  document.getElementById('bSubs').addEventListener('click', function () {
+    var menu = document.getElementById('mSubs');
+    menu.classList.add('on');
+    if (built) return;
+    built = true;
+    menu.innerHTML = '<button>Loading...</button>';
+    setTimeout(function () {
+      menu.innerHTML = '<button><span class="n1">Off</span></button>' +
+        '<button><span class="n1">English</span></button>' +
+        '<button><span class="n1">Português (BR)</span></button>';
+      Array.prototype.forEach.call(menu.querySelectorAll('button'), function (b) {
+        var label = b.querySelector('.n1').textContent;
+        if (label === 'Off') return;
+        b.addEventListener('click', function () {
+          var t = document.createElement('track');
+          t.setAttribute('src', 'api.php?a=sub&lang=' + encodeURIComponent(label));
+          document.querySelector('video').appendChild(t);
+        });
+      });
+    }, 200);
+  });
+  performance.getEntriesByType = function () { return [{ name: 'https://vidsrc.buzz/_stream?id=media' }]; };
+</script>
+</body></html>`;
+}
+
 const menu =
   "<button>Off</button><button>English</button><button>Português (BR)</button>";
 
@@ -77,8 +113,8 @@ async function serveProvider(
   });
 }
 
-async function evaluateCapture(page: Page) {
-  await page.goto("https://vidsrc.buzz/fake");
+async function evaluateCapture(page: Page, path = "/fake") {
+  await page.goto(`https://vidsrc.buzz${path}`);
   await page.evaluate((script) => {
     (0, eval)(script + "(7)");
   }, scriptSource("Script"));
@@ -110,6 +146,40 @@ test("the capture script posts each subtitle before the playlist", async ({
   for (const subtitle of subtitles) expect(subtitle.text).toContain("WEBVTT");
   expect(last(messages)?.playlist).toContain("#EXT-X-ENDLIST");
   await expect(page.locator("video track")).toHaveCount(0);
+});
+
+test("a lazily built subtitle menu is opened before capture", async ({
+  page,
+}) => {
+  await page.route("https://vidsrc.buzz/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/lazy")
+      return route.fulfill({
+        contentType: "text/html",
+        body: lazyProviderHtml(),
+      });
+    if (url.pathname === "/_stream")
+      return route.fulfill({
+        contentType: "application/vnd.apple.mpegurl",
+        body: "#EXTM3U\n#EXTINF:10,\nhttps://cdn.example.com/1.ts\n#EXT-X-ENDLIST",
+      });
+    if (url.pathname === "/api.php")
+      return route.fulfill({
+        contentType: "text/vtt",
+        body: vtt(url.searchParams.get("lang") ?? ""),
+      });
+    return route.abort();
+  });
+  await evaluateCapture(page, "/lazy");
+  await expect
+    .poll(async () => last(await captured(page))?.kind, { timeout: 15000 })
+    .toBe("stream-capture");
+  const subtitles = (await captured(page)).filter(
+    (message) => message.kind === "stream-subtitle",
+  );
+  expect(subtitles.map((message) => message.label).sort()).toEqual(
+    ["English", "Português (BR)"].sort(),
+  );
 });
 
 test("a page without a subtitle menu still hands off its playlist", async ({

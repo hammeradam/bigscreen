@@ -30,6 +30,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 9   | Movie Night Director: local room, phone ballots and TV reveal       | L             | Product            | [Proposed plan](superpowers/plans/2026-11-06-movie-night-director.md)  |
 | 10  | Deploy and validate show tracking and episode reminders             | M             | Release acceptance | [Proposed plan](superpowers/plans/2026-11-07-server-show-reminders.md) |
 | 11  | Integrate the demonstrated VidSrc stream handoff and validate on TV | Investigation | Playback           | User request 2026-11-07                                                |
+| 12  | Rework the native player chrome                                     | M             | Design             | User request 2026-11-07 · [design](superpowers/specs/2026-11-07-player-chrome-design.md) |
 
 ## Details and done-when
 
@@ -230,6 +231,55 @@ with `tizen install` and not launched. Physical subtitle switching, provider
 hiding, audio and the *Odyssey* title remain unsigned. Finish with explicit
 Samsung/provider user sign-off. No physical or provider acceptance check is
 marked passed.
+
+2026-11-07 follow-up: a TV report said subtitles did not load. The live provider
+builds `#mSubs` lazily — it is empty until `#bSubs` is clicked — so the capture
+script saw no languages and handed off no labels. It now opens the menu, waits
+for the language list, skips `Off`/`Upload`/`Loading...`, and reads the `.n1`
+label span. A live-page probe captured 35 real `WEBVTT` tracks before the
+playlist handoff. `npm run check` exited 0 with 222 unit tests, 159 browser
+tests, 58 Direct-host tests, 893 Direct HTTP integration checks and 29 native
+policy/bounds checks. Signed build `ca5b7cbc23c3c4aa` was installed with
+`tizen install` and not launched. Physical subtitle display still needs user
+confirmation; no acceptance check is marked passed.
+
+2026-11-07 follow-up: the provider could still paint before its DOM cover,
+because that cover is injected after page load and the page reloads when
+hardware video is enabled. The host now raises a native black `Loading video…`
+view above the WebView before loading a capture-enabled provider, and lowers it
+on return, page error or the 95-second expiry. `npm run check` exited 0 with 222
+unit tests, 159 browser tests, 58 Direct-host tests, 900 Direct HTTP integration
+checks and 29 native policy/bounds checks. Signed build `51f73b4a4de72d9e` was
+installed with `tizen install` and not launched. The visual result still needs
+user confirmation; no acceptance check is marked passed.
+
+### 12. Native player chrome rework
+
+2026-11-08: user approved held seek acceleration: 10-second taps, 20-second
+steps after 1 second and 40 after 3 seconds. Implemented with a controlled 400 ms repeat cadence, direction/release/focus/
+suspend resets, and native key-release forwarding. Synthetic phone taps remain
+single steps. Verification: `npx vitest run tests/seek-acceleration.test.ts`
+passed (1), `npm run check:types`, `npm run lint` and `git diff --check` exited 0;
+five focused playback browser tests passed; `npm run test:native` passed 901
+HTTP integration and 29 native checks. TV installation and physical held-key
+acceptance remain pending.
+
+2026-11-08: continuing the user-requested chrome rework. Timeline thumb, seek
+feedback, remaining time, subtitle list layout and menu-aware idle timing are
+implemented, including buffered range. Type checking, lint and `git diff --check`
+exited 0; five focused browser checks passed. `npm run check` exited 0: 222 unit, 159 browser, 58 Direct-host,
+900 HTTP integration and 29 native checks passed. TV installation and physical
+acceptance of this chrome pass remain pending.
+The scope is a chrome rework, not a full player redesign: a thicker timeline
+with thumb, buffered range, focus treatment and a seek time bubble; icon+label
+action buttons with fixed widths; removal of the permanent hint sentence in
+favour of remaining time; a single-column subtitle list; a `Buffering…` chip;
+and an idle hide timer that pauses while the subtitle dialog is open. Control
+ids and the 3 s hide behavior stay pinned by existing tests. See the
+[design](superpowers/specs/2026-11-07-player-chrome-design.md). Done when the
+automated checks in the design pass, `npm run check` is green, and the physical
+TV pass is explicitly signed off. The uncommitted subtitle-menu and native-cover
+fixes from item 11 remain separate from this work.
 
 ## Not on this list
 
