@@ -144,10 +144,10 @@ requests/session material remain in memory.
 
 ## Delivery decisions and limits
 
-Implementation stayed on a new feature branch (`feat/vidy-native`) in the
-existing working tree so uncommitted VidLink/diagnostic dependencies were
-preserved. No mixed pre-existing changes were committed. This makes the
-working tree the reviewable deliverable; it is not a clean standalone commit.
+The initial delivery stayed on `feat/vidy-native` with the uncommitted
+VidLink/diagnostic dependencies preserved. The user subsequently authorized
+committing the integration and merging back to main; the local integration
+record below describes the resulting commit and preserved unrelated UI edits.
 
 The highest offered rendition is selected through the provider's existing UI,
 without invented adjacent URLs or fabricated master metadata. If provider UI
@@ -158,10 +158,18 @@ in the external player. Only the observed CDN family is supported natively.
 Physical TV picture/audio, sustained 4K, remote/phone controls, caption timing,
 resume/Next, long sessions/expiry and fallback still need explicit user sign-off.
 
-## Local main integration
+## Local main integration — complete
 
-User requested merging back to main. Staging the Vidy integration with its
-required VidSrc quality, VidLink/DASH and diagnostic prerequisites. Existing
-seek-preview/UI edits are preserved outside the integration commit. Both main
-and feature initially pointed to 2901119; no remote is configured. Exact
-staged-tree verification and the local merge are in progress.
+The user requested merging back to main. The Vidy integration and its required
+VidSrc quality, VidLink/DASH and diagnostic prerequisites were committed as
+`524b9c4ec00171c0c773655ec281583c4003ef1e`; `git merge --ff-only feat/vidy-native` then exited 0 on main.
+Both branches originally pointed to 2901119. No remote is configured, so no
+pull or push was performed.
+
+The exact staged integration tree passed `npm run check` (exit 0): 247 unit,
+176 browser, 58 Direct-host, 1003 native HTTP and 37 policy checks, plus types,
+lint, formatting and builds. Post-merge `npm test` exited 0: 247 tests passed.
+`git diff --check` exited 0. The five unrelated seek-preview/UI files were
+restored after the merge and their SHA-256 hashes matched the pre-merge copies;
+they remain uncommitted. The feature branch was removed after verification.
+Nothing was installed or launched on TV. Physical acceptance remains open.

@@ -34,7 +34,6 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 13  | Evaluate optional Hungarian source discovery and localized shelves | Investigation | Product proposal | [Repository review](reviews/2026-11-08-nuvio-magyar-http.md) |
 | 14  | Validate VidLink web/native playback on the TV | S | Playback | User request 2026-11-08 |
 | 15  | Validate Vidy native playback on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-12-vidy-native.md) |
-| 16  | Merge verified Vidy integration into main (in progress) | S | Engineering | User request |
 
 
 
@@ -560,13 +559,19 @@ The strengthened five capture regressions also passed separately.
 `npm run build:direct` exited 0 with zero Tizen warnings/errors, producing the
 default-signed development TPK. `git diff --check` and documentation assertions
 passed. See the [full evidence and limitations](reviews/2026-11-12-vidy-native.md).
-No TV installation or launch occurred. Work remains on feat/vidy-native without
-committing unrelated pre-existing workspace changes. The remaining ordered work
+No TV installation or launch occurred. The initial delivery preserved workspace changes without committing them;
+the subsequently authorized main merge is recorded below. The remaining ordered work
 is physical acceptance in item 15.
 
-### 16. Merge Vidy into main
 
-User authorized the local merge. Integration and required provider/diagnostic
-prerequisites are being staged, while unrelated seek-preview/UI edits are
-preserved separately. Exact staged-tree checks precede the merge; no remote
-is configured, so this is a local-only operation.
+## Completed local Vidy merge — 2026-11-12
+
+At the user's request, committed the Vidy integration and its required provider/
+diagnostic prerequisites as `524b9c4`, then fast-forwarded main with
+`git merge --ff-only feat/vidy-native` (exit 0). The exact integration tree passed
+`npm run check` (exit 0): 247 unit, 176 browser, 58 Direct-host, 1003 native HTTP
+and 37 policy checks, plus types/lint/format/builds. Post-merge `npm test` exited
+0 with 247 tests passed. `git diff --check` exited 0. All five unrelated
+seek-preview/UI files were restored byte-for-byte and remain uncommitted.
+No remote is configured; nothing was pushed, installed or launched on TV.
+Physical Vidy acceptance remains open in item 15.

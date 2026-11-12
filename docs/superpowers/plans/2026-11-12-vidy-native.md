@@ -131,3 +131,13 @@ passed. All implementation steps are complete. No TV install/launch or
 physical/provider acceptance was performed; remaining acceptance is backlog15.
 The one independent review's three material findings were fixed RED→GREEN.
 Mixed workspace changes were intentionally left uncommitted as recorded above.
+
+## Local main merge — complete, 2026-11-12
+
+User authorized the local merge. The integration plus required provider and
+diagnostic prerequisites were committed as `524b9c4` and fast-forwarded
+onto main. Fresh `npm run check` on the exact integration tree exited0
+(247unit,176browser,58Direct,1003HTTP,37policy); post-merge `npm test` exited0
+with247passed. All five unrelated seek-preview/UI files were restored with
+matching SHA-256 hashes and left uncommitted. No remote, push or TV operation.
+The completed merge was removed from the open backlog; device acceptance stays15.
