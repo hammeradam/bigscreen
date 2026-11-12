@@ -7,7 +7,7 @@ export function ExternalPlayer(props: {
   onStart?: (
     media: Media,
     episode: Episode | undefined,
-    provider: "vidsrc" | "cinezo",
+    provider: "vidsrc" | "cinezo" | "vidlink" | "vidy",
   ) => Promise<void>;
   startAt?: number;
   restart?: boolean;

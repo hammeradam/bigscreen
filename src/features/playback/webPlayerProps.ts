@@ -4,13 +4,13 @@ export type WebPlayerProps = {
   onStart?: (
     media: Media,
     episode: Episode | undefined,
-    provider: "vidsrc" | "cinezo",
+    provider: "vidsrc" | "cinezo" | "vidlink" | "vidy",
     restart?: boolean,
   ) => Promise<void>;
   restart?: boolean;
   media: Media;
   client: CatalogClient;
-  provider: "cinezo" | "vidsrc";
+  provider: "vidsrc" | "cinezo" | "vidlink" | "vidy";
   url: string;
   episode?: Episode;
   back: () => void;

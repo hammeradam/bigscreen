@@ -1,14 +1,15 @@
 import type { Episode, Media } from "../../types";
 import type { CatalogClient } from "../../lib/tmdb";
-import { vidsrcUrl } from "../../lib/providers";
+import { webProviderUrl } from "../../lib/providers";
 import { WebPlayer } from "./WebPlayer";
 
 export function EmbeddedPlayer(props: {
   onStart?: (
     media: Media,
     episode: Episode | undefined,
-    provider: "vidsrc" | "cinezo",
+    provider: "vidsrc" | "cinezo" | "vidlink" | "vidy",
   ) => Promise<void>;
+  provider?: "vidsrc" | "vidlink" | "vidy";
   startAt?: number;
   restart?: boolean;
   media: Media;
@@ -20,8 +21,14 @@ export function EmbeddedPlayer(props: {
   return (
     <WebPlayer
       {...props}
-      provider="vidsrc"
-      url={vidsrcUrl(props.media, props.episode, props.startAt, props.restart)}
+      provider={props.provider ?? "vidsrc"}
+      url={webProviderUrl(
+        props.provider ?? "vidsrc",
+        props.media,
+        props.episode,
+        props.startAt,
+        props.restart,
+      )}
     />
   );
 }

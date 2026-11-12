@@ -1,3 +1,4 @@
+import { providerNames } from "../../lib/providers";
 import { useState } from "react";
 import { Check } from "lucide-react";
 import type { Preferences } from "../../types";
@@ -41,39 +42,31 @@ export function PlaybackSetup({
             role="group"
             aria-label="Playback provider"
           >
-            {(["native", "cinezo", "vidsrc"] as const).map((value) => (
-              <Button
-                key={value}
-                id={`setup-${value}`}
-                aria-pressed={provider === value}
-                className={`setup-provider ${provider === value ? "selected" : ""}`}
-                aria-label={
-                  value === "native"
-                    ? "Native player"
-                    : value === "cinezo"
-                      ? "Cinezo"
-                      : "VidSrc"
-                }
-                aria-describedby={`setup-${value}-help`}
-                onClick={() => setProvider(value)}
-              >
-                <span className="choice-title">
-                  <strong>
+            {(["native", "cinezo", "vidsrc", "vidlink", "vidy"] as const).map(
+              (value) => (
+                <Button
+                  key={value}
+                  id={`setup-${value}`}
+                  aria-pressed={provider === value}
+                  className={`setup-provider ${provider === value ? "selected" : ""}`}
+                  aria-label={providerNames[value]}
+                  aria-describedby={`setup-${value}-help`}
+                  onClick={() => setProvider(value)}
+                >
+                  <span className="choice-title">
+                    <strong>{providerNames[value]}</strong>
+                    {provider === value && (
+                      <Check size={24} aria-hidden="true" />
+                    )}
+                  </span>
+                  <small id={`setup-${value}-help`}>
                     {value === "native"
-                      ? "Native player"
-                      : value === "cinezo"
-                        ? "Cinezo"
-                        : "VidSrc"}
-                  </strong>
-                  {provider === value && <Check size={24} aria-hidden="true" />}
-                </span>
-                <small id={`setup-${value}-help`}>
-                  {value === "native"
-                    ? "Use your own HTTPS video URL."
-                    : "Open an external web player."}
-                </small>
-              </Button>
-            ))}
+                      ? "Use your own HTTPS video URL."
+                      : "Open an external web player."}
+                  </small>
+                </Button>
+              ),
+            )}
           </div>
           <div className="actions">
             <Button

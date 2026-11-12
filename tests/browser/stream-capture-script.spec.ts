@@ -24,7 +24,104 @@ type Captured = {
   label?: string;
   text?: string;
   playlist?: string;
+  variants?: { width: number; height: number; playlist: string }[];
 };
+
+async function serveQualityProvider(page: Page) {
+  await page.route("https://vidsrc.buzz/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/quality")
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><video></video><button id="bSet">Servers</button><div id="mSet"><div id="tabs"><button>Servers</button><button>Quality</button></div><div id="tabbody"></div></div><script>
+window.cinesphereDirect={messages:[],postMessage:function(m){this.messages.push(JSON.parse(m));}};
+var entries=[];
+performance.getEntriesByType=function(){return entries.slice();};
+function select(name){document.body.dataset.server=name;if(name==='unavailable')return;entries.push({name:'https://vidsrc.buzz/_stream?id='+name+'-master'},{name:'https://vidsrc.buzz/_stream?id='+name+'-480'});}
+['low','high','encrypted','unavailable'].forEach(function(name){var b=document.createElement('button');b.className='srv';b.textContent=name;b.onclick=function(){select(name);};document.querySelector('#tabbody').appendChild(b);});
+// A prior server can leave resource entries behind before capture starts.
+select('high');select('low');
+</script>`,
+      });
+    if (url.pathname === "/_stream") {
+      const id = url.searchParams.get("id") ?? "";
+      const server = id.split("-")[0];
+      const heights =
+        server === "high"
+          ? [480, 720, 1080]
+          : server === "encrypted"
+            ? [2160]
+            : [480];
+      const body = id.endsWith("master")
+        ? "#EXTM3U\n" +
+          heights
+            .map(
+              (h) =>
+                `#EXT-X-STREAM-INF:BANDWIDTH=${h * 3000},RESOLUTION=${h * 2}x${h},CODECS="avc1.640028,mp4a.40.2"\n/_stream?id=${server}-${h}`,
+            )
+            .join("\n")
+        : "#EXTM3U\n#EXTINF:10,\nhttps://cdn.example.com/" +
+          id +
+          ".ts\n#EXT-X-ENDLIST" +
+          (server === "encrypted" ? "\n#EXT-X-KEY:METHOD=AES-128" : "");
+      return route.fulfill({
+        contentType: "application/vnd.apple.mpegurl",
+        body,
+      });
+    }
+    return route.abort();
+  });
+}
+
+test("capture compares servers, retains the best server's adaptive ladder and survives unavailable sources", async ({
+  page,
+}) => {
+  await serveQualityProvider(page);
+  await evaluateCapture(page, "/quality");
+  await expect
+    .poll(async () => last(await captured(page))?.kind, { timeout: 20000 })
+    .toBe("stream-capture");
+  const message = last(await captured(page));
+  expect(message?.playlist).toContain("high-1080.ts");
+  expect(message?.variants?.map((v) => v.height)).toEqual([480, 720, 1080]);
+  await expect(page.locator("body")).toHaveAttribute("data-server", "high");
+  expect(
+    (await captured(page)).filter((m) => m.kind === "stream-capture"),
+  ).toHaveLength(1);
+});
+
+test("superseding a capture while probing cannot hand off or restore the old server", async ({
+  page,
+}) => {
+  await serveQualityProvider(page);
+  await evaluateCapture(page, "/quality");
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-server",
+    "unavailable",
+  );
+  await page.evaluate(() => {
+    const scope = window as unknown as {
+      __cinesphereCapture: { busy: boolean; generation: number };
+      oldCapture: { busy: boolean };
+    };
+    scope.oldCapture = scope.__cinesphereCapture;
+    scope.__cinesphereCapture = { generation: 8, busy: false };
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { oldCapture: { busy: boolean } }).oldCapture
+            .busy,
+      ),
+    )
+    .toBe(false);
+  expect(await captured(page)).toHaveLength(0);
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-server",
+    "unavailable",
+  );
+});
 
 function providerHtml(menu: string) {
   return `<!doctype html><html><head><meta charset="utf-8"></head><body>

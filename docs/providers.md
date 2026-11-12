@@ -27,7 +27,30 @@ Choose Native player in Settings, or Use native player from the embed toolbar. T
 
 ## Stream URL automation
 
-No stream extraction is needed for the documented embed flow, and no production extractor has been added. The user reopened this scope on 2026-11-07; the [investigation](reviews/2026-11-07-vidsrc-stream-investigation.md) demonstrated independent HLS playback with playlist transfer and segment preprocessing. Integration is implemented and automated checks pass; physical provider acceptance remains open in backlog item 11. The reviewed public interface is an embed API, not a direct HLS/MP4 resolver. A future native-TV source adapter should use a documented media-source API with stable playback URLs and explicit access information. Scraping rotating or protected player internals would not provide a dependable no-backend integration.
+The user reopened direct playback on 2026-11-07; the [investigation](reviews/2026-11-07-vidsrc-stream-investigation.md) demonstrated independent HLS playback with playlist transfer and segment preprocessing. The Direct host now captures bounded unencrypted MPEG-TS VOD playlists inside the provider session and hands them to the app in memory. Physical provider acceptance remains open in backlog item 11. The reviewed public interface is an embed API, not a stable direct HLS/MP4 resolver; capture depends on the provider's current page structure and session URLs.
+
+### Quality selection — 2026-11-08
+
+The live Dune: Part Two check found that the default SWM1 server offered only
+480p, while VNR decoded at 2149x900. VEM-1 offered an adaptive 268p/534p ladder.
+These are observations for one title, not a catalog-wide quality ceiling.
+
+Capture now compares up to six existing server-menu choices within a 45-second
+comparison budget, allowing at most five seconds for each server to expose its
+playlist requests. Supported sources are ranked by their highest rendition's
+pixel dimensions, then declared bandwidth. This can add startup time, especially
+when a server is unavailable. Resolution and declared bandwidth do not establish
+subjective picture quality or prove segment playback on the TV.
+
+The selected server's supported quality levels (up to eight, 1 MB per playlist,
+2 MB combined) pass through the generation/launch-bound native bridge. The app
+validates each playlist and reconstructs an adaptive HLS master using local blob
+URLs; Hls.js can switch among those levels as bandwidth permits. Single-rendition
+servers remain fixed quality. Codec and video-range metadata are preserved.
+Blob URLs are revoked when playback exits or retries; playlists are never saved
+as permanent sources. Unsupported sources retain the existing provider fallback.
+Subtitle capture runs after restoring the selected server. Physical TV quality,
+HDR/color reproduction, subtitle and fallback acceptance remain pending.
 
 ## Saved VidSrc launch position — 2026-11-07
 
@@ -57,3 +80,82 @@ observed position after confirmation. This does not rely solely on the provider
 honoring that URL parameter. If no top-level video is reachable, no new progress
 is invented and the last valid position is retained. Physical provider behavior
 still requires user sign-off.
+
+## VidLink alternative — 2026-11-08
+
+Choose **VidLink** in Settings → Playback provider, or during playback setup.
+It opens `https://vidlink.pro/movie/{tmdbId}` or
+`https://vidlink.pro/tv/{tmdbId}/{season}/{episode}` with documented `autoplay`
+and optional `startAt` parameters. It uses the external web player in Direct
+cursor mode, with the browser iframe fallback for local preview. Saved progress
+retains VidLink's identity. Its own stored progress can override the requested
+start time, and inaccessible cross-origin video limits observed controls.
+
+VidLink is an additional option; the default is unchanged. Direct stream capture
+and the native loading cover remain restricted to VidSrc.buzz. The live probe
+observed advancing time and subtitle text but no decoded picture dimensions;
+picture quality and physical TV compatibility are unverified. VidSrc.sh returned
+a blank page and official VidFast.vc blocked the headless probe, so neither is
+added. See the [research and verification record](reviews/2026-11-08-alternative-providers.md)
+and [VidLink's API documentation](https://vidlink.pro/).
+
+
+### VidLink direct-stream feasibility
+
+The [follow-up investigation](reviews/2026-11-08-vidlink-stream-investigation.md)
+captured unencrypted DASH/HEVC manifests and SRT subtitle metadata. A fresh
+reference player advanced and sought with the provider closed through a temporary
+provider-header relay, but decoded no video because the desktop Chromium lacks
+the sampled HEVC codec. Native integration needs a distinct DASH transport,
+bounded native media relay and SRT conversion; it is proposed in backlog item
+15. VidLink remains web-player-only and TV picture decoding is unverified.
+
+
+### VidLink native DASH integration — 2026-11-08
+
+The follow-up [native implementation](reviews/2026-11-08-vidlink-native.md) now
+captures the observed static unencrypted DASH MPD in Direct and plays through
+the app's existing controls using bundled dash.js and a bounded native media
+relay. Captured SRT subtitles are converted to WebVTT and start Off. Resume,
+progress, Next and fallback retain VidLink identity; unsupported video codecs
+produce an explicit **Open VidLink** action. New launches, leaving the player
+and one-hour expiry release the in-memory relay. Browser preview remains a web
+embed. Earlier web-only statements above describe the investigation stage.
+
+The live production script captured a real MPD and eleven subtitle languages;
+the actual relay delivered video/audio fragments with HTTP 200. Physical TV
+HEVC picture decoding and provider acceptance remain unverified. The selected
+MPD is preserved; separately offered source MPDs are not merged into a new
+quality ladder. A development TPK was built; the installed TV build is unchanged.
+
+
+## Playback source diagnostics
+
+The [diagnostics update](reviews/2026-11-08-playback-diagnostics.md) adds
+`current.playback.latest` and `current.playback.history` to `/tv/diagnostics`.
+Native-derived provider/transport identify VidLink/DASH, VidSrc/HLS and external
+web launches. Capture and claim stages are separate from decoded/presented frame
+evidence; dimensions without a frame counter do not certify decoding. Final
+metrics survive release and navigation-log rollover. The bounded journal stores
+no source URLs, raw errors, credentials or launch IDs. This update is packaged
+but not installed on the TV; it will report only playback after installation.
+
+
+## Vidy native fMP4 HLS — 2026-11-12
+
+Choose **Vidy** in Settings → Playback provider or playback setup. Movie and
+TV routes use TMDB IDs; resume/start-over use `progress`. In Direct, supported
+unencrypted fMP4 HLS VOD sources use app controls and session-only native relay
+routes. Browser preview uses the published Vidy embed. **Open Vidy** returns
+to its web player without repeating capture for that launch.
+
+Capture selects the highest offered quality and verifies a fresh source before
+handoff. It preserves that rendition rather than constructing an adaptive
+master. Subtitles are captured when available and start Off. Supported CDN hosts
+and playlist structures are deliberately bounded; unsupported sources remain in
+the web player. Default provider is unchanged. See the
+[implementation and evidence](reviews/2026-11-12-vidy-native.md).
+
+Muted desktop probes exercised the production capture and C# relay, decoded
+4K picture and sought with the provider closed. Physical TV/provider acceptance
+remains unverified; this implementation has not been installed or launched on TV.

@@ -13,7 +13,7 @@ export const preferencesSchema = z.object({
     .regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/)
     .catch(defaults.language),
   playbackProvider: z
-    .enum(["native", "vidsrc", "cinezo"])
+    .enum(["native", "vidsrc", "cinezo", "vidlink", "vidy"])
     .catch(defaults.playbackProvider),
   playbackSetupComplete: z.boolean().optional().catch(undefined),
   autoplay: z.boolean().catch(defaults.autoplay),
@@ -64,7 +64,7 @@ export const episodeSchema = z.object({
 const key = z.string().regex(/^(movie|tv):[1-9]\d*(?::[1-9]\d*:[1-9]\d*)?$/);
 export const progressSchema = z
   .object({
-    provider: z.enum(["vidsrc", "cinezo"]).optional(),
+    provider: z.enum(["vidsrc", "cinezo", "vidlink", "vidy"]).optional(),
     positionKnown: z.boolean().optional(),
     key,
     media: mediaSchema,

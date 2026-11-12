@@ -22,20 +22,96 @@ internal static class StreamCapture
     var base=response.url;
     return response.text().then(function(text){return {base:base,playlist:text};});
   }).then(function(value){
-    var text=value.playlist;
-    if(text.length>1000000||text.indexOf('#EXTM3U')!==0||text.indexOf('#EXTINF:')<0||text.indexOf('#EXT-X-ENDLIST')<0||/#EXT-X-(KEY|MAP|BYTERANGE|MEDIA):/.test(text))return;
-    text.split(/\r?\n/).forEach(function(line){
-      line=line.trim();if(!line||line[0]==='#')return;
-      var u=new URL(line,value.base);
-      if(u.protocol!=='https:'||u.username||u.password||u.port||u.hostname.indexOf('.')<0||/^[\d.]+$/.test(u.hostname)||u.hostname.indexOf(':')>=0||/\.(localhost|local|internal|test|invalid)$/.test(u.hostname))throw Error('unsupported');
-    });
-    if(state!==window.__cinesphereCapture||Date.now()>state.deadline)return;
-    return captureSubtitles(generation,state).catch(function(){}).then(function(){
-      if(state!==window.__cinesphereCapture||Date.now()>state.deadline)return;
-      state.done=true;
-      window.cinesphereDirect.postMessage(JSON.stringify({kind:'stream-capture',generation:generation,base:value.base,playlist:text}));
+    validMedia(value.playlist,value.base);
+    return chooseSource(value).then(function(chosen){
+      if(!current())return;
+      return captureSubtitles(generation,state).catch(function(){}).then(function(){
+        if(!current())return;
+        state.done=true;
+        window.cinesphereDirect.postMessage(JSON.stringify({kind:'stream-capture',generation:generation,base:chosen.base,playlist:chosen.playlist,variants:chosen.variants||[]}));
+      });
     });
   }).catch(function(){}).finally(function(){clearTimeout(timeout);state.busy=false;});
+
+  function current(){return state===window.__cinesphereCapture&&state.generation===generation&&!state.done&&Date.now()<state.deadline;}
+  function validMedia(text,base){
+    if(text.length>1000000||text.indexOf('#EXTM3U')!==0||text.indexOf('#EXTINF:')<0||text.indexOf('#EXT-X-ENDLIST')<0||/#EXT-X-(KEY|MAP|BYTERANGE|MEDIA|STREAM-INF):/.test(text))throw Error('unsupported');
+    text.split(/\r?\n/).forEach(function(line){
+      line=line.trim();if(!line||line[0]==='#')return;
+      var u=new URL(line,base);
+      if(u.protocol!=='https:'||u.username||u.password||u.port||u.hostname.indexOf('.')<0||/^[\d.]+$/.test(u.hostname)||u.hostname.indexOf(':')>=0||/\.(localhost|local|internal|test|invalid)$/.test(u.hostname))throw Error('unsupported');
+    });
+  }
+  async function chooseSource(initial){
+    // Observe only the provider's own sources. Never ask the native host to fetch.
+    if(typeof document==='undefined'||!document.getElementById('bSet'))return initial;
+    var budget=Math.min(state.deadline-14000,Date.now()+45000);
+    function addresses(){return performance.getEntriesByType('resource').map(function(r){return r.name;}).filter(function(n){var u=new URL(n);return u.origin===location.origin&&u.pathname==='/_stream';});}
+    async function read(url){
+      var u=new URL(url,location.origin);
+      if(u.origin!==location.origin||u.pathname!=='/_stream'||u.username||u.password||!current()||Date.now()>budget)throw Error('unsupported');
+      var abort=new AbortController(),timer=setTimeout(function(){abort.abort();},Math.min(3500,Math.max(1,budget-Date.now())));
+      try{var r=await fetch(u.href,{signal:abort.signal});if(!r.ok)throw Error('unavailable');var text=await r.text();if(text.length>1000000)throw Error('large');return {base:r.url,playlist:text};}finally{clearTimeout(timer);}
+    }
+    async function bundle(url,requiredMedia){
+      var master=await read(url);if(master.playlist.indexOf('#EXT-X-STREAM-INF:')<0)return null;
+      var lines=master.playlist.split(/\r?\n/),rows=[];
+      for(var i=0;i<lines.length;i++){
+        if(lines[i].indexOf('#EXT-X-STREAM-INF:')!==0)continue;
+        var size=lines[i].match(/RESOLUTION=(\d+)x(\d+)/),rate=lines[i].match(/(?:[:,])BANDWIDTH=(\d+)/),codec=lines[i].match(/CODECS=""([^""]+)""/),range=lines[i].match(/VIDEO-RANGE=(SDR|PQ|HLG)/);
+        if(!size||!rate||!codec||!(/avc[13]\.[a-zA-Z0-9]+/.test(codec[1])&&/mp4a\.[a-zA-Z0-9.]+/.test(codec[1])&&/^[a-zA-Z0-9., -]{1,120}$/.test(codec[1]))||/(?:[:,])(?:AUDIO|VIDEO)=/.test(lines[i]))continue;
+        var next=i+1;while(next<lines.length&&!lines[next].trim())next++;
+        if(!lines[next]||lines[next][0]==='#')continue;
+        rows.push({url:new URL(lines[next].trim(),master.base).href,width:+size[1],height:+size[2],bandwidth:+rate[1],codecs:codec[1],videoRange:range?range[1]:'SDR'});
+      }
+      if(!rows.length||rows.length>8||requiredMedia&&!rows.some(function(row){return row.url===requiredMedia;}))return null;
+      var variants=await Promise.all(rows.map(async function(row){try{var media=await read(row.url);validMedia(media.playlist,media.base);if(row.width<1||row.width>8192||row.height<1||row.height>8192||row.bandwidth<1||row.bandwidth>100000000)return null;return {base:media.base,playlist:media.playlist,width:row.width,height:row.height,bandwidth:row.bandwidth,codecs:row.codecs,videoRange:row.videoRange};}catch(_){return null;}}));
+      variants=variants.filter(function(v){return !!v;});
+      if(!variants.length||variants.reduce(function(n,v){return n+v.playlist.length;},0)>2000000)return null;
+      var best=variants.slice().sort(function(a,b){return b.width*b.height-a.width*a.height||b.bandwidth-a.bandwidth;})[0];
+      return {base:best.base,playlist:best.playlist,variants:variants,score:best.width*best.height,rate:best.bandwidth};
+    }
+    async function inspect(urls,requiredMedia){
+      var best=null;
+      // Latest observed master first, but ignore media playlists and failed masters.
+      for(var i=urls.length-1;i>=0&&i>=urls.length-8&&current()&&Date.now()<budget;i--){
+        try{var candidate=await bundle(urls[i],requiredMedia);if(candidate&&(!best||candidate.score>best.score||candidate.score===best.score&&candidate.rate>best.rate))best=candidate;}catch(_){}
+      }
+      return best;
+    }
+    function servers(){
+      var toggle=document.getElementById('bSet'),menu=document.getElementById('mSet');
+      if(!menu||!menu.classList.contains('on'))toggle.click();
+      var tabs=document.querySelectorAll('#tabs button');if(tabs[0])tabs[0].click();
+      return Array.prototype.slice.call(document.querySelectorAll('#tabbody .srv'),0,6);
+    }
+    var buttons=servers(),selected=buttons.findIndex(function(b){return b.classList.contains('sel');});
+    if(selected<0)selected=0;
+    // Bind the initial master to the media actually captured, not historical servers.
+    var best=await inspect(addresses(),initial.base)||initial,bestIndex=selected;
+    for(var index=0;index<buttons.length&&current()&&Date.now()<budget;index++){
+      if(index===selected)continue;
+      var before=addresses().length,choices=servers();
+      if(!choices[index]||choices[index].classList.contains('bad'))continue;
+      choices[index].click();
+      var until=Math.min(budget,Date.now()+5000),fresh=[];
+      while(current()&&Date.now()<until){
+        fresh=addresses().slice(before);
+        // Wait for the media request too: a master entry alone can precede its response.
+        if(fresh.length>=2)break;
+        await new Promise(function(resolve){setTimeout(resolve,200);});
+      }
+      var candidate=await inspect(fresh);
+      if(candidate&&(!best.score||candidate.score>best.score||candidate.score===best.score&&candidate.rate>best.rate)){best=candidate;bestIndex=index;}
+    }
+    if(current()){
+      var restore=servers();if(restore[bestIndex])restore[bestIndex].click();
+      // Let the chosen server restore its subtitle context before enumerating tracks.
+      await new Promise(function(resolve){setTimeout(resolve,500);});
+      var close=document.querySelector('#mSet .mx');if(close)close.click();
+    }
+    return best;
+  }
 
   // The provider exposes subtitle languages as buttons under #mSubs, but it
   // builds that menu lazily: #mSubs is empty until its Subtitles button is
@@ -145,7 +221,7 @@ internal static class StreamCapture
     // itself once the remaining lifetime reaches zero so a stuck capture can
     // never leave a permanent black screen.
     public const string CoverScript = @"(function(remaining){
-  if(location.origin!=='https://vidsrc.buzz')return;
+  if(location.origin!=='https://vidsrc.buzz'&&location.origin!=='https://vidlink.pro'&&location.origin!=='https://www.vidy.st')return;
   var id='cinesphere-stream-cover';
   var cover=document.getElementById(id);
   if(remaining<=0){if(cover)cover.remove();document.querySelectorAll('video').forEach(function(v){v.muted=false;});return;}

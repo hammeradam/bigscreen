@@ -92,7 +92,7 @@ export type LibraryTitle = CatalogSummary & {
   episode?: number;
   seconds?: number;
   duration?: number;
-  provider?: "vidsrc" | "cinezo";
+  provider?: "vidsrc" | "cinezo" | "vidlink" | "vidy";
   positionKnown?: boolean;
 };
 export async function libraryCatalog(): Promise<{

@@ -28,13 +28,13 @@ export type PlaybackState =
   | {
       kind: "web-resume";
       target: PlayableTarget;
-      provider: "cinezo" | "vidsrc";
+      provider: "vidsrc" | "cinezo" | "vidlink" | "vidy";
       position: number;
     }
   | { kind: "resume"; target: PlayableTarget; source: Source; position: number }
   | {
       kind: "web";
       target: PlayableTarget;
-      provider: "cinezo" | "vidsrc";
+      provider: "vidsrc" | "cinezo" | "vidlink" | "vidy";
       restart?: boolean;
     };

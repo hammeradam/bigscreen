@@ -121,7 +121,7 @@ export function createLibraryCommands(
     rememberExternalStart: (
       media: Media,
       episode: Episode | undefined,
-      provider: "vidsrc" | "cinezo",
+      provider: "vidsrc" | "cinezo" | "vidlink" | "vidy",
       restart = false,
     ) =>
       run(playbackKey(media, episode), "external-start", async () => {

@@ -1,8 +1,13 @@
 import { createStore } from "@tanstack/react-store";
-import { playbackKey, type Preferences, type Source } from "../../types";
+import {
+  playbackKey,
+  type Preferences,
+  type Source,
+  type StreamVariant,
+} from "../../types";
 import { validateMediaUrl } from "../../lib/media";
 import { messageOf } from "../../lib/errors";
-import { vidsrcUrl } from "../../lib/providers";
+import { webProviderUrl } from "../../lib/providers";
 import { providerCapabilities } from "./capabilities";
 import type { PlayableTarget, PlaybackState } from "./session";
 type Provider = Preferences["playbackProvider"];
@@ -94,7 +99,8 @@ export function createPlaybackController(ports: PlaybackPorts) {
       await readSource(target, false, restartChoice);
     } else if (provider !== "native") {
       try {
-        if (provider === "vidsrc") vidsrcUrl(target.media, target.episode);
+        if (provider !== "cinezo")
+          webProviderUrl(provider, target.media, target.episode);
         if (
           restartChoice === undefined &&
           (ports.position?.(target) ?? 0) > 0 &&
@@ -128,7 +134,14 @@ export function createPlaybackController(ports: PlaybackPorts) {
       target: PlayableTarget,
       playlist: string,
       restart: boolean,
-      stream?: { launchId: string; subtitleLabels: string[] },
+      stream?: {
+        launchId: string;
+        subtitleLabels: string[];
+        variants?: StreamVariant[];
+        dash?: Source["dash"];
+        hls?: Source["hls"];
+        provider?: Source["captureProvider"];
+      },
     ) {
       transition({
         kind: "native",
@@ -138,7 +151,11 @@ export function createPlaybackController(ports: PlaybackPorts) {
         source: {
           key: playbackKey(target.media, target.episode),
           url: "",
-          playlist,
+          playlist: playlist || undefined,
+          dash: stream?.dash,
+          hls: stream?.hls,
+          captureProvider: stream?.provider ?? "vidsrc",
+          streamVariants: stream?.variants,
           streamId: stream?.launchId,
           subtitleLabels: stream?.subtitleLabels,
         },

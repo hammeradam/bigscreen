@@ -1,7 +1,12 @@
 import { useEffect } from "react";
 import { postNativeMessage } from "../../platform/nativeBridge";
 import { isDirectHost } from "../../platform/runtime";
-import { prepareStreamPlaylist } from "../../lib/streamHandoff";
+import {
+  prepareDashStream,
+  prepareVidyHlsStream,
+  prepareStreamPlaylist,
+  prepareStreamVariants,
+} from "../../lib/streamHandoff";
 import { playbackKey, type Media, type Episode } from "../../types";
 import type { createPlaybackController } from "./store";
 import { toPlayableTarget } from "./session";
@@ -12,10 +17,11 @@ export function rememberStreamTarget(
   episode: Episode | undefined,
   restart: boolean | undefined,
   launchId: string,
+  provider: "vidsrc" | "vidlink" | "vidy" = "vidsrc",
 ): boolean {
   try {
     const key = playbackKey(media, episode);
-    if (sessionStorage.getItem(skipKey) === key) {
+    if (sessionStorage.getItem(skipKey) === `${provider}:${key}`) {
       sessionStorage.removeItem(skipKey);
       return false;
     }
@@ -26,6 +32,7 @@ export function rememberStreamTarget(
         episode,
         restart: !!restart,
         launchId,
+        provider,
         at: Date.now(),
       }),
     );
@@ -34,8 +41,11 @@ export function rememberStreamTarget(
     return false;
   }
 }
-export function skipStreamOnce(key: string) {
-  sessionStorage.setItem(skipKey, key);
+export function skipStreamOnce(
+  key: string,
+  provider: "vidsrc" | "vidlink" | "vidy" = "vidsrc",
+) {
+  sessionStorage.setItem(skipKey, `${provider}:${key}`);
 }
 export function useStreamReturn(
   controller: ReturnType<typeof createPlaybackController>,
@@ -68,7 +78,35 @@ export function useStreamReturn(
             saved.episode.number < 1)
         )
           throw new Error("Invalid episode handoff.");
-        const playlist = prepareStreamPlaylist(payload.playlist, payload.base);
+        const provider = saved.provider ?? "vidsrc";
+        const isDash = payload.transport === "dash";
+        const isVidy = payload.transport === "hls-fmp4";
+        if (
+          (isDash &&
+            (provider !== "vidlink" || payload.provider !== "vidlink")) ||
+          (isVidy && (provider !== "vidy" || payload.provider !== "vidy")) ||
+          (!isDash &&
+            !isVidy &&
+            (provider !== "vidsrc" ||
+              (payload.provider !== undefined &&
+                payload.provider !== "vidsrc")))
+        )
+          throw new Error("Stream provider does not match this launch.");
+        if (
+          payload.transport !== undefined &&
+          !["dash", "hls", "hls-fmp4"].includes(payload.transport)
+        )
+          throw new Error("Invalid stream transport.");
+        const dash = isDash ? prepareDashStream(payload.dash) : undefined;
+        const hls = isVidy ? prepareVidyHlsStream(payload.hls) : undefined;
+        const playlist =
+          isDash || isVidy
+            ? ""
+            : prepareStreamPlaylist(payload.playlist, payload.base);
+        const variants =
+          isDash || isVidy
+            ? undefined
+            : prepareStreamVariants(payload.variants);
         const subtitleLabels = Array.isArray(payload.subtitles)
           ? payload.subtitles
               .filter(
@@ -85,9 +123,19 @@ export function useStreamReturn(
           toPlayableTarget(saved.media, saved.episode),
           playlist,
           saved.restart,
-          { launchId: saved.launchId, subtitleLabels },
+          {
+            launchId: saved.launchId,
+            subtitleLabels,
+            variants,
+            dash,
+            hls,
+            provider,
+          },
         );
       } catch (error) {
+        const launchId = (event as CustomEvent).detail?.launchId;
+        postNativeMessage({ kind: "stream-player-ready", launchId });
+        postNativeMessage({ kind: "stream-release", launchId });
         completed = true;
         report(
           error instanceof Error ? error.message : "Stream handoff failed.",

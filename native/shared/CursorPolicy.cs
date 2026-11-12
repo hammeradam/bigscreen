@@ -7,6 +7,7 @@ public static class CursorPolicy
     public static bool Allowed(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
         uri.Scheme == "https" && uri.IsDefaultPort && string.IsNullOrEmpty(uri.UserInfo) &&
         ((uri.Host == "vidsrc.buzz" && Regex.IsMatch(uri.AbsolutePath, @"^/embed/(movie/[1-9]\d*|tv/[1-9]\d*/[1-9]\d*/[1-9]\d*)$")) ||
+         ((uri.Host == "vidlink.pro" || uri.Host == "www.vidy.st") && Regex.IsMatch(uri.AbsolutePath, @"^/(movie/[1-9]\d*|tv/[1-9]\d*/[1-9]\d*/[1-9]\d*)$")) ||
          (uri.Host == "www.cinezo.st" && Regex.IsMatch(uri.AbsolutePath, @"^/watch/(movie/[1-9]\d*|tv/[1-9]\d*/season/[1-9]\d*/episode/[1-9]\d*)$")));
 
     public static (int X, int Y) Clamp(int x, int y, int width, int height, int bar) =>

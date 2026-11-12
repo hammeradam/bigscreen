@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using CineSphere.Direct.Host;
@@ -16,6 +17,8 @@ public sealed class CrashJournal : IDisposable
     private const int Limit = 32, FileLimit = 131072;
     private readonly object gate = new();
     private readonly Queue<object> events = new(), samples = new();
+    private readonly Queue<PlaybackDiagnostic> playbackHistory = new();
+    private PlaybackDiagnostic? latestPlayback;
     private readonly string path;
     private readonly Func<object> health;
     private readonly System.Threading.Timer timer;
@@ -48,6 +51,19 @@ public sealed class CrashJournal : IDisposable
 
     public void Record(string stage) => Append(new { at = DateTimeOffset.UtcNow, stage = stage.Length > 2048 ? stage.Substring(0, 2048) : stage });
     public void Record(HostTrace trace) => Append(new { at = trace.At, stage = trace.Stage.ToString(), mode = trace.Mode.ToString(), generation = trace.Generation, operationId = trace.OperationId, detail = trace.Detail });
+    public void RecordPlayback(PlaybackDiagnostic value)
+    {
+        lock(gate)
+        {
+            var previous=latestPlayback;
+            if(previous!=null&&previous.Attempt==value.Attempt&&value.Position==null&&previous.Position!=null)
+                value=value with {Position=previous.Position,Duration=previous.Duration,Width=previous.Width,Height=previous.Height,DecodedFrames=previous.DecodedFrames,PresentedFrames=previous.PresentedFrames,Failure=previous.Failure,MetricsAt=previous.MetricsAt??previous.At};
+            latestPlayback=value;
+            if(previous!=null&&previous.Attempt==value.Attempt&&previous.Provider==value.Provider&&previous.Transport==value.Transport&&previous.Stage==value.Stage&&previous.Width==value.Width&&previous.Height==value.Height&&previous.Failure==value.Failure)return;
+            playbackHistory.Enqueue(value);
+            while(playbackHistory.Count>Limit)playbackHistory.Dequeue();
+        }
+    }
     private void Append(object entry)
     {
         lock (gate)
@@ -66,7 +82,7 @@ public sealed class CrashJournal : IDisposable
 
     // gate is held by callers. The file contains only this run, so previous
     // snapshots never nest and the disk footprint stays bounded across launches.
-    private object Current() => new { startedAt, events = events.ToArray(), samples = samples.ToArray() };
+    private object Current() => new { startedAt, events = events.ToArray(), samples = samples.ToArray(), playback = new { latest = latestPlayback?.Snapshot(), history = playbackHistory.Select(value=>value.Snapshot()).ToArray() } };
 
     public Task FlushAsync()
     {

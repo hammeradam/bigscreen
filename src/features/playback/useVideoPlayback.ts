@@ -19,7 +19,7 @@ export function useVideoPlayback({
   restart: boolean;
   initialProgress?: Progress;
   onProgress: (progress: Progress) => void;
-  progressProvider?: "vidsrc";
+  progressProvider?: "vidsrc" | "vidlink" | "vidy";
   report: (message: string) => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);

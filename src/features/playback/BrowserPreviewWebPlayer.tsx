@@ -1,3 +1,4 @@
+import { providerNames } from "../../lib/providers";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ExternalLink, RotateCw, Play } from "lucide-react";
 import { directProviderEvent } from "../../platform/runtime";
@@ -20,8 +21,8 @@ export function BrowserPreviewWebPlayer({
   const [loaded, setLoaded] = useState(false);
   const [slow, setSlow] = useState(false);
   const [suspended, setSuspended] = useState(false);
-  const prefix = provider === "vidsrc" ? "embed" : "external";
-  const name = provider === "vidsrc" ? "VidSrc" : "Cinezo";
+  const prefix = provider === "cinezo" ? "external" : "embed";
+  const name = providerNames[provider];
   useEffect(() => {
     if (loaded || suspended) return;
     const timer = setTimeout(() => setSlow(true), 12000);
@@ -149,7 +150,7 @@ export function BrowserPreviewWebPlayer({
               focusById(`${prefix}-${watching ? "controls" : "enter"}`)
             }
             style={{ pointerEvents: "none" }}
-            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+            allow="autoplay *; fullscreen *; encrypted-media; picture-in-picture"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
             onLoad={() => setLoaded(true)}

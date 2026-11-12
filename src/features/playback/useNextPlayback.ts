@@ -56,9 +56,10 @@ export function useNextPlayback(
         target.season === episode.season ? currentSeason : nextSeason
       )?.find((item) => item.number === target.episode);
       if (!next) return;
-      const source = current.source.playlist
-        ? { key: playbackKey(current.media, next), url: "" }
-        : await storage.source(playbackKey(current.media, next));
+      const source =
+        current.source.playlist || current.source.dash || current.source.hls
+          ? { key: playbackKey(current.media, next), url: "" }
+          : await storage.source(playbackKey(current.media, next));
       if (source && active)
         setNextPlayback({
           provider: "native",

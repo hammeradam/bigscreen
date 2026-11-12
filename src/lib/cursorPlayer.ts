@@ -10,7 +10,9 @@ export async function launchCursorPlayer(
     parsed.protocol !== "https:" ||
     parsed.username ||
     parsed.password ||
-    !["vidsrc.buzz", "www.cinezo.st"].includes(parsed.host)
+    !["vidsrc.buzz", "www.cinezo.st", "vidlink.pro", "www.vidy.st"].includes(
+      parsed.host,
+    )
   )
     throw new Error("This player address cannot use cursor controls.");
   if (!isDirectHost())

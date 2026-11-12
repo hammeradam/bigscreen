@@ -94,7 +94,11 @@ export function PlayerControls({
           id="player-source"
           className="icon-button"
           onClick={edit}
-          aria-label={source.playlist ? "Open VidSrc" : "Edit media source"}
+          aria-label={
+            source.playlist || source.dash || source.hls
+              ? `Open ${source.captureProvider === "vidy" ? "Vidy" : source.captureProvider === "vidlink" ? "VidLink" : "VidSrc"}`
+              : "Edit media source"
+          }
         >
           <Settings2 />
         </Button>

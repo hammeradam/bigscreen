@@ -1,3 +1,5 @@
+import { observeStreamDiagnostics } from "../../lib/playbackDiagnostics";
+import { postNativeMessage } from "../../platform/nativeBridge";
 import { useStreamPlayback } from "./useStreamPlayback";
 import { useEffect, useState } from "react";
 import type {
@@ -40,19 +42,55 @@ export function Player({
   next?: Episode;
   onNext: () => void;
 }) {
+  const captured = Boolean(source.playlist || source.dash || source.hls);
   const playback = useVideoPlayback({
     media,
     episode,
     restart,
     initialProgress,
     onProgress,
-    progressProvider: source.playlist ? "vidsrc" : undefined,
+    progressProvider: captured
+      ? (source.captureProvider ?? "vidsrc")
+      : undefined,
     report,
   });
   const retryStream = useStreamPlayback(
     playback.video,
     source.playlist,
     playback.setError,
+    source.streamVariants,
+    source.dash,
+    source.hls,
+  );
+  useEffect(() => {
+    if (!captured || !source.streamId || !playback.video.current) return;
+    return observeStreamDiagnostics(
+      playback.video.current,
+      source.streamId,
+      () => playback.error,
+    );
+  }, [captured, source.streamId, playback.video, playback.error]);
+  useEffect(() => {
+    if (captured && (playback.playing || playback.error))
+      postNativeMessage({
+        kind: "stream-player-ready",
+        launchId: source.streamId,
+      });
+  }, [captured, source.streamId, playback.playing, playback.error]);
+  useEffect(
+    () => () => {
+      if (captured) {
+        postNativeMessage({
+          kind: "stream-player-ready",
+          launchId: source.streamId,
+        });
+        postNativeMessage({
+          kind: "stream-release",
+          launchId: source.streamId,
+        });
+      }
+    },
+    [captured, source.streamId],
   );
   const [subtitleMenuOpen, setSubtitleMenuOpen] = useState(false);
   const { surface, controlsVisible, revealControls } = usePlayerChrome({
@@ -69,9 +107,8 @@ export function Player({
     onNext,
   });
   const [subtitles, setSubtitles] = useState(
-    source.playlist ? false : preferences.subtitles,
+    captured ? false : preferences.subtitles,
   );
-  const captured = Boolean(source.playlist);
   const capturedSubtitle = useCapturedSubtitles(source, report);
   useEffect(() => {
     const tracks = playback.video.current?.textTracks;
@@ -91,7 +128,7 @@ export function Player({
   const retry = () => {
     playback.setError("");
     playback.setBuffering(true);
-    if (source.playlist) retryStream();
+    if (captured) retryStream();
     else playback.video.current?.load();
   };
   const replay = () => {
@@ -119,7 +156,7 @@ export function Player({
     >
       <video
         ref={playback.video}
-        src={source.playlist ? undefined : source.url}
+        src={captured ? undefined : source.url}
         crossOrigin="anonymous"
         {...playback.videoProps}
         onSeeking={revealControls}
@@ -185,7 +222,8 @@ export function Player({
         onToggleMute={toggleMute}
       />
       <PlayerModals
-        stream={!!source.playlist}
+        stream={captured}
+        streamProvider={source.captureProvider}
         error={playback.error}
         ended={playback.ended}
         next={next}

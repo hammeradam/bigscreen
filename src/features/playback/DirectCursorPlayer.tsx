@@ -87,8 +87,10 @@ export function DirectCursorPlayer({
       if (!active || request.signal.aborted) return;
       const launchUrl = new URL(url);
       if (
-        provider === "vidsrc" &&
-        rememberStreamTarget(media, episode, restart, launchId)
+        (provider === "vidsrc" ||
+          provider === "vidlink" ||
+          provider === "vidy") &&
+        rememberStreamTarget(media, episode, restart, launchId, provider)
       )
         launchUrl.searchParams.set("nativeStream", "1");
       await launchCursorPlayer(launchUrl.href, {

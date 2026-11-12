@@ -132,11 +132,11 @@ internal static class HostCases
         public readonly Remote Remote;
         public readonly HostController Host;
         public long Now = 1000;
-        public Fixture()
+        public Fixture(Action<PlaybackDiagnostic>? playbackDiagnostics = null)
         {
             Surface = new Surface(Log);
             Remote = new Remote(Log);
-            Host = new HostController(Surface, Surface, Remote, Scheduler, "helper", _ => { }, () => Now);
+            Host = new HostController(Surface, Surface, Remote, Scheduler, "helper", _ => { }, () => Now, playbackDiagnostics: playbackDiagnostics);
         }
     }
     internal sealed class Surface : IWebSurface, IHostChrome

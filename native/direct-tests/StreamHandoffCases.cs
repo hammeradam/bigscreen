@@ -34,6 +34,20 @@ internal static class StreamHandoffCases
         g.Host.ReportMessage(Sample(g.Host.State.Generation));
         check(g.Host.State.Mode != HostMode.App, "non-opted provider stays in provider mode");
 
+        foreach (bool valid in new[] { false, true })
+        {
+            var quality = new HostCases.Fixture();
+            quality.Host.OpenProvider(url, "quality"); quality.Host.PageLoaded(url);
+            var variant = new { playlist = "#EXTM3U\n#EXTINF:10,\nhttps://cdn.example.com/hd.ts\n#EXT-X-ENDLIST", @base = "https://vidsrc.buzz/_stream?id=hd", width = 1920, height = valid ? 1080 : 0, bandwidth = 4000000, codecs = "avc1.640028,mp4a.40.2" };
+            var bundle = JsonSerializer.Serialize(new { kind = "stream-capture", generation = quality.Host.State.Generation, playlist = variant.playlist, @base = variant.@base, variants = new[] { variant } });
+            quality.Host.ReportMessage(bundle);
+            check((quality.Host.State.Mode == HostMode.App) == valid, "native capture rejects invalid rendition dimensions");
+            if (!valid) continue;
+            quality.Host.PageLoaded(HostController.ReturnUrl + "&streamReturn=1");
+            quality.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+            check(quality.Surface.Evaluated.Last().Contains("\"variants\":[") && quality.Surface.Evaluated.Last().Contains("\"height\":1080"), "native handoff preserves adaptive renditions");
+        }
+
         // Subtitles: captured during the provider session, labelled on handoff,
         // and claimable only from the trusted app document.
         var s = new HostCases.Fixture();
@@ -110,7 +124,12 @@ internal static class StreamHandoffCases
         check(coverShown >= 0 && providerLoad > coverShown, "the native cover is shown before the provider loads");
         native.Host.PageLoaded(hostUrl);
         check(!native.Log.Skip(coverShown).Contains("cover:off"), "the native cover stays while the provider session runs");
-        native.Host.ReturnToApp();
+        native.Host.ReturnToApp(HostController.ReturnUrl + "&streamReturn=1");
+        check(!native.Log.Skip(coverShown).Contains("cover:off"), "stream handoff keeps cover while app boots");
+        native.Host.ReportMessage("{\"kind\":\"stream-player-ready\"}");
+        check(!native.Log.Skip(coverShown).Contains("cover:off"), "old provider cannot dismiss app loading cover");
+        native.Host.PageLoaded(HostController.ReturnUrl + "&streamReturn=1");
+        native.Host.ReportMessage("{\"kind\":\"stream-player-ready\"}");
         check(native.Log.Last(x => x.StartsWith("cover:")) == "cover:off", "returning to the app removes the native cover");
 
         var nativeExpired = new HostCases.Fixture();
@@ -128,6 +147,16 @@ internal static class StreamHandoffCases
         transparent.Now += 1000; transparent.Host.Drain();
         check(!transparent.Surface.Evaluated.Any(x => x.Contains("cinesphere-stream-cover")), "the deliberate VidSrc fallback is never covered");
         check(!transparent.Log.Contains("cover:on"), "the deliberate VidSrc fallback never shows the native cover");
+
+        var vidlink = new HostCases.Fixture();
+        const string vidlinkUrl = "https://vidlink.pro/movie/1";
+        vidlink.Host.OpenProvider(vidlinkUrl, "vidlink-1"); vidlink.Host.PageLoaded(vidlinkUrl);
+        vidlink.Now += 1000; vidlink.Host.Drain();
+        check(vidlink.Log.Contains("load:" + vidlinkUrl), "VidLink launches through the native host");
+        check(!vidlink.Log.Contains("cover:on"), "VidLink never enables the VidSrc capture cover");
+        check(!vidlink.Surface.Evaluated.Any(x => x.Contains("cinesphere-stream-cover")), "VidLink never receives the VidSrc capture script");
+        vidlink.Host.ReportMessage(Sample(vidlink.Host.State.Generation));
+        check(vidlink.Host.State.Mode == HostMode.ProviderActive, "VidLink cannot supply a VidSrc stream capture");
 
         var cinezo = new HostCases.Fixture();
         cinezo.Host.OpenProvider("https://www.cinezo.st/watch/movie/1", "cinezo-1"); cinezo.Host.PageLoaded("https://www.cinezo.st/watch/movie/1");

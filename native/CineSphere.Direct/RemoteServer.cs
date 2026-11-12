@@ -50,8 +50,10 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     public void SetLibrary(JsonElement value) { lock (gate) library = value.Clone(); }
 
     public CrashJournal? Diagnostics { get; set; }
+    public DashRelay StreamRelay { get; }
+    public VidyHlsRelay VidyRelay { get; }
 
-    public RemoteServer(string appDirectory, string phoneDirectory, int port = 9376, string? advertiseHost = null, Func<DateTimeOffset>? clock = null, Func<IPAddress[]>? addresses = null, TimeSpan? responseTimeout = null, ICatalogSource? catalog = null, IPhoneSessionStore? store = null, IDeviceControls? device = null, string? progressDirectory = null)
+    public RemoteServer(string appDirectory, string phoneDirectory, int port = 9376, string? advertiseHost = null, Func<DateTimeOffset>? clock = null, Func<IPAddress[]>? addresses = null, TimeSpan? responseTimeout = null, ICatalogSource? catalog = null, IPhoneSessionStore? store = null, IDeviceControls? device = null, string? progressDirectory = null, DashRelay? streamRelay = null, VidyHlsRelay? vidyRelay = null)
     {
         providerProgress = new ProviderProgressStore(progressDirectory);
         showReminders = new ShowReminderService(progressDirectory);
@@ -61,6 +63,8 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         this.port = port;
         this.advertiseHostOverride = advertiseHost;
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
+        StreamRelay = streamRelay ?? new DashRelay(this.clock);
+        VidyRelay = vidyRelay ?? new VidyHlsRelay(this.clock);
         this.addressSource = addresses ?? DiscoverAddresses;
         this.responseTimeout = responseTimeout ?? TimeSpan.FromSeconds(5);
         session = new RemoteSession(this.clock, () => $"http://{this.advertiseHost}:{this.port}", store, device);
@@ -77,6 +81,8 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             disposed = true;
         }
         shutdown.Cancel();
+        StreamRelay.Dispose();
+        VidyRelay.Dispose();
         session.Dispose();
         showReminders.Dispose();
         listener.Close();
@@ -332,6 +338,16 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             bool tv = path.StartsWith("/tv/", StringComparison.Ordinal);
             ValidateSource(request, tv);
             RateLimit(request, path, tv);
+            if (path.StartsWith("/tv/vidy/", StringComparison.Ordinal))
+            {
+                await VidyRelay.Handle(context, shutdown.Token).ConfigureAwait(false);
+                return;
+            }
+            if (path.StartsWith("/tv/stream/", StringComparison.Ordinal))
+            {
+                await StreamRelay.Handle(context, shutdown.Token).ConfigureAwait(false);
+                return;
+            }
             if (path.StartsWith("/api/", StringComparison.Ordinal) || tv)
             {
                 JsonElement body = default;

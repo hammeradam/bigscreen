@@ -5,6 +5,7 @@ import { Artwork, Button, Modal, PlayIcon } from "../../components/UI";
 import { isBackKey } from "../../lib/keys";
 export function PlayerModals({
   stream = false,
+  streamProvider,
   error,
   ended,
   next,
@@ -26,6 +27,7 @@ export function PlayerModals({
   onReplay,
 }: {
   stream?: boolean;
+  streamProvider?: "vidsrc" | "vidlink" | "vidy";
   error: string;
   ended: boolean;
   next?: Episode;
@@ -74,7 +76,9 @@ export function PlayerModals({
               Try again
             </Button>
             <Button id="player-edit" onClick={edit}>
-              {stream ? "Open VidSrc" : "Edit source"}
+              {stream
+                ? `Open ${streamProvider === "vidy" ? "Vidy" : streamProvider === "vidlink" ? "VidLink" : "VidSrc"}`
+                : "Edit source"}
             </Button>
             <Button id="player-leave" onClick={back}>
               Back to details

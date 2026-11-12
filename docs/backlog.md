@@ -31,6 +31,12 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 10  | Deploy and validate show tracking and episode reminders             | M             | Release acceptance | [Proposed plan](superpowers/plans/2026-11-07-server-show-reminders.md) |
 | 11  | Integrate the demonstrated VidSrc stream handoff and validate on TV | Investigation | Playback           | User request 2026-11-07                                                |
 | 12  | Rework the native player chrome                                     | M             | Design             | User request 2026-11-07 · [design](superpowers/specs/2026-11-07-player-chrome-design.md) |
+| 13  | Evaluate optional Hungarian source discovery and localized shelves | Investigation | Product proposal | [Repository review](reviews/2026-11-08-nuvio-magyar-http.md) |
+| 14  | Validate VidLink web/native playback on the TV | S | Playback | User request 2026-11-08 |
+| 15  | Validate Vidy native playback on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-12-vidy-native.md) |
+| 16  | Merge verified Vidy integration into main (in progress) | S | Engineering | User request |
+
+
 
 ## Details and done-when
 
@@ -178,6 +184,50 @@ the backend, show following and episode inbox remain. See the
 
 ### 11. VidSrc direct-stream integration
 
+2026-11-08: the authorized quality fix is implemented and automatically verified.
+Capture compares bounded provider server candidates and transfers the selected
+server's validated rendition playlists in memory; the app reconstructs an
+adaptive HLS master. Subtitle capture restores the selected server, including
+when resource history contains old or repeated request URLs. `npm run check`
+exited 0: type checking, lint, formatting and builds passed; 225 unit tests,
+162 browser tests, 58 Direct-host tests, 904 HTTP integration checks and 29
+native policy/bounds checks passed. `git diff --check` exited 0. The independent
+review's source-attribution finding was reproduced and fixed; see the
+[quality plan and evidence](superpowers/plans/2026-11-08-vidsrc-quality.md).
+The installed TV build was not changed. Installation and explicit physical
+TV/provider quality, color/HDR, subtitles and fallback sign-off remain open.
+
+2026-11-08: live quality verification completed for Dune: Part Two (TMDB
+693134), using `preview_open` and `preview_evaluate` on the configured .buzz
+embed. 480p is not the provider's ceiling: SWM1's master offered only 1148x480
+at BANDWIDTH=596463 (decoded 1149x480); VNR's master offered 2148x900 at
+BANDWIDTH=2298155 (decoded 2149x900, readyState 4 and advancing playback).
+VEM-1 offered 640x268 and 1280x534 at BANDWIDTH=673566/2507470; Auto played
+1280x534. Those master/media requests returned HTTP 200. VNY became Unavailable
+and the player returned to VEM-1. The Quality menu confirmed each available
+rendition. HLS adaptive switching is real on multi-rendition sources. At the
+time of this probe the app captured one media playlist without comparing
+servers or preserving the master's alternatives; the subsequent implementation
+is tracked above.
+These are browser observations for one title, not physical TV/provider
+acceptance or a catalog-wide maximum. The investigation tab was closed;
+runtime code and installed TV build were not changed.
+
+2026-11-08: quality assessment completed by reading `StreamCapture.cs`,
+`src/lib/streamHandoff.ts` and `useStreamPlayback.ts` with `rg`, `cat` and
+`sed` (exit 0 for the final targeted reads). The handoff captures one supported
+media playlist and stops; it does not preserve the master playlist's rendition
+choices or automatically upgrade quality. The earlier live sample decoded at
+480p; see the [investigation](reviews/2026-11-07-vidsrc-stream-investigation.md).
+That sample does not establish the resolution of every title or today's stream.
+Public documentation research identified [VidLink](https://vidlink.pro/) and
+[VidFast](https://vidfast.to/) as alternative embed candidates. VidLink documents
+TMDB movie/episode embeds, resume and progress events; neither candidate's
+picture quality or Direct handoff compatibility has been verified here.
+The subsequent quality-selection implementation is tracked above; alternative
+providers remain research candidates. No runtime changes, deployment or
+physical/provider acceptance were performed during this initial assessment.
+
 User explicitly reopened stream extraction on 2026-11-07. Investigation found
 and exercised a workable handoff: an independent blank browser page played a
 30-second HLS sample, decoded 271 frames and sought to 20 seconds. Full details,
@@ -255,6 +305,16 @@ user confirmation; no acceptance check is marked passed.
 
 ### 12. Native player chrome rework
 
+2026-11-08 bug repair in progress: held seeking previews one cumulative target
+and commits once on release; timeline focus/thumb styling is simplified; the
+native loading cover remains until the captured player starts or shows an error.
+Verification: type/lint/format and diff checks exited 0; held-seek unit test
+passed; five focused browser tests passed on final run (earlier runs exposed a
+stale test duration and one short-video seek flake). Native checks passed 906
+HTTP integration and 29 policy checks. `npm run build:tv -- --no-deploy` exited
+0; signed build `74dea4a8da6d2566` installed via `tizen install` (exit 0), not
+launched. Physical focus, scrub and loading acceptance remain pending.
+
 2026-11-08: user approved held seek acceleration: 10-second taps, 20-second
 steps after 1 second and 40 after 3 seconds. Implemented with a controlled 400 ms repeat cadence, direction/release/focus/
 suspend resets, and native key-release forwarding. Synthetic phone taps remain
@@ -280,6 +340,20 @@ ids and the 3 s hide behavior stay pinned by existing tests. See the
 automated checks in the design pass, `npm run check` is green, and the physical
 TV pass is explicitly signed off. The uncommitted subtitle-menu and native-cover
 fixes from item 11 remain separate from this work.
+
+### 13. Evaluate Hungarian source discovery and localized shelves
+
+2026-11-08: repository review completed against external commit
+`86785f17066c9418b9aceb6bc9f18c8c83b0269d`. Source reads and two isolated
+Node assertion probes exited 0; see the [findings and evidence](reviews/2026-11-08-nuvio-magyar-http.md).
+This item is a proposal for evaluation, not approval to implement a resolver,
+deploy a service or add providers. Evaluate an optional TMDB-ID resolver,
+source confidence/language information and Hungarian discovery shelves. Keep
+the existing quality work and deferred segment proxy in item 11. Live TV is
+a separate possible scope because the current captured player is VOD-only.
+Done when the user has selected or declined the direction and, if selected,
+the integration constraints and a bounded validation scope are agreed. No
+TV, provider or content-availability acceptance has been established.
 
 ## Not on this list
 
@@ -381,3 +455,118 @@ Found and tested stream extraction and independent HLS playback for one movie.
 Browser evidence: 30.03-second sample, 271 decoded frames, successful seek to
 20.000213 seconds. See the [record](reviews/2026-11-07-vidsrc-stream-investigation.md).
 Production integration remains item 11; this is not TV/provider acceptance.
+
+### 14. Alternative playback providers
+
+VidLink implementation and automated verification completed 2026-11-08.
+`npm run check` exited 0: 226 unit tests, 164 browser tests, 58 Direct-host
+tests, 910 HTTP integration checks and 37 native policy/bounds checks passed;
+types, lint, formatting and builds passed. `git diff --check` exited 0 and an
+independent review found no actionable issues. The installed TV build is unchanged. Scope narrowed after live probes: VidSrc.sh navigated to about:blank, VidFast.vc blocked headless Chromium, and old VidSrc mirrors failed DNS/connection. VidLink exposed title duration, advancing time and subtitles; decoded picture dimensions were not reported. The existing default is unchanged; native VidLink capture is now implemented as recorded below. Physical picture/audio, controls, ads, resume and subtitles need explicit user sign-off. See [research and implementation](reviews/2026-11-08-alternative-providers.md).
+
+2026-11-08: native-stream feasibility investigation completed. Captured an
+unencrypted DASH/HEVC MPD; independent dash.js playback and seeking worked for
+the supported audio timeline with a test-only provider-header relay. Chromium
+reported HEVC unsupported and decoded zero picture frames. The native handoff
+remains HLS-only. Three Node/Playwright probes and syntax checks exited 0;
+`git diff --check` exited 0. See the [investigation record](reviews/2026-11-08-vidlink-stream-investigation.md).
+
+## Completed VidLink DASH implementation — 2026-11-08
+
+User-authorized implementation is complete. The launch/generation-bound DASH
+handoff, bounded in-memory media relay, source expiry/cancellation, codec gate,
+SRT-to-WebVTT conversion, progress/resume/Next and VidLink fallback are implemented.
+`npm run check` exited 0: 235 unit, 169 browser and 58 Direct-host tests;
+956 HTTP integration and 37 native policy checks passed. The final live caption
+fix passed 2 focused browser tests; `npm run build:direct` then exited 0 with
+956 HTTP checks and zero Tizen target compile warnings/errors.
+`git diff --check` exited 0. The live production script captured the MPD and
+11 WebVTT languages; the real relay served video/audio init and media fragments
+with HTTP 200. See the [implementation record](reviews/2026-11-08-vidlink-native.md)
+and [completed plan](superpowers/plans/2026-11-08-vidlink-native.md).
+The development package was built but not installed or launched. Physical HEVC
+picture/audio, controls, subtitles, quality, seeking, expiry and fallback
+acceptance remain in item 14; no device/provider check is marked passed.
+
+
+## Completed playback source diagnostics — 2026-11-08
+
+The user-authorized implementation is complete. Native-derived provider and
+transport, capture/claim/error/release transitions, decoded/presented frame
+counters, dimensions and final position are retained in a separate bounded
+journal history. Metrics retain their observation timestamp after release.
+No source URLs, raw errors, cookies or launch IDs enter the record.
+`npm run check` exited 0: 237 unit, 169 browser, 58 Direct-host tests,
+972 native HTTP checks and 37 policy checks passed; types/lint/format/builds
+passed. `npm run build:direct` exited 0 with zero Tizen compile warnings/errors;
+`git diff --check` exited 0. One independent-review finding was fixed and
+verified RED→GREEN. See the [completed plan](superpowers/plans/2026-11-08-playback-diagnostics.md)
+and [implementation record](reviews/2026-11-08-playback-diagnostics.md).
+
+The development package was built, signed and installed on QE65S90FATXXH as
+build `298c3eb216b978b9` with `tizen install`; it was not launched, so the
+previous app session stopped. The last pre-install play cannot be attributed:
+the installed build at that time (`4bd339c3f86a5717`) predates the new record.
+Its journal shows `ProviderOpen` at 21:08:43.759 UTC, `PageLoaded` at
+21:08:49.679 and `ReturnToApp` at 21:08:51.313; the newest progress entry is
+`movie:1596275` at 0 s of 6162.2 s, updated 21:08:49.788 UTC, with no provider
+or transport field. The update was launched and `/tv/build` reported
+`298c3eb216b978b9`; live `/tv/diagnostics.current.playback` now reports
+`provider: vidlink`, `transport: dash` at stage `CaptureRequested`
+(21:23:05.442 and 21:23:29.653 UTC). No `Captured`, `Claimed` or frame stage
+was present at inspection, so completed capture/decoded video is still
+unproven. Monitored capture/frame verification remains under item 14. No
+physical/provider check is marked passed.
+
+
+### 15. Vidy TV/provider acceptance
+
+Software integration is complete; see the [implementation record](reviews/2026-11-12-vidy-native.md).
+The development package is built, not installed or launched. After a separately
+authorized TV signing/install session, explicitly validate picture/audio, highest
+offered quality and sustained playback, remote/phone seek/pause, subtitles Off
+and Hungarian timing when available, resume/start-over, Next, expiry and web
+fallback. Record build ID and explicit user sign-off. Desktop probes, generated
+packages and automated tests do not close this item. Live playback investigations
+must start muted.
+
+## Completed Movy/Vidy investigation — 2026-11-12
+
+Research completed; runtime and installed TV unchanged. Published embed contract,
+live movie 1080p/2160p decoding, episode 1080p decoding, Hungarian subtitle fetch,
+foreign-origin 403 and current MAP rejection are documented in the
+[findings](reviews/2026-11-12-movy-vidy-investigation.md). Commands and browser
+observations are recorded there. Documentation-link assertions and
+`git diff --check -- docs/backlog.md docs/reviews/2026-11-12-movy-vidy-investigation.md`
+exited 0. Product suites were not rerun for this documentation-only change.
+The proposed remaining work stays in item 15; physical TV/provider acceptance
+remains unverified and requires explicit user sign-off.
+
+
+## Completed Vidy native integration — 2026-11-12
+
+The approved design and inline plan are implemented. Vidy selection, progress
+identity/resume, fresh highest-quality capture, bounded native fMP4 HLS relay,
+subtitle claims, app controls and provider-scoped one-shot web fallback are
+present. One independent review found source/caption races; each was reproduced
+with a failing regression and fixed. Muted production capture/relay probes
+independently decoded two 4K samples and sought after provider closure; Dune
+supplied 24 valid WebVTT captions including Hungarian. These are desktop
+observations, not accepted TV/provider tests.
+
+Final `npm run check` exited 0: types/lint/format/builds, 247 unit, 176 browser,
+58 Direct-host tests, 1003 native HTTP and 37 policy/bounds checks passed.
+The strengthened five capture regressions also passed separately.
+`npm run build:direct` exited 0 with zero Tizen warnings/errors, producing the
+default-signed development TPK. `git diff --check` and documentation assertions
+passed. See the [full evidence and limitations](reviews/2026-11-12-vidy-native.md).
+No TV installation or launch occurred. Work remains on feat/vidy-native without
+committing unrelated pre-existing workspace changes. The remaining ordered work
+is physical acceptance in item 15.
+
+### 16. Merge Vidy into main
+
+User authorized the local merge. Integration and required provider/diagnostic
+prerequisites are being staged, while unrelated seek-preview/UI edits are
+preserved separately. Exact staged-tree checks precede the merge; no remote
+is configured, so this is a local-only operation.

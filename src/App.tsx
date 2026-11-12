@@ -164,7 +164,7 @@ export default function App() {
     [session],
   );
   const embedded =
-    session.kind === "web" && session.provider === "vidsrc"
+    session.kind === "web" && session.provider !== "cinezo"
       ? session.target
       : undefined;
   const playback = useMemo(
@@ -338,7 +338,7 @@ export default function App() {
     async (
       media: Media,
       episode: Episode | undefined,
-      provider: "vidsrc" | "cinezo",
+      provider: "vidsrc" | "cinezo" | "vidlink" | "vidy",
       restart = false,
     ) => {
       await rememberExternalStart(media, episode, provider, restart);
@@ -360,8 +360,16 @@ export default function App() {
   const startNextPlayback = useCallback(() => {
     if (!nextPlayback) return;
     const target = toPlayableTarget(nextPlayback.media, nextPlayback.episode);
-    if (playback?.provider === "native" && playback.source.playlist) {
-      void controller.requestPlay(target, "vidsrc", true, false);
+    if (
+      playback?.provider === "native" &&
+      (playback.source.playlist || playback.source.dash || playback.source.hls)
+    ) {
+      void controller.requestPlay(
+        target,
+        playback.source.captureProvider ?? "vidsrc",
+        true,
+        false,
+      );
     } else
       controller.startNext(target, nextPlayback.source, nextPlayback.restart);
   }, [controller, nextPlayback, playback]);
@@ -628,6 +636,11 @@ export default function App() {
         />
       ) : embedded ? (
         <EmbeddedPlayer
+          provider={
+            session.kind === "web" && session.provider !== "cinezo"
+              ? session.provider
+              : "vidsrc"
+          }
           key={playbackKey(embedded.media, embedded.episode)}
           {...embedded}
           restart={session.kind === "web" && session.restart}
@@ -685,11 +698,19 @@ export default function App() {
             back={back}
             edit={() => {
               const current = playback;
-              if (current.provider === "native" && current.source.playlist) {
-                skipStreamOnce(current.source.key);
+              if (
+                current.provider === "native" &&
+                (current.source.playlist ||
+                  current.source.dash ||
+                  current.source.hls)
+              ) {
+                skipStreamOnce(
+                  current.source.key,
+                  current.source.captureProvider ?? "vidsrc",
+                );
                 void controller.requestPlay(
                   toPlayableTarget(current.media, current.episode),
-                  "vidsrc",
+                  current.source.captureProvider ?? "vidsrc",
                   true,
                   false,
                 );

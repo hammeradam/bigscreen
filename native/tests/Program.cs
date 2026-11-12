@@ -19,4 +19,13 @@ Check(!latch.Accept(false));
 Check(latch.Accept(true));
 latch.Reset();
 Check(latch.Accept(true));
+
+
+foreach (var host in new[] { "vidlink.pro" }) {
+    var prefix = "";
+    Check(CursorPolicy.Allowed($"https://{host}{prefix}/movie/693134"));
+    Check(CursorPolicy.Allowed($"https://{host}{prefix}/tv/1399/1/2?startAt=60"));
+    foreach (var value in new[] { $"http://{host}{prefix}/movie/1", $"https://{host}.evil.test{prefix}/movie/1", $"https://user@{host}{prefix}/movie/1", $"https://{host}:999{prefix}/movie/1", $"https://{host}{prefix}/tv/1/0/1", $"https://{host}{prefix}/movie/1/extra" }) Check(!CursorPolicy.Allowed(value));
+}
+
 Console.WriteLine($"{checks} native policy/bounds checks passed.");

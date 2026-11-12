@@ -1,3 +1,4 @@
+import { providerNames } from "../../lib/providers";
 import { Check, Monitor } from "lucide-react";
 import { isDirectHost } from "../../platform/runtime";
 import type { Preferences } from "../../types";
@@ -6,6 +7,9 @@ import { Button } from "../../components/UI";
 const providerHelp = {
   vidsrc:
     "Opens by title ID without a stream URL, using an unsandboxed, ad-supported external page. Remote control, availability and progress sync are unverified.",
+  vidlink:
+    "Opens VidLink’s web player. TV playback and availability need verification.",
+  vidy: "Uses native playback when a supported source is available, with Vidy’s web player as fallback. TV playback needs verification.",
   native:
     "Plays your saved video URL with the TV’s native controls. Add a source from a title’s details before playing.",
   cinezo: "Uses the web-based player with full screen support.",
@@ -64,45 +68,28 @@ export function PlaybackSettings({
           aria-labelledby="settings-provider-label"
           aria-describedby="settings-provider-help"
         >
-          <Button
-            id="settings-provider-vidsrc"
-            disabled={busy}
-            className={
-              preferences.playbackProvider === "vidsrc" ? "selected" : ""
-            }
-            aria-pressed={preferences.playbackProvider === "vidsrc"}
-            onClick={() =>
-              commit({ ...preferences, playbackProvider: "vidsrc" })
-            }
-          >
-            VidSrc web player
-          </Button>
-          <Button
-            id="settings-provider-native"
-            disabled={busy}
-            className={
-              preferences.playbackProvider === "native" ? "selected" : ""
-            }
-            aria-pressed={preferences.playbackProvider === "native"}
-            onClick={() =>
-              commit({ ...preferences, playbackProvider: "native" })
-            }
-          >
-            Native player
-          </Button>
-          <Button
-            id="settings-provider-cinezo"
-            disabled={busy}
-            className={
-              preferences.playbackProvider === "cinezo" ? "selected" : ""
-            }
-            aria-pressed={preferences.playbackProvider === "cinezo"}
-            onClick={() =>
-              commit({ ...preferences, playbackProvider: "cinezo" })
-            }
-          >
-            Cinezo player
-          </Button>
+          {(["vidsrc", "native", "cinezo", "vidlink", "vidy"] as const).map(
+            (provider) => (
+              <Button
+                key={provider}
+                id={`settings-provider-${provider}`}
+                disabled={busy}
+                className={
+                  preferences.playbackProvider === provider ? "selected" : ""
+                }
+                aria-pressed={preferences.playbackProvider === provider}
+                onClick={() =>
+                  commit({ ...preferences, playbackProvider: provider })
+                }
+              >
+                {provider === "vidsrc"
+                  ? "VidSrc web player"
+                  : provider === "cinezo"
+                    ? "Cinezo player"
+                    : providerNames[provider]}
+              </Button>
+            ),
+          )}
         </div>
         <p className="fine-print provider-help" id="settings-provider-help">
           {providerHelp[preferences.playbackProvider]}

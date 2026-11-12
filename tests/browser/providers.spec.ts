@@ -1,3 +1,4 @@
+import { asDirectHost } from "./direct";
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 test.beforeEach(async ({ page }) => {
@@ -88,4 +89,98 @@ test("episodes use the correct series, season and episode path; Return restores 
   await expect(
     page.getByRole("heading", { name: "The Last of Us", exact: true }),
   ).toBeVisible();
+});
+
+for (const [provider, origin, prefix, autoplay] of [
+  ["vidlink", "https://vidlink.pro", "", "autoplay=true"],
+] as const) {
+  test(`${provider} persists selection and opens movie and episode`, async ({
+    page,
+  }) => {
+    await page.route(`${origin}/**`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "<h1>Alternative provider fixture</h1>",
+      }),
+    );
+    await page.goto("/");
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.locator(`[data-focus="settings-provider-${provider}"]`).click();
+    await expect(page.getByText("Saved on this device.")).toBeVisible();
+    await page.reload();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(
+      page.locator(`[data-focus="settings-provider-${provider}"]`),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await page.locator('[data-focus="hero-details"]').click();
+    await page.locator('[data-focus="details-play"]').click();
+    await expect(page.locator(".embed-content iframe")).toHaveAttribute(
+      "src",
+      `${origin}${prefix}/movie/693134?${autoplay}`,
+    );
+    await expect(
+      page
+        .frameLocator(".embed-content iframe")
+        .getByRole("heading", { name: "Alternative provider fixture" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Details for The Last of Us" })
+      .click();
+    await page.getByRole("button", { name: /Infected/ }).click();
+    await expect(page.locator(".embed-content iframe")).toHaveAttribute(
+      "src",
+      `${origin}${prefix}/tv/100088/1/2?${autoplay}`,
+    );
+  });
+}
+
+test("VidLink Direct launch remembers its identity and requests native capture", async ({
+  page,
+}) => {
+  await asDirectHost(page);
+  const launches: string[] = [];
+  await page.route("**/tv/status", (route) =>
+    route.fulfill({ json: { mode: "app", paired: false } }),
+  );
+  await page.route("**/tv/commands", (route) =>
+    route.fulfill({ json: { commands: [], paired: false } }),
+  );
+  await page.route("**/tv/provider", (route) => {
+    launches.push(route.request().postDataJSON().url);
+    return route.fulfill({ json: { accepted: true } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator('[data-focus="settings-provider-vidlink"]').click();
+  await expect(page.getByText("Saved on this device.")).toBeVisible();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.locator('[data-focus="hero-details"]').click();
+  await page.locator('[data-focus="details-play"]').click();
+  await expect
+    .poll(() => launches)
+    .toEqual(["https://vidlink.pro/movie/693134?autoplay=true&nativeStream=1"]);
+  const progress = await page.evaluate(
+    () =>
+      new Promise<unknown[]>((resolve) => {
+        const r = indexedDB.open("cinesphere", 1);
+        r.onsuccess = () => {
+          const q = r.result
+            .transaction("progress")
+            .objectStore("progress")
+            .getAll();
+          q.onsuccess = () => resolve(q.result);
+        };
+      }),
+  );
+  expect(progress).toEqual([
+    expect.objectContaining({ provider: "vidlink", seconds: 0 }),
+  ]);
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("cinesphere-stream-target") || "null"),
+    ),
+  ).toEqual(expect.objectContaining({ provider: "vidlink" }));
 });

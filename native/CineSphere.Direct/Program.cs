@@ -104,7 +104,7 @@ internal sealed class DirectApp : NUIApplication
             pointer.SiblingOrder = 3;
             var adapter = new SurfaceAdapter(window, web, pointer, banner, cover, coverLabel, Exit, message => host?.ReportMessage(message));
             scheduler = new NuiScheduler(ex => journal.Record("scheduler-error:" + ex.GetType().Name));
-            host = new HostController(adapter, adapter, server, scheduler, clickScript, journal.Record);
+            host = new HostController(adapter, adapter, server, scheduler, clickScript, journal.Record, streamRelay: server.StreamRelay, vidyRelay: server.VidyRelay, playbackDiagnostics: journal.RecordPlayback);
             web.PageLoadFinished += (_, e) => host?.PageLoaded(e.PageUrl);
             web.PageLoadError += (_, e) => host?.PageError(e.PageLoadError.Url, "Player load failed: " + e.PageLoadError.Code + " " + e.PageLoadError.Description);
             host.Initialize();
@@ -228,7 +228,7 @@ internal sealed class DirectApp : NUIApplication
                 pointer.Hide();
         }
         public void SetPointerOpacity(float value) => pointer.Opacity = value;
-        public void ShowProviderCover() => cover.Show();
+        public void ShowProviderCover() { cover.RaiseToTop(); cover.Show(); }
         public void HideProviderCover() => cover.Hide();
         public void PlacePointer(int x, int y)
         {

@@ -3,9 +3,66 @@ import {
   prepareStreamPlaylist,
   streamErrorMessage,
   stripStreamPrefix,
+  prepareStreamVariants,
+  createStreamSource,
 } from "../src/lib/streamHandoff";
 describe("stream handoff", () => {
   const vod = "#EXTM3U\n#EXTINF:10,\nsegment.ts\n#EXT-X-ENDLIST";
+  const rendition = {
+    playlist: vod,
+    base: "https://vidsrc.buzz/_stream?id=720",
+    width: 1280,
+    height: 720,
+    bandwidth: 2500000,
+    codecs: "avc1.64001f,mp4a.40.2",
+  };
+  it("preserves validated renditions and refuses unsafe or oversized bundles", () => {
+    expect(prepareStreamVariants([rendition])[0].playlist).toContain(
+      "https://vidsrc.buzz/segment.ts",
+    );
+    for (const value of [
+      {},
+      Array(9).fill(rendition),
+      [{ ...rendition, height: 0 }],
+      [{ ...rendition, bandwidth: NaN }],
+      [{ ...rendition, base: "https://attacker.example/_stream?id=hd" }],
+      [{ ...rendition, videoRange: "PQ\n#EXT-X-KEY:evil" }],
+      Array(3).fill({
+        ...rendition,
+        playlist: vod + "\n#" + "x".repeat(700000),
+      }),
+      [{ ...rendition, codecs: "avc1\n#EXT-X-KEY:evil" }],
+      [
+        {
+          ...rendition,
+          playlist: vod.replace("segment.ts", "https://127.0.0.1/x"),
+        },
+      ],
+    ])
+      expect(() => prepareStreamVariants(value)).toThrow();
+    expect(prepareStreamVariants(undefined)).toEqual([]);
+  });
+  it("builds an adaptive master from captured playlists and releases every blob", async () => {
+    const source = createStreamSource(
+      vod,
+      prepareStreamVariants([
+        { ...rendition, width: 640, height: 360, bandwidth: 600000 },
+        { ...rendition, videoRange: "PQ" },
+      ]),
+    );
+    const master = await (await fetch(source.url)).text();
+    expect(master).toContain("RESOLUTION=1280x720");
+    expect(master).toContain("BANDWIDTH=600000");
+    expect(master).toContain("VIDEO-RANGE=PQ");
+    const children = master
+      .split("\n")
+      .filter((line) => line.startsWith("blob:"));
+    expect(children).toHaveLength(2);
+    expect(await (await fetch(children[1])).text()).toContain("#EXT-X-ENDLIST");
+    source.release();
+    for (const url of [source.url, ...children])
+      await expect(fetch(url)).rejects.toThrow();
+  });
   it("resolves media URLs and rejects unsupported or unsafe manifests", () => {
     expect(
       prepareStreamPlaylist(vod, "https://vidsrc.buzz/_stream?id=1"),

@@ -30,7 +30,7 @@ export interface Episode {
 }
 export interface Preferences {
   playbackSetupComplete?: boolean;
-  playbackProvider: "vidsrc" | "native" | "cinezo";
+  playbackProvider: "native" | "vidsrc" | "cinezo" | "vidlink" | "vidy";
   token: string;
   language: string;
   autoplay: boolean;
@@ -39,7 +39,7 @@ export interface Preferences {
   reducedMotion: boolean;
 }
 export interface Progress {
-  provider?: "vidsrc" | "cinezo";
+  provider?: "vidsrc" | "cinezo" | "vidlink" | "vidy";
   positionKnown?: boolean;
   watched?: boolean;
   key: string;
@@ -49,9 +49,25 @@ export interface Progress {
   duration: number;
   updatedAt: number;
 }
+export interface StreamVariant {
+  playlist: string;
+  base: string;
+  width: number;
+  height: number;
+  bandwidth: number;
+  codecs: string;
+  videoRange?: "SDR" | "PQ" | "HLG";
+}
 export interface Source {
+  /** Session-only native relay registration. */
+  dash?: { url: string; codecs: string[] };
+  /** Session-only opaque Vidy fMP4 HLS registration. */
+  hls?: { url: string };
+  captureProvider?: "vidsrc" | "vidlink" | "vidy";
   /** Session-only captured HLS; never persisted as a source. */
   playlist?: string;
+  /** Session-only quality ladder from one provider server. */
+  streamVariants?: StreamVariant[];
   /** Session-only launch id for captured subtitle claims. */
   streamId?: string;
   /** Session-only labels captured with the playlist. */

@@ -61,7 +61,7 @@ export function useCapturedSubtitles(
       }
       if (!source.streamId) {
         reportRef.current(
-          "That subtitle could not be loaded. Choose it again or open VidSrc.",
+          `That subtitle could not be loaded. Choose it again or open ${source.captureProvider === "vidy" ? "Vidy" : source.captureProvider === "vidlink" ? "VidLink" : "VidSrc"}.`,
         );
         return;
       }
@@ -75,11 +75,11 @@ export function useCapturedSubtitles(
         if (pending.current !== label) return;
         pending.current = null;
         reportRef.current(
-          "That subtitle could not be loaded. Choose it again or open VidSrc.",
+          `That subtitle could not be loaded. Choose it again or open ${source.captureProvider === "vidy" ? "Vidy" : source.captureProvider === "vidlink" ? "VidLink" : "VidSrc"}.`,
         );
       }, claimTimeout);
     },
-    [replaceUrl, source.streamId],
+    [replaceUrl, source.streamId, source.captureProvider],
   );
   return { selected, vttUrl, claim };
 }
