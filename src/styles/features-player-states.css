@@ -138,3 +138,46 @@
   position: relative;
   z-index: 1;
 }
+
+/* One quiet focus treatment; keep the thumb above both progress layers. */
+.timeline:focus {
+  outline: none;
+  box-shadow: none;
+}
+.timeline .player-track {
+  height: 0.35rem;
+  border-radius: 999px;
+  box-shadow: none;
+}
+.timeline:focus .player-track {
+  outline: none;
+  box-shadow: 0 0 0 0.1rem #ffffff40;
+}
+.player-thumb,
+.timeline:focus .player-thumb {
+  z-index: 2;
+  width: 0.65rem;
+  height: 0.65rem;
+  border: 0;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.12rem #081018,
+    0 2px 6px #0008;
+}
+.timeline:focus .player-thumb {
+  box-shadow:
+    0 0 0 0.14rem var(--accent),
+    0 0 0 0.28rem #081018;
+}
+.player-time-bubble {
+  z-index: 3;
+  bottom: 1rem;
+  border: 0;
+  padding: 0.4rem 0.65rem;
+}
+.seek-release-hint {
+  display: block;
+  font-size: 0.65em;
+  color: var(--text-secondary);
+  margin-top: 0.2rem;
+}

@@ -182,7 +182,7 @@ test("seek controls stay readable over dark video and mute exposes its state", a
   });
 });
 
-test("held timeline seeking accelerates and resets on release or reversal", async ({
+test("held seeking previews a cumulative target and commits only on release", async ({
   page,
 }) => {
   await page.locator("video").evaluate((video: HTMLVideoElement) => {
@@ -200,6 +200,9 @@ test("held timeline seeking accelerates and resets on release or reversal", asyn
         video.dispatchEvent(new Event("timeupdate"));
       },
     });
+    video.dispatchEvent(new Event("loadedmetadata"));
+    video.pause();
+    video.currentTime = 100;
   });
   await page.clock.install();
   const timeline = page.locator('[data-focus="player-timeline"]');
@@ -209,15 +212,21 @@ test("held timeline seeking accelerates and resets on release or reversal", asyn
       .evaluate((video: HTMLVideoElement) => video.currentTime);
   await timeline.focus();
   await page.keyboard.down("ArrowRight");
-  expect(await time()).toBe(110);
+  expect(await time()).toBe(100);
+  await expect(timeline).toHaveAttribute("aria-valuenow", "110");
   await page.clock.runFor(1200);
-  expect(await time()).toBe(150);
-  await expect(page.locator(".player-time-bubble")).toContainText("+20s");
+  expect(await time()).toBe(100);
+  await expect(timeline).toHaveAttribute("aria-valuenow", "150");
+  await expect(page.locator(".player-time-bubble")).toContainText("+0:50");
   await page.clock.runFor(2000);
-  await expect(page.locator(".player-time-bubble")).toContainText("+40s");
-  const heldTime = await time();
+  await expect(page.locator(".player-time-bubble")).toContainText("+2:50");
+  const heldTarget = Number(await timeline.getAttribute("aria-valuenow"));
   await page.keyboard.down("ArrowLeft");
-  expect(await time()).toBe(heldTime - 10);
+  expect(await time()).toBe(100);
+  await expect(timeline).toHaveAttribute(
+    "aria-valuenow",
+    String(heldTarget - 10),
+  );
   await page.keyboard.up("ArrowRight");
   await page.keyboard.up("ArrowLeft");
   const released = await time();
@@ -231,7 +240,7 @@ test("held timeline seeking accelerates and resets on release or reversal", asyn
   expect(await time()).toBe(beforeButton + 10);
   await page.keyboard.down("Enter");
   await page.clock.runFor(1200);
-  await expect(page.locator(".player-time-bubble")).toContainText("+20s");
+  await expect(page.locator(".player-time-bubble")).toContainText("+0:50");
   await page.keyboard.up("Enter");
   const stopped = await time();
   await page.clock.runFor(800);

@@ -212,6 +212,16 @@ export function Player({
         capturedSubtitles={source.subtitleLabels}
         back={back}
         edit={edit}
+        getSeekTime={() => playback.video.current?.currentTime ?? playback.time}
+        onSeekActivity={revealControls}
+        seekTo={(target) => {
+          const video = playback.video.current;
+          if (video)
+            video.currentTime = Math.max(
+              0,
+              Math.min(video.duration - 0.1, target),
+            );
+        }}
         seek={(delta) => {
           revealControls();
           playback.seek(delta);

@@ -304,6 +304,14 @@ user confirmation; no acceptance check is marked passed.
 
 ### 12. Native player chrome rework
 
+2026-11-13: user requested committing all remaining seek-preview/UI changes.
+Verification passed: `npm run check:types`, `npm run lint`,
+`npm run check:format` and `npm test` exited 0 (247 unit tests);
+`npx playwright test tests/browser/cleaner-viewing.spec.ts` exited 0 (five
+browser cases), and `git diff --check` exited 0. The preview/commit-on-release
+behavior and timeline styling are committed together at the user’s request.
+Physical TV acceptance remains open.
+
 2026-11-08 bug repair in progress: held seeking previews one cumulative target
 and commits once on release; timeline focus/thumb styling is simplified; the
 native loading cover remains until the captured player starts or shows an error.

@@ -30,6 +30,9 @@ export function PlayerControls({
   back,
   edit,
   seek,
+  seekTo,
+  getSeekTime,
+  onSeekActivity,
   toggle,
   onToggleSubtitles,
   onOpenSubtitles,
@@ -50,6 +53,9 @@ export function PlayerControls({
   back: () => void;
   edit: () => void;
   seek: (delta: number) => void;
+  seekTo: (target: number) => void;
+  getSeekTime: () => number;
+  onSeekActivity: () => void;
   toggle: () => void;
   onToggleSubtitles: () => void;
   onOpenSubtitles: () => void;
@@ -67,9 +73,16 @@ export function PlayerControls({
     setFlash(delta);
     setFlashRevision((value) => value + 1);
   };
-  const hold = useHoldSeek(jump);
+  const hold = useHoldSeek({
+    getTime: getSeekTime,
+    duration,
+    jump,
+    commit: seekTo,
+    activity: onSeekActivity,
+  });
+  const shownTime = hold.preview?.target ?? time;
   const percent = duration
-    ? Math.max(0, Math.min(100, (time / duration) * 100))
+    ? Math.max(0, Math.min(100, (shownTime / duration) * 100))
     : 0;
   return (
     <>
@@ -169,15 +182,15 @@ export function PlayerControls({
           aria-label="Playback position"
           aria-valuemin={0}
           aria-valuemax={Math.round(duration)}
-          aria-valuenow={Math.round(time)}
-          aria-valuetext={`${clock(time)} of ${clock(duration)}`}
+          aria-valuenow={Math.round(shownTime)}
+          aria-valuetext={`${clock(shownTime)} of ${clock(duration)}`}
           onBlur={hold.stop}
           onKeyDown={(event) => {
             if (event.keyCode !== 37 && event.keyCode !== 39) return;
             hold.start(event, event.keyCode === 37 ? -1 : 1);
           }}
         >
-          <span>{clock(time)}</span>
+          <span>{clock(shownTime)}</span>
           <div className="player-track">
             <i
               className="player-buffered"
@@ -188,14 +201,21 @@ export function PlayerControls({
             <i style={{ width: `${percent}%` }} />
             <b className="player-thumb" style={{ left: `${percent}%` }} />
             <span
-              className={`player-time-bubble ${flash ? "is-seeking" : ""}`}
+              className={`player-time-bubble ${flash || hold.preview ? "is-seeking" : ""}`}
               style={{
                 left: `clamp(2.5rem, ${percent}%, calc(100% - 2.5rem))`,
               }}
               aria-hidden="true"
             >
-              {flash ? `${flash > 0 ? "+" : "−"}${Math.abs(flash)}s · ` : ""}
-              {clock(time)}
+              {hold.preview
+                ? `${hold.preview.delta >= 0 ? "+" : "−"}${clock(Math.abs(hold.preview.delta))} · `
+                : flash
+                  ? `${flash > 0 ? "+" : "−"}${Math.abs(flash)}s · `
+                  : ""}
+              {clock(shownTime)}
+              {hold.preview && (
+                <small className="seek-release-hint">Release to seek</small>
+              )}
             </span>
           </div>
           <span>{clock(duration)}</span>
