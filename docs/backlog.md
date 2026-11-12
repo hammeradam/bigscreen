@@ -34,6 +34,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 13  | Evaluate optional Hungarian source discovery and localized shelves | Investigation | Product proposal | [Repository review](reviews/2026-11-08-nuvio-magyar-http.md) |
 | 14  | Validate VidLink web/native playback on the TV | S | Playback | User request 2026-11-08 |
 | 15  | Validate Vidy native playback on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-12-vidy-native.md) |
+| 16  | Explore CineSphere Channels: a personal television network | L | Product proposal | User brainstorming request 2026-11-13 |
 
 
 
@@ -583,3 +584,27 @@ and 37 policy checks, plus types/lint/format/builds. Post-merge `npm test` exite
 seek-preview/UI files were restored byte-for-byte and remain uncommitted.
 No remote is configured; nothing was pushed, installed or launched on TV.
 Physical Vidy acceptance remains open in item 15.
+
+
+### 16. CineSphere Channels — personal television network proposal
+
+2026-11-13: proposed after the user asked for a big new feature. Concept only;
+no design approval or implementation scope is implied.
+
+Turn the library into personal channels with an On Now / Up Next guide:
+Science Fiction, Comfort Shows, a director retrospective, Hungarian-language
+picks when available, or a recurring Friday premiere. Series preserve episode
+order; movies and episodes form deliberate programmes rather than random shuffle.
+Use the paired phone to arrange programmes and keep the TV focused on watching.
+Offer join-in-progress, start-over and save-for-later where playback permits.
+
+The first candidate scope is a finite evening schedule with a few channels;
+the larger vision adds recurring schedules and household tastes. The main
+product choice to settle is whether tuning in joins a shared running schedule
+or starts a fresh programme for the viewer. Playback availability and seek
+support must be established honestly; no catalog entry alone guarantees a stream.
+Do not retain expiring stream URLs as a schedule. This is distinct from the
+existing Movie Night Director's one-evening shortlist and voting proposal.
+
+Next: discuss the viewing experience and choose a scope/approach, then follow
+normal design and implementation planning. No TV/provider checks are marked passed.
