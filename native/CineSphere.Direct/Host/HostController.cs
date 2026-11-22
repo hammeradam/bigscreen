@@ -693,7 +693,9 @@ public sealed class HostController : IDisposable
         capturedSubtitleBytes = 0;
         // Only the context published for this exact launch may caption the
         // provider that is actually opening.
-        var timestamp = Regex.Match(new Uri(url).Query, @"(?:^|[?&])startAt=(\d+)(?:&|$)");
+        var providerUri = new Uri(url);
+        var timestampParameter = providerUri.Host == "www.vidy.st" ? "progress" : "startAt";
+        var timestamp = Regex.Match(providerUri.Query, @"(?:^|[?&])" + timestampParameter + @"=([0-9]+)(?:&|$)");
         pendingResume = timestamp.Success && double.TryParse(timestamp.Groups[1].Value, out var position) && position <= 86400 ? position : null;
         resumeAttempts = 0;
         remote.ActivateProviderContext(launchId ?? "");

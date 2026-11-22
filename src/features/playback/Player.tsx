@@ -126,6 +126,7 @@ export function Player({
     setSubtitleMenuOpen(false);
   };
   const retry = () => {
+    playback.resetResume();
     playback.setError("");
     playback.setBuffering(true);
     if (captured) retryStream();

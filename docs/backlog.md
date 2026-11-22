@@ -42,6 +42,13 @@ that needs a TV session or new hardware, then the large or speculative items.
 
 ### 1. Verify phone controls and Continue Watching
 
+2026-11-23: the [resume reliability repair](reviews/2026-11-22-resume-reliability-fix.md)
+is implemented and automatically verified. On an updated build, verify saved
+movie/episode resume, Start over, and Retry after a stream error (including near
+the end). Confirm the intended position is actually reached and survives return.
+No installation or physical/provider sign-off is included in the repair.
+
+
 2026-11-07: provider progress now uses the same observed samples as the phone
 seek bar. Persistence, import after return/restart, resume/start-over and stale
 sample rejection are implemented, tested and installed as `eb55ea5d0d1c6521`.
@@ -608,3 +615,16 @@ existing Movie Night Director's one-evening shortlist and voting proposal.
 
 Next: discuss the viewing experience and choose a scope/approach, then follow
 normal design and implementation planning. No TV/provider checks are marked passed.
+
+
+## Completed Continue Watching reliability repair — 2026-11-23
+
+Seek confirmation, retry initialization and Vidy fallback timestamps are repaired.
+The investigation's implementation item #29 from the shared checkout is complete.
+Final isolated verification: `npm test` passed 253 tests; `npm run test:native`
+passed 1016 integration and 37 policy checks; the targeted `npm run test:browser`
+command passed 32 tests. `npm run check:types`, `npm run lint`,
+`npm run check:format`, `npm run build` and whitespace checks exited 0.
+See [exact verification and review evidence](reviews/2026-11-22-resume-reliability-fix.md)
+and [completed implementation plan](superpowers/plans/2026-11-22-resume-reliability.md).
+No TV installation performed; physical acceptance remains in #1 and #15.
