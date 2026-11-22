@@ -1,4 +1,5 @@
 import { isDirectHost } from "../platform/runtime";
+import { directRequest } from "../platform/directTransport";
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -14,12 +15,12 @@ export function useLibrary() {
     await commands.load();
     if (!isDirectHost()) return;
     try {
-      const response = await fetch("/tv/provider-progress", {
-        headers: { "X-CineSphere-TV": "1" },
-        signal: AbortSignal.timeout(3000),
-      });
-      if (response.ok)
-        await commands.importProviderProgress(await response.json());
+      const progress = await directRequest<unknown>(
+        "/tv/provider-progress",
+        undefined,
+        { timeoutMs: 3000 },
+      );
+      await commands.importProviderProgress(progress);
     } catch {
       /* Stored local progress remains available if the host cannot respond. */
     }

@@ -82,3 +82,38 @@ covered the initial await fix. The final adjustment also passed:
 
 - `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run test:direct -- --grep 'older host diagnostic errors|real LAN server pairs'`
   — exit 0; web/phone builds and 2 selected Direct browser tests passed.
+
+## Request deadline compatibility — complete
+
+Reminder requests and provider-progress import depended on static
+`AbortSignal.timeout`, unlike the existing AbortController-based transports.
+With that API absent, reminders threw before fetching and library import caught
+the exception silently, retaining an unknown playback position.
+
+Reminder requests now use a controller and a timer cleared in finally, awaiting
+body reading so the deadline still covers the entire response. Provider-progress
+import reuses `directRequest` with its existing three-second budget, auth header,
+and safe error fallback. No schema or resume algorithm changed.
+
+Regression evidence:
+
+- `npm test -- tests/reminder-request.test.ts` — before fix: exit 1 (2 failed,
+  2 passed); after fix: exit 0 (4 passed). Covers absent static API, interrupted
+  body reading, and timer cleanup after success/failure.
+- `npm run test:browser -- tests/browser/request-compatibility.spec.ts` —
+  before fix: exit 1 (stored time remained 0 instead of 125); after fix: exit 0
+  (1 passed). Disables the static API, reloads the real app, and checks durable
+  import plus the Continue dialog displaying 2:05.
+
+Final verification:
+
+- `npm test` — exit 0; 54 files, 292 tests passed.
+- `npm run check:types` — exit 0.
+- `npm run lint` — exit 0.
+- `npm run check:format` — exit 0.
+- `npm run test:browser -- tests/browser/request-compatibility.spec.ts tests/browser/playback-regressions.spec.ts --grep 'without static|observed provider time imports'`
+  — exit 0; 3 passed, including existing provider resume and restart flows.
+- `git diff --check` — exit 0.
+
+Browser checks used mocked provider/catalog responses; no physical acceptance or
+real provider playback is claimed.

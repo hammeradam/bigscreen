@@ -6,14 +6,20 @@ export async function reminderRequest(
   body?: unknown,
   fetcher: typeof fetch = fetch,
 ) {
-  const response = await fetcher(`/tv/reminders/${path}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { "X-CineSphere-TV": "1", "Content-Type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!response.ok) throw Error("The reminder service could not be reached.");
-  return response.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetcher(`/tv/reminders/${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { "X-CineSphere-TV": "1", "Content-Type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: controller.signal,
+    });
+    if (!response.ok) throw Error("The reminder service could not be reached.");
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 let syncing:
   Promise<Awaited<ReturnType<typeof storage.reminderInbox>>> | undefined;
