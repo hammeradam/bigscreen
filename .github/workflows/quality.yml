@@ -16,6 +16,12 @@ jobs:
           dotnet-version: 6.0.428
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-node26-${{ hashFiles('package-lock.json', 'turbo.json') }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-node26-${{ hashFiles('package-lock.json', 'turbo.json') }}-
       - run: npm run check
         env:
           CI: "true"

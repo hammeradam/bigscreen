@@ -5,7 +5,7 @@ test("Back restores typed search, results, keyboard state, focus and scroll with
   page,
 }) => {
   let calls = 0;
-  await page.route("https://api.themoviedb.org/3/search/multi**", (route) => {
+  await page.route("https://api.themoviedb.org/3/search/**", (route) => {
     calls++;
     return route.fallback();
   });
@@ -34,7 +34,7 @@ test("Back restores typed search, results, keyboard state, focus and scroll with
   expect(
     await page.locator(".search-results").evaluate((el) => el.scrollTop),
   ).toBeCloseTo(top, 0);
-  expect(calls).toBe(1);
+  expect(calls).toBe(2);
 });
 
 test("Back restores filtered, sorted, paginated browse results and focus", async ({

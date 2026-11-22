@@ -1,4 +1,12 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { useLatest } from "../../app/useLatest";
+import {
+  bindDashAudio,
+  bindHlsAudio,
+  bindNativeAudio,
+  type AudioBinding,
+} from "./streamAudio";
+import type { AudioState } from "../../lib/audioTracks";
 import { MediaPlayer, type MediaPlayerClass } from "dashjs";
 import Hls, {
   type FragmentLoaderContext,
@@ -12,7 +20,7 @@ import {
   streamErrorMessage,
   stripStreamPrefix,
   prepareVidyHlsStream,
-  hasStreamPicture,
+  vidyStreamErrorMessage,
 } from "../../lib/streamHandoff";
 import type { Source, StreamVariant } from "../../types";
 const BaseLoader = Hls.DefaultConfig.loader as new (
@@ -51,10 +59,25 @@ export function useStreamPlayback(
   variants?: StreamVariant[],
   dash?: Source["dash"],
   hls?: Source["hls"],
+  report: (message: string) => void = fail,
 ) {
   const [attempt, setAttempt] = useState(0);
+  const [audio, setAudio] = useState<AudioState>({
+    tracks: [],
+    selectedId: null,
+  });
+  const audioBinding = useRef<AudioBinding>();
+  const latestReport = useLatest(report);
   useEffect(() => {
+    setAudio({ tracks: [], selectedId: null });
     if (!video.current) return;
+    const connect = (binding: AudioBinding) => {
+      audioBinding.current = binding;
+      return () => {
+        binding.dispose();
+        if (audioBinding.current === binding) audioBinding.current = undefined;
+      };
+    };
     if (dash) {
       const element = video.current;
       if (
@@ -70,10 +93,12 @@ export function useStreamPlayback(
       }
       let disposed = false;
       let engine: MediaPlayerClass | undefined;
+      let disconnectAudio: (() => void) | undefined;
       const stop = (message: string) => {
         if (disposed) return;
         disposed = true;
         clearTimeout(timeout);
+        disconnectAudio?.();
         engine?.destroy();
         engine = undefined;
         fail(message);
@@ -90,6 +115,7 @@ export function useStreamPlayback(
       element.addEventListener("playing", started);
       try {
         engine = MediaPlayer().create();
+        disconnectAudio = connect(bindDashAudio(engine, setAudio));
         engine.addRequestInterceptor((request) => {
           // The relay retains the same trusted-app authorization as all TV APIs.
           if (
@@ -102,7 +128,10 @@ export function useStreamPlayback(
         });
         engine.updateSettings({
           debug: { logLevel: 0 },
-          streaming: { text: { defaultEnabled: false } },
+          streaming: {
+            text: { defaultEnabled: false },
+            lastMediaSettingsCachingInfo: { enabled: false },
+          },
         });
         engine.on(MediaPlayer.events.ERROR, () =>
           stop("This stream could not be played. Retry or open VidLink."),
@@ -115,6 +144,7 @@ export function useStreamPlayback(
         disposed = true;
         clearTimeout(timeout);
         element.removeEventListener("playing", started);
+        disconnectAudio?.();
         engine?.destroy();
       };
     }
@@ -146,37 +176,41 @@ export function useStreamPlayback(
           xhr.setRequestHeader("X-CineSphere-TV", "1");
         },
       });
+      const disconnectAudio = connect(bindHlsAudio(engine, setAudio));
       const stop = (message: string) => {
         if (disposed) return;
+        disconnectAudio();
         engine.stopLoad();
         clearTimeout(timeout);
-        clearInterval(picture);
         fail(message);
       };
       const timeout = setTimeout(
         () => stop("The stream did not start. Retry or open Vidy."),
         30000,
       );
-      const picture = setInterval(() => {
-        if (hasStreamPicture(element)) {
+      const started = () => {
+        // Tizen's hardware video path can play picture and sound while both
+        // frame-counter APIs stay at zero. This is a startup watchdog, not
+        // proof of decoded frames; diagnostics retain the actual counters.
+        if (element.videoWidth > 0 && element.videoHeight > 0)
           clearTimeout(timeout);
-          clearInterval(picture);
-        }
-      }, 250);
+      };
+      element.addEventListener("playing", started);
       engine.on(Hls.Events.ERROR, (_, data) => {
         if (data.fatal)
-          stop("This stream could not be played. Retry or open Vidy.");
+          stop(vidyStreamErrorMessage(data.type, data.response?.code));
       });
       engine.loadSource(address);
       engine.attachMedia(element);
       return () => {
         disposed = true;
         clearTimeout(timeout);
-        clearInterval(picture);
+        element.removeEventListener("playing", started);
+        disconnectAudio();
         engine.destroy();
       };
     }
-    if (!playlist) return;
+    if (!playlist) return connect(bindNativeAudio(video.current, setAudio));
     if (!Hls.isSupported()) {
       fail(
         "This TV cannot play this stream directly. Open VidSrc to continue.",
@@ -192,6 +226,7 @@ export function useStreamPlayback(
       maxMaxBufferLength: 30,
       backBufferLength: 30,
     });
+    const disconnectAudio = connect(bindHlsAudio(engine, setAudio));
     const timeout = setTimeout(() => {
       engine.stopLoad();
       fail("The stream did not start. Retry or open VidSrc.");
@@ -210,9 +245,26 @@ export function useStreamPlayback(
     return () => {
       clearTimeout(timeout);
       element.removeEventListener("playing", started);
+      disconnectAudio();
       engine.destroy();
       source.release();
     };
   }, [video, playlist, fail, attempt, variants, dash, hls]);
-  return () => setAttempt((value) => value + 1);
+  return {
+    retry: () => setAttempt((value) => value + 1),
+    audioTracks: audio.tracks,
+    selectedAudioId: audio.selectedId,
+    selectAudio: (id: string) => {
+      try {
+        if (!audioBinding.current) return false;
+        audioBinding.current.select(id);
+        return true;
+      } catch {
+        latestReport.current(
+          "That audio track could not be selected. Try another track.",
+        );
+        return false;
+      }
+    },
+  };
 }

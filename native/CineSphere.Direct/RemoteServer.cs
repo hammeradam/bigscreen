@@ -46,6 +46,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
 
     private readonly ProviderProgressStore providerProgress;
     private readonly ShowReminderService showReminders;
+    private readonly OpenSubtitlesService openSubtitles;
     private JsonElement? library;
     public void SetLibrary(JsonElement value) { lock (gate) library = value.Clone(); }
 
@@ -57,6 +58,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     {
         providerProgress = new ProviderProgressStore(progressDirectory);
         showReminders = new ShowReminderService(progressDirectory);
+        openSubtitles = new OpenSubtitlesService(progressDirectory);
         this.catalog = catalog;
         this.appDirectory = Path.GetFullPath(appDirectory);
         this.phoneDirectory = Path.GetFullPath(phoneDirectory);
@@ -85,6 +87,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         VidyRelay.Dispose();
         session.Dispose();
         showReminders.Dispose();
+        openSubtitles.Dispose();
         listener.Close();
         // One shutdown budget shared by the accept loop and active requests.
         var deadline = Stopwatch.StartNew();
@@ -214,7 +217,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     public void ReportProviderPage(string value) => session.ReportProviderPage(value);
     public void ReportProviderPlayback(HostPlayback value) => session.ReportProviderPlayback(value);
     public void SetProviderContext(HostProviderContext value) => session.SetProviderContext(value);
-    public void ActivateProviderContext(string launchId) => session.ActivateProviderContext(launchId);
+    public HostProviderContext? ActivateProviderContext(string launchId) => session.ActivateProviderContext(launchId);
     public void SetCatalogAuth(HostCatalogAuth? value) => session.SetCatalogAuth(value);
     public void SetProgress(IReadOnlyList<HostProgressEntry> value) => session.SetProgress(value);
     public void SetActive(bool value) { if (!value) providerProgress.Flush(); session.SetActive(value); }
@@ -379,6 +382,22 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                     RefreshAddressesIfStale();
                 if (path == "/tv/pairing" && request.HttpMethod == "POST")
                     RefreshAddresses();
+                if (path == "/api/diagnostics")
+                {
+                    // Apply the same pairing, expiry, active-session and touch rules as state.
+                    session.Route("GET", "/api/state", default, request.Headers["Authorization"]);
+                    if (request.HttpMethod != "GET") throw new RemoteRequestError(405);
+                    await Respond(context, 200, JsonSerializer.SerializeToUtf8Bytes(Diagnostics?.PhoneSnapshot() ?? new { available = false }, RemoteProtocol.JsonOptions), "application/json").ConfigureAwait(false);
+                    return;
+                }
+                if (tv && path.StartsWith("/tv/opensubtitles/", StringComparison.Ordinal))
+                {
+                    string operation = path.Substring("/tv/opensubtitles/".Length);
+                    if (request.HttpMethod != (operation == "status" ? "GET" : "POST")) throw new RemoteRequestError(405);
+                    var subtitles = await openSubtitles.Route(operation, body).ConfigureAwait(false);
+                    await Respond(context, 200, JsonSerializer.SerializeToUtf8Bytes(subtitles, RemoteProtocol.JsonOptions), "application/json").ConfigureAwait(false);
+                    return;
+                }
                 object result = tv && path.StartsWith("/tv/reminders/", StringComparison.Ordinal)
                     ? await showReminders.Route(path, body).ConfigureAwait(false)
                     : path.StartsWith("/api/catalog/", StringComparison.Ordinal)

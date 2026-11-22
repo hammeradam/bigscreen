@@ -26,7 +26,13 @@ internal static class JournalCases
             using (var traced = new CrashJournal(Path.Combine(directory, "traced"), () => new { ready = true }))
             {
                 traced.Record(new HostTrace(DateTimeOffset.UtcNow, HostStage.ProviderInput, HostMode.ProviderActive, 7, 42));
+                traced.Record("unhandled: private-token https://private.example typed text");
+                traced.Record("scheduler-error:PrivateException");
+                var phone = JsonSerializer.Serialize(traced.PhoneSnapshot());
+                check(phone.Contains("UnhandledException") && phone.Contains("SchedulerError"), "phone diagnostics retain categorized native errors");
+                check(!phone.Contains("private-token") && !phone.Contains("private.example") && !phone.Contains("PrivateException"), "phone journal excludes raw exceptions and private content");
                 await traced.FlushAsync();
+                traced.Record(new HostTrace(DateTimeOffset.UtcNow, HostStage.ProviderInput, HostMode.ProviderActive, 7, 42));
                 var events = JsonSerializer.SerializeToElement(traced.Snapshot()).GetProperty("current").GetProperty("events");
                 var last = events[events.GetArrayLength() - 1];
                 check(last.GetProperty("stage").GetString() == "ProviderInput", "structured traces persist the host stage");

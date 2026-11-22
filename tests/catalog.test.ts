@@ -158,3 +158,138 @@ it("ignores malformed optional credits without losing a valid catalog title", as
   }).discover("movie");
   expect(items[0].title).toBe("Still browseable");
 });
+
+function searchFetcher(response: Response) {
+  return vi.fn(async (input: string) => {
+    const type = new URL(input).pathname.split("/").pop();
+    const data = await response.clone().json();
+    return new Response(
+      JSON.stringify({
+        ...data,
+        results: data.results.filter(
+          (r: { media_type: string }) => r.media_type === type,
+        ),
+      }),
+    );
+  });
+}
+
+it("ranks movie and TV search matches by popularity rather than API order or rating", async () => {
+  const fetcher = searchFetcher(
+    new Response(
+      JSON.stringify({
+        results: [
+          {
+            id: 1,
+            media_type: "movie",
+            title: "Obscure match",
+            popularity: 1.2,
+            vote_average: 9,
+          },
+          {
+            id: 2,
+            media_type: "person",
+            name: "Popular person",
+            popularity: 999,
+          },
+          {
+            id: 3,
+            media_type: "tv",
+            name: "Popular show",
+            popularity: 80,
+            vote_average: 6,
+          },
+          {
+            id: 4,
+            media_type: "movie",
+            title: "Popular movie",
+            popularity: 120,
+            vote_average: 7,
+          },
+          { id: 5, media_type: "movie", title: "Tied movie", popularity: 80 },
+        ],
+        total_pages: 2,
+      }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  const results = await new CatalogClient({
+    ...defaults,
+    token: "test",
+  }).search("match");
+  expect(results.map((item) => item.id)).toEqual([4, 5, 3, 1]);
+  const url = new URL(fetcher.mock.calls[0][0]);
+  expect(url.pathname).toBe("/3/search/movie");
+  expect(url.searchParams.get("query")).toBe("match");
+  expect(url.searchParams.has("sort_by")).toBe(false);
+});
+
+it("keeps search matches with absent or invalid popularity after scored matches", async () => {
+  vi.stubGlobal(
+    "fetch",
+    searchFetcher(
+      new Response(
+        JSON.stringify({
+          results: [
+            { id: 1, media_type: "movie", title: "Missing" },
+            { id: 2, media_type: "tv", name: "Null", popularity: null },
+            {
+              id: 3,
+              media_type: "movie",
+              title: "Invalid",
+              popularity: "1000",
+            },
+            { id: 4, media_type: "movie", title: "Negative", popularity: -1 },
+            { id: 5, media_type: "movie", title: "Zero", popularity: 0 },
+            { id: 6, media_type: "tv", name: "Scored", popularity: 0.1 },
+          ],
+        }),
+      ),
+    ),
+  );
+  const results = await new CatalogClient({
+    ...defaults,
+    token: "test",
+  }).search("match");
+  expect(results.map((item) => item.id)).toEqual([6, 1, 3, 4, 5, 2]);
+});
+
+it("finds popular prefix matches beyond the first page without paging indefinitely", async () => {
+  const requested: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      const url = new URL(input);
+      const page = Number(url.searchParams.get("page") || 1);
+      requested.push(`${url.pathname}:${page}`);
+      const movie = url.pathname.endsWith("/movie");
+      return new Response(
+        JSON.stringify({
+          total_pages: movie ? 900 : 1,
+          results:
+            movie && page === 4
+              ? [{ id: 652, title: "Troy", popularity: 50 }]
+              : [
+                  {
+                    id: 100 + page,
+                    title: "Tro",
+                    name: "Trò Đời",
+                    media_type: "tv",
+                    popularity: 0.1,
+                  },
+                ],
+        }),
+      );
+    }),
+  );
+  const results = await new CatalogClient({
+    ...defaults,
+    token: "test",
+  }).search("tro");
+  expect(results[0]).toMatchObject({ id: 652, title: "Troy", type: "movie" });
+  expect(requested).toHaveLength(6);
+  expect(requested).not.toContain("/3/search/movie:6");
+  expect(new Set(results.map((r) => `${r.type}:${r.id}`)).size).toBe(
+    results.length,
+  );
+});

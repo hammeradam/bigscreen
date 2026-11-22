@@ -24,10 +24,10 @@ export function useVideoPlayback({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const latest = useRef<Progress | undefined>(undefined);
+  const initialized = useRef(false);
   const lastSave = useRef(0);
   const callbacks = useLatest({ onProgress, report });
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
   const [time, setTime] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const updateBuffered = () => {
@@ -84,12 +84,10 @@ export function useVideoPlayback({
       }
     };
     const mediaKeys = (e: KeyboardEvent) => {
-      if ([10252, 415, 19, 412, 417].includes(e.keyCode)) {
+      if ([10252, 415, 19].includes(e.keyCode)) {
         e.preventDefault();
         if (e.repeat) return;
-        if (e.keyCode === 412) seek(-10);
-        else if (e.keyCode === 417) seek(10);
-        else if (e.keyCode === 415)
+        if (e.keyCode === 415)
           void v.play().catch(() => setError("Playback could not start."));
         else if (e.keyCode === 19) v.pause();
         else toggle();
@@ -103,7 +101,7 @@ export function useVideoPlayback({
       document.removeEventListener("visibilitychange", hide);
       document.removeEventListener("keydown", mediaKeys);
     };
-  }, [persist, seek, toggle]);
+  }, [persist, toggle]);
   const loaded = useCallback(() => {
     const v = video.current!;
     if (!Number.isFinite(v.duration)) {
@@ -114,6 +112,7 @@ export function useVideoPlayback({
     }
     setDuration(v.duration);
     v.currentTime = resumePosition(initialProgress, v.duration, restart);
+    initialized.current = true;
     if (document.hidden) {
       setBuffering(false);
       return;
@@ -128,9 +127,6 @@ export function useVideoPlayback({
     onProgress: updateBuffered,
     onCanPlay: () => setBuffering(false),
     onWaiting: () => setBuffering(true),
-    onVolumeChange: () => {
-      setMuted(video.current?.muted || false);
-    },
     onPlaying: () => {
       setPlaying(true);
       setBuffering(false);
@@ -154,7 +150,10 @@ export function useVideoPlayback({
       updateBuffered();
       const v = video.current!;
       setTime(v.currentTime);
-      if (!Number.isFinite(v.duration) || !v.duration) return;
+      // HLS can expose duration and emit timeupdate before loadedmetadata.
+      // Do not replace the saved resume point with its startup position.
+      if (!initialized.current || !Number.isFinite(v.duration) || !v.duration)
+        return;
       latest.current = {
         key,
         media,
@@ -176,7 +175,6 @@ export function useVideoPlayback({
     video,
     videoProps,
     playing,
-    muted,
     time,
     duration,
     buffered,
@@ -185,7 +183,6 @@ export function useVideoPlayback({
     ended,
     setError,
     setBuffering,
-    setMuted,
     setEnded,
     seek,
     toggle,

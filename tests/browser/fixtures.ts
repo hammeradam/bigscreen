@@ -138,6 +138,9 @@ export const test = base.extend({
         json: { results: items.map(raw), total_pages: 1 },
       });
     });
+    await page.route("https://api.theintrodb.org/**", (route) =>
+      route.fulfill({ json: {} }),
+    );
     await use(page);
   },
 });

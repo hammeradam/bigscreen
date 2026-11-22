@@ -154,6 +154,8 @@ internal static class HostCases
         public void Load(string url) => log.Add("load:" + url);
         public void EnableHardwareVideo() => log.Add("hardware");
         public void ShowPointer(bool visible) => log.Add("pointer:" + visible);
+        public string? CoverArtwork;
+        public void SetProviderCoverArtwork(string? url) => CoverArtwork = url;
         public void ShowProviderCover() => log.Add("cover:on");
         public void HideProviderCover() => log.Add("cover:off");
         public void SetPointerOpacity(float value) { PointerOpacity = value; log.Add("opacity:" + value); }
@@ -203,7 +205,14 @@ internal static class HostCases
         public void ReportProviderPage(string value) => Pages.Add(value);
         public void ReportProviderPlayback(HostPlayback value) => Playbacks.Add(value);
         public void SetProviderContext(HostProviderContext value) => Contexts.Add(value);
-        public void ActivateProviderContext(string launchId) => Activations.Add(launchId);
+        private int activatedContextCount;
+        public HostProviderContext? ActivateProviderContext(string launchId)
+        {
+            Activations.Add(launchId);
+            var context = Contexts.Count > activatedContextCount ? Contexts.LastOrDefault() : null;
+            activatedContextCount = Contexts.Count;
+            return context?.LaunchId == launchId ? context : null;
+        }
         public void SetCatalogAuth(HostCatalogAuth? value) => CatalogAuth = value;
         public void SetLibrary(System.Text.Json.JsonElement value) { }
         public void SetProgress(IReadOnlyList<HostProgressEntry> value) => Progress = value;

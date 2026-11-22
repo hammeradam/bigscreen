@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000" stop-opacity=".25"/>
+      <stop offset=".48" stop-color="#000" stop-opacity=".60"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".96"/>
+    </linearGradient>
+    <radialGradient id="edges" cx=".5" cy=".42" r=".7">
+      <stop offset=".25" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".35"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#fade)" d="M0 0H1920V1080H0Z"/>
+  <path fill="url(#edges)" d="M0 0H1920V1080H0Z"/>
+</svg>

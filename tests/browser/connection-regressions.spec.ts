@@ -75,22 +75,21 @@ test("replacing a search cancels its request and ignores its late failure", asyn
     release = resolve;
   });
   let started = false;
-  await page.route(
-    "https://api.themoviedb.org/3/search/multi?**",
-    async (route) => {
-      const query = new URL(route.request().url()).searchParams.get("query");
-      if (query === "old") {
-        started = true;
-        await pending;
-        await route.fulfill({ status: 500, json: {} }).catch(() => {});
-      } else
-        await route.fulfill({
-          json: {
-            results: [{ id: 42, title: "Latest title", media_type: "movie" }],
-          },
-        });
-    },
-  );
+  await page.route("https://api.themoviedb.org/3/search/**", async (route) => {
+    const query = new URL(route.request().url()).searchParams.get("query");
+    if (query === "old") {
+      started = true;
+      await pending;
+      await route.fulfill({ status: 500, json: {} }).catch(() => {});
+    } else
+      await route.fulfill({
+        json: {
+          results: route.request().url().includes("/search/movie")
+            ? [{ id: 42, title: "Latest title" }]
+            : [],
+        },
+      });
+  });
   try {
     await page.goto("/");
     await page.getByRole("button", { name: "Search", exact: true }).click();

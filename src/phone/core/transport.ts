@@ -1,3 +1,4 @@
+import { phoneLog, requestOperation } from "./diagnostics";
 import type { RequestFailure } from "./commands";
 
 export class PhoneRequestError extends Error implements RequestFailure {
@@ -14,8 +15,12 @@ export async function request(
   path: string,
   body?: unknown,
   bearer = "",
+  signal?: AbortSignal,
 ): Promise<any> {
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) abort();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
     const response = await fetch(path, {
@@ -72,8 +77,19 @@ export async function request(
             : "Request failed. Check the TV connection.";
       throw new PhoneRequestError(message, response.status, reconnect);
     }
-    return response.status === 204 ? {} : await response.json();
+    const result = response.status === 204 ? {} : await response.json();
+    if (body !== undefined)
+      phoneLog.record("request", "info", {
+        operation: requestOperation(path, body),
+        status: response.status,
+      });
+    return result;
   } catch (failure) {
+    if (signal?.aborted) throw failure;
+    phoneLog.record("request", "error", {
+      operation: requestOperation(path, body),
+      status: failure instanceof PhoneRequestError ? failure.status : 0,
+    });
     if (failure instanceof PhoneRequestError) throw failure;
     throw new PhoneRequestError(
       "Request failed. Check the TV connection.",
@@ -82,6 +98,7 @@ export async function request(
     );
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener("abort", abort);
   }
 }
 

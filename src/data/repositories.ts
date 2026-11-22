@@ -1,4 +1,14 @@
 import {
+  subtitlePreferenceSchema,
+  subtitleTitleKeySchema,
+  type SubtitlePreference,
+} from "../lib/subtitlePreferences";
+import {
+  savedSubtitleSchema,
+  savedSubtitleStorageKey,
+  type SavedSubtitle,
+} from "../lib/savedSubtitle";
+import {
   reminderInboxSchema,
   type ReminderInbox,
 } from "../features/shows/reminderSchemas";
@@ -445,6 +455,35 @@ async function restoreSeasonWatched(value: z.infer<typeof seasonUndoSchema>) {
   });
 }
 export const repositories = {
+  subtitlePreference: async (key: string) => {
+    const parsed = subtitlePreferenceSchema.safeParse(
+      await read<unknown>(
+        "settings",
+        `subtitle-preference:${subtitleTitleKeySchema.parse(key)}`,
+      ),
+    );
+    return parsed.success ? parsed.data : undefined;
+  },
+  setSubtitlePreference: async (key: string, value: SubtitlePreference) =>
+    write(
+      "settings",
+      `subtitle-preference:${subtitleTitleKeySchema.parse(key)}`,
+      subtitlePreferenceSchema.parse(value),
+    ),
+  savedSubtitle: async (key: string) => {
+    const parsed = savedSubtitleSchema.safeParse(
+      await read<unknown>("settings", savedSubtitleStorageKey(key)),
+    );
+    return parsed.success ? parsed.data : undefined;
+  },
+  setSavedSubtitle: async (key: string, value: SavedSubtitle) =>
+    write(
+      "settings",
+      savedSubtitleStorageKey(key),
+      savedSubtitleSchema.parse(value),
+    ),
+  clearSavedSubtitle: async (key: string) =>
+    write("settings", savedSubtitleStorageKey(key), null, true),
   setSeasonWatched,
   restoreSeasonWatched,
   reminderAcknowledgements,

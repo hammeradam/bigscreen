@@ -118,11 +118,15 @@ internal static class StreamHandoffCases
         // The native cover is shown before the provider document can paint, so
         // the provider is never visible before its own overlay is injected.
         var native = new HostCases.Fixture();
+        const string artwork = "https://image.tmdb.org/t/p/w1280/movie.jpg";
+        native.Remote.SetProviderContext(new HostProviderContext("native-cover", new HostNowPlaying("Movie", null, "movie", null, null, null, false), "movie", 1, null, null, artwork));
         native.Host.OpenProvider(hostUrl, "native-cover");
+        check(native.Surface.CoverArtwork == artwork, "native cover uses the artwork belonging to the launching title");
         var coverShown = native.Log.IndexOf("cover:on");
         var providerLoad = native.Log.IndexOf("load:" + hostUrl);
         check(coverShown >= 0 && providerLoad > coverShown, "the native cover is shown before the provider loads");
         native.Host.PageLoaded(hostUrl);
+        check(native.Surface.Evaluated.Any(script => script.Contains("movie.jpg")), "web cover receives the same launch artwork");
         check(!native.Log.Skip(coverShown).Contains("cover:off"), "the native cover stays while the provider session runs");
         native.Host.ReturnToApp(HostController.ReturnUrl + "&streamReturn=1");
         check(!native.Log.Skip(coverShown).Contains("cover:off"), "stream handoff keeps cover while app boots");
@@ -131,6 +135,15 @@ internal static class StreamHandoffCases
         native.Host.PageLoaded(HostController.ReturnUrl + "&streamReturn=1");
         native.Host.ReportMessage("{\"kind\":\"stream-player-ready\"}");
         check(native.Log.Last(x => x.StartsWith("cover:")) == "cover:off", "returning to the app removes the native cover");
+
+        check(native.Surface.CoverArtwork == null, "dismissing the cover clears its title artwork");
+        var mismatch = new HostCases.Fixture();
+        mismatch.Remote.SetProviderContext(new HostProviderContext("old-launch", new HostNowPlaying("Old", null, "movie", null, null, null, false), "movie", 1, null, null, artwork));
+        mismatch.Host.OpenProvider(hostUrl, "new-launch");
+        check(mismatch.Surface.CoverArtwork == null, "a mismatched launch cannot show the old title's artwork");
+        mismatch.Remote.SetProviderContext(new HostProviderContext("second-launch", new HostNowPlaying("Second", null, "movie", null, null, null, false), "movie", 2, null, null, artwork));
+        mismatch.Host.OpenProvider(hostUrl, "second-launch");
+        check(mismatch.Surface.CoverArtwork == artwork, "switching launch refreshes an already visible native cover");
 
         var nativeExpired = new HostCases.Fixture();
         nativeExpired.Host.OpenProvider(hostUrl, "native-cover-expiry"); nativeExpired.Host.PageLoaded(hostUrl);

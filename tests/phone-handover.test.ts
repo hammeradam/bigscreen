@@ -63,6 +63,25 @@ describe("phone handover messages", () => {
     });
   });
 
+  it("uses landscape loading artwork with poster and empty fallbacks", () => {
+    const artwork = (backdrop: string | null, poster: string | null) =>
+      JSON.parse(
+        providerContextMessage(
+          "launch-1",
+          { ...media, backdrop, poster } as Media,
+          undefined,
+          null,
+        ),
+      ).artwork;
+    expect(artwork("/scene.jpg", "/poster.jpg")).toBe(
+      "https://image.tmdb.org/t/p/w1280/scene.jpg",
+    );
+    expect(artwork(null, "/poster.jpg")).toBe(
+      "https://image.tmdb.org/t/p/w780/poster.jpg",
+    );
+    expect(artwork(null, null)).toBeNull();
+  });
+
   it("builds the provider context with the next target and no secrets", () => {
     const message = providerContextMessage(
       "launch-1",
@@ -73,6 +92,7 @@ describe("phone handover messages", () => {
     expect(JSON.parse(message)).toEqual({
       kind: "provider-context",
       launchId: "launch-1",
+      artwork: null,
       nowPlaying: {
         title: "Alien",
         poster: null,

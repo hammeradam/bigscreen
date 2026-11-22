@@ -7,6 +7,14 @@ export function isBackKey(event: KeyLike) {
     (backKeyCodes as readonly number[]).includes(event.keyCode ?? 0)
   );
 }
+export function isVolumeKey(event: KeyLike) {
+  return (
+    event.key === "AudioVolumeUp" ||
+    event.key === "AudioVolumeDown" ||
+    event.key === "AudioVolumeMute" ||
+    [447, 448, 449].includes(event.keyCode ?? 0)
+  );
+}
 export function isArrowKey(key?: string) {
   return key?.startsWith("Arrow") ?? false;
 }

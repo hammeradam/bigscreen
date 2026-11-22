@@ -173,3 +173,22 @@ lint, formatting and builds. Post-merge `npm test` exited 0: 247 tests passed.
 restored after the merge and their SHA-256 hashes matched the pre-merge copies;
 they remain uncommitted. The feature branch was removed after verification.
 Nothing was installed or launched on TV. Physical acceptance remains open.
+
+## TV installation — 2026-11-13
+
+At the user's request, built and installed the current clean tree without
+launching the app. `npm run build:direct` exited 0: TypeScript/Vite app and
+phone builds, 1003 Direct HTTP integration checks, and the native app build
+with zero warnings/errors. The Direct test project still reports the known
+`NetworkDeviceControls.cs:93` nullable warning. The build manifest is commit
+`3f623112478c72a555ef070016870efbb8a8a174`, `dirty: false`, build
+`91896f73b1f4db1f`.
+
+The development TPK's embedded manifest matched the generated manifest. The
+previous signed package was preserved under `artifacts/rollback/`; the new
+package was signed with the `bigscreen` profile, its embedded manifest was
+verified again, and `tizen install -n
+artifacts/tv-update/CineSphere-Direct-0.1.0-signed.tpk -t QE65S90FATXXH`
+exited 0 with `Tizen application is successfully installed.` The app was not
+launched. Physical Vidy picture/audio, quality, controls, subtitles,
+resume/Next, expiry and fallback acceptance remain open.

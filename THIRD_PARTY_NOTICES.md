@@ -31,3 +31,12 @@ React and React DOM: MIT. Lucide: ISC. Vite and TypeScript: MIT. Vitest and fake
 https://github.com/nthnclrk/CleanFrame (MIT)
 
 Used as a reference for TV interaction and packaging principles; no implementation or third-party assets were copied. Its platform limitations do not establish compatibility for CineSphere.
+
+## AndroidX Material loading indicator
+
+The loading indicator's seven shape definitions, generated matched cubic data
+and motion adaptation derive from AndroidX Material 3 and graphics-shapes.
+Copyright 2024 The Android Open Source Project. Licensed under Apache-2.0.
+Source provenance and regeneration instructions: `scripts/material-loader/README.md`.
+The complete license is in `scripts/material-loader/LICENSE-AndroidX.txt` and
+bundled in the TV package as `res/LICENSE.AndroidX`.

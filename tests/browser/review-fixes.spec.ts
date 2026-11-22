@@ -209,3 +209,138 @@ test("Back during setup persistence does not launch its player", async ({
   ).toHaveCount(0);
   await expect(page.locator("video, iframe")).toHaveCount(0);
 });
+
+test("native player offers remote-accessible Next episode until the final episode", async ({
+  page,
+}) => {
+  const bytes = await readFile("tests/fixtures/flower.mp4");
+  await page.route("https://media.test/*.mp4", (route) =>
+    route.fulfill({
+      contentType: "video/mp4",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: bytes,
+    }),
+  );
+  await page.evaluate(async () => {
+    const { storage } = await import("/src/lib/" + "storage.ts");
+    for (const number of [1, 2, 3])
+      await storage.setSource({
+        key: `tv:100088:1:${number}`,
+        url: `https://media.test/episode-${number}.mp4`,
+      });
+  });
+  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Details for The Last of Us", exact: true })
+    .click();
+  await page.locator('[data-focus="episode-1"]').click();
+  for (const number of [2, 3]) {
+    await expect
+      .poll(() =>
+        page.locator("video").evaluate((v: HTMLVideoElement) => v.readyState),
+      )
+      .toBeGreaterThan(1);
+    await page.locator("video").evaluate((v: HTMLVideoElement) => {
+      v.loop = true;
+      v.pause();
+    });
+    await expect(
+      page.getByRole("button", { name: "Play", exact: true }),
+    ).toBeVisible();
+    const next = page.getByRole("button", {
+      name: "Next episode",
+      exact: true,
+    });
+    await expect(next).toBeVisible();
+    await page.getByRole("slider", { name: "Playback position" }).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator('[data-focus="player-subtitles"]')).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(next).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("video")).toHaveAttribute(
+      "src",
+      `https://media.test/episode-${number}.mp4`,
+    );
+  }
+  await expect(
+    page.getByRole("button", { name: "Next episode", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("timeline enters subtitles before Next and footer arrows preserve control order", async ({
+  page,
+}) => {
+  const bytes = await readFile("tests/fixtures/flower.mp4");
+  await page.route("https://media.test/focus.mp4", (route) =>
+    route.fulfill({
+      contentType: "video/mp4",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: bytes,
+    }),
+  );
+  await page.route("https://media.test/focus.vtt", (route) =>
+    route.fulfill({
+      contentType: "text/vtt",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nFooter navigation\n\n",
+    }),
+  );
+  await page.evaluate(async () => {
+    const { storage } = await import("/src/lib/" + "storage.ts");
+    await storage.setSource({
+      key: "tv:100088:1:1",
+      url: "https://media.test/focus.mp4",
+      subtitleUrl: "https://media.test/focus.vtt",
+    });
+    await storage.setSource({
+      key: "tv:100088:1:2",
+      url: "https://media.test/focus.mp4",
+    });
+  });
+  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Details for The Last of Us", exact: true })
+    .click();
+  await page.locator('[data-focus="episode-1"]').click();
+  await expect
+    .poll(() =>
+      page.locator("video").evaluate((v: HTMLVideoElement) => v.readyState),
+    )
+    .toBeGreaterThan(1);
+  await page.locator("video").evaluate((v: HTMLVideoElement) => {
+    v.loop = true;
+    v.pause();
+  });
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeVisible();
+  const timeline = page.getByRole("slider", { name: "Playback position" });
+  const captions = page.locator('[data-focus="player-subtitles"]');
+  const next = page.getByRole("button", { name: "Next episode", exact: true });
+  await expect(captions).toBeEnabled();
+  await expect(next).toBeVisible();
+  await timeline.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(captions).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "Subtitles", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Attached subtitles", exact: true })
+    .click();
+  await expect(captions).toHaveAccessibleName("Subtitles, Attached subtitles");
+  await page.keyboard.press("ArrowLeft");
+  await expect(captions).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(captions).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(timeline).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(captions).toBeFocused();
+});

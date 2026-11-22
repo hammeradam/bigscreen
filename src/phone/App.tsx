@@ -1,3 +1,4 @@
+import { Diagnostics } from "./components/Diagnostics";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -20,7 +21,9 @@ import { useRemote } from "./useRemote";
 
 export default function App() {
   const remote = useRemote();
-  const [view, setView] = useState<"remote" | "browse">("remote");
+  const [view, setView] = useState<"remote" | "browse" | "diagnostics">(
+    "remote",
+  );
   const [browseOpened, setBrowseOpened] = useState(false);
   const provider = remote.status?.mode === "provider";
   const playback = remote.status?.playback ?? null;
@@ -197,6 +200,19 @@ export default function App() {
           command={remote.actions.command}
         />
       </section>
+      <button
+        id="view-diagnostics"
+        className="subtle wide"
+        aria-pressed={view === "diagnostics"}
+        onClick={() =>
+          setView(view === "diagnostics" ? "remote" : "diagnostics")
+        }
+      >
+        {view === "diagnostics" ? "Back to remote" : "Diagnostics"}
+      </button>
+      {view === "diagnostics" && (
+        <Diagnostics connected={remote.connected} status={remote.status} />
+      )}
       <button
         id="disconnect"
         className="subtle wide"

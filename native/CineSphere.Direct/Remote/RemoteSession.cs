@@ -184,7 +184,7 @@ public sealed class RemoteSession : IDisposable
             Pulse();
         }
     }
-    public void ActivateProviderContext(string launchId)
+    public HostProviderContext? ActivateProviderContext(string launchId)
     {
         lock (gate)
         {
@@ -202,6 +202,7 @@ public sealed class RemoteSession : IDisposable
                 pendingContext = null;
             }
             Pulse();
+            return activeContext;
         }
     }
     public void SetActive(bool value)

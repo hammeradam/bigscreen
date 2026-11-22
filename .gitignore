@@ -19,3 +19,6 @@ native/CineSphere.Direct/res/phone/
 # Local episode reminder service data
 reminders.sqlite*
 deployment/reminders/reminders.env
+
+# Local Turborepo task cache and logs
+.turbo/

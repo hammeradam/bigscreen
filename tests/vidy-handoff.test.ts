@@ -170,3 +170,15 @@ it("does not accept metadata or an audio-only timeline as decoded picture", () =
     handoff.hasStreamPicture({ videoWidth: 0, webkitDecodedFrameCount: 100 }),
   ).toBe(false);
 });
+
+it("preserves bounded Vidy network and media error categories without raw error text", () => {
+  expect(handoff.vidyStreamErrorMessage("networkError", 502)).toBe(
+    "Vidy stream request failed (HTTP 502). Retry or open Vidy.",
+  );
+  expect(handoff.vidyStreamErrorMessage("mediaError", undefined)).toBe(
+    "Vidy could not process the stream's audio or video. Retry or open Vidy.",
+  );
+  expect(
+    handoff.vidyStreamErrorMessage("https://private.invalid/token", 99999),
+  ).toBe("This stream could not be played. Retry or open Vidy.");
+});

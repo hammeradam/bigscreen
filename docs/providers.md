@@ -159,3 +159,18 @@ the web player. Default provider is unchanged. See the
 Muted desktop probes exercised the production capture and C# relay, decoded
 4K picture and sought with the provider closed. Physical TV/provider acceptance
 remains unverified; this implementation has not been installed or launched on TV.
+
+### Tulsa King compatibility repairs — 2026-11-14
+
+Vidy capture also supports the observed unencrypted `/fine/` TS master format.
+It preserves the highest advertised video rendition and the declared default
+separate audio track through opaque native master/child routes. A fresh document
+can capture its startup request before the first native poll; SPA navigation
+requires a newly observed master. This handoff carries only the default audio,
+not every audio track in the provider master.
+
+The relay accepts fragments up to 32 MiB with two concurrent upstream requests,
+addressing the observed 17,289,212-byte S01E02 fragment. Capture retry reasons
+and HLS network/media failure categories are retained without raw source URLs.
+See the [reproduction, repair and verification record](reviews/2026-11-14-tulsa-capture.md).
+Physical TV acceptance remains pending.

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>CineSphere</title>
+  <rect width="32" height="32" rx="8" fill="#080e14" />
+  <path
+    d="M24 8a11.3 11.3 0 1 0 0 16"
+    fill="none"
+    stroke="#eac38b"
+    stroke-width="4"
+    stroke-linecap="round"
+  />
+  <path
+    d="M14 10.5a1 1 0 0 1 1.5-.86l9 5.5a1 1 0 0 1 0 1.72l-9 5.5a1 1 0 0 1-1.5-.86Z"
+    fill="#f4f6f8"
+  />
+</svg>

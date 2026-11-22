@@ -132,6 +132,16 @@ physical/provider acceptance was performed; remaining acceptance is backlog15.
 The one independent review's three material findings were fixed RED→GREEN.
 Mixed workspace changes were intentionally left uncommitted as recorded above.
 
+## Install-only deployment — 2026-11-13
+
+A later user request authorized building and installing the current tree on the
+TV without launching it. `npm run build:direct` exited 0 (1003 Direct HTTP
+checks; app build zero warnings/errors; the known Direct test-project nullable
+warning remains). The clean-tree build is commit `3f62311`, build
+`91896f73b1f4db1f`. It was signed with the `bigscreen` profile and installed
+on QE65S90FATXXH with `tizen install` (exit 0); the app was not launched.
+Physical/provider acceptance remains open in backlog item 15.
+
 ## Local main merge — complete, 2026-11-12
 
 User authorized the local merge. The integration plus required provider and

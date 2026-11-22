@@ -185,7 +185,15 @@ public static class RemoteProtocol
         }
         // The card's Next button and the stored target must agree.
         if (nowPlaying.HasNext != (nextSeason != null)) return false;
-        value = new HostProviderContext(launchId, nowPlaying, titleType, titleId, nextSeason, nextEpisode);
+        string? artwork = null;
+        if (element.TryGetProperty("artwork", out var art) && art.ValueKind == JsonValueKind.String)
+        {
+            var url = art.GetString();
+            if (url != null && ValidPoster(url) && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                && uri.UserInfo.Length == 0 && uri.IsDefaultPort) artwork = url;
+        }
+        // Artwork is optional decoration; invalid/missing art must not block playback.
+        value = new HostProviderContext(launchId, nowPlaying, titleType, titleId, nextSeason, nextEpisode, artwork);
         return true;
     }
     private static bool TryEpisodeField(JsonElement element, string name, out int? value)

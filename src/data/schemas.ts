@@ -108,6 +108,7 @@ export const catalogMediaSchema = z
     genre_ids: z.array(z.number().int()).optional(),
     vote_average: number.max(10).optional().catch(undefined),
     vote_count: optionalNumber,
+    popularity: optionalNumber,
     runtime: optionalNumber,
     episode_run_time: z.array(number).optional().catch(undefined),
     credits: z

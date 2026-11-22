@@ -18,6 +18,10 @@ internal static class PlaybackDiagnosticsCases
         check(records.Last().Stage==PlaybackStage.PlayingNoVideo,"an advancing audio timeline is not decoded-video evidence");
         session.Observe(Sample(frames:120,width:1150),11);
         check(records.Last().Stage==PlaybackStage.VideoDecoded && records.Last().Width==1150 && records.Last().DecodedFrames==120,"decoded frame evidence retains provider and transport");
+        session.Observe(Sample(state:"buffering"),11);
+        check(records.Last().Stage.ToString()=="Buffering","buffer starvation is retained as a distinct playback transition");
+        session.Observe(Sample(state:"seeking"),11);
+        check(records.Last().Stage.ToString()=="Seeking","seek transitions retain the target position immediately");
         var count=records.Count;
         session.Observe(Sample("old-launch",120,1150),11);
         session.Observe("[]",11);
