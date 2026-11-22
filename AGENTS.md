@@ -37,6 +37,10 @@
 
 ## Shared workspace safety
 
+- Always use a dedicated Git worktree for each task/thread. After its changes
+  are confirmed merged into `main`, remove that task's worktree and delete its
+  merged local branch, provided no uncommitted or unmerged work remains; never
+  force cleanup or remove another thread's worktree.
 - Before editing, inspect `git status` and existing diffs for the files you
   will touch. Treat unrelated changes as work owned by the user or another
   thread and preserve them.
