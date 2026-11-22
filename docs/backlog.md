@@ -49,6 +49,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 27  | Validate faster, smoother held seeking on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-fast-forward.md); not installed |
 | 28  | Validate saved OpenSubtitles restore on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-opensubtitles-continue.md); real provider and account quota |
 | 29  | Repair resume seek confirmation, retry initialization and Vidy fallback timestamp parsing | M | Playback reliability | [Investigation and reproductions](reviews/2026-11-22-continue-watching-investigation.md) |
+| 30  | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
 
 
 
@@ -1181,3 +1182,31 @@ Verification:
   `git diff --check -- package.json package-lock.json turbo.json
   .github/workflows/quality.yml .gitignore README.md docs/backlog.md`: exit 0.
   CI workflow configuration was inspected locally; no hosted Actions run is claimed.
+
+### 30. Story So Far — story companion proposal
+
+2026-11-23: concept recorded at the user's request in the
+[proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md).
+This is open product work, not an approved implementation design.
+
+Use the phone companion to help viewers remember characters and story threads
+without revealing events outside their confirmed viewing history. The larger
+vision includes character relationships, who/why questions, bookmarked moments
+and theories, and a shared catch-up boundary for someone who is behind.
+First candidate scope: evidence-backed completed-episode catch-ups for a small
+supported collection, with explicit abstention when evidence is insufficient.
+
+Next: choose the supported collection, evidence source and curated versus
+retrieval-assisted approach; settle privacy, provider and cost choices before
+implementation. Highest episode number alone cannot establish what was seen;
+skipped and incomplete episodes need explicit handling. Mid-episode answers
+require timestamped evidence and reliable position information.
+
+Done when the agreed scope is implemented and evaluated against confirmed
+viewing boundaries, skipped/incomplete episodes, missing evidence and spoiler
+attempts, with inspectable sources and clear unsupported-content behavior.
+Any phone/TV/provider acceptance requires explicit user sign-off.
+
+Recording complete: proposal and backlog diffs reviewed;
+`git diff --check -- docs/backlog.md docs/superpowers/specs/2026-11-23-story-so-far-proposal.md`
+exited 0. Documentation only; no application tests, builds or device checks run.
