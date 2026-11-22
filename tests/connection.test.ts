@@ -41,3 +41,22 @@ it("rejects denied credentials and network failures", async () => {
   );
   await expect(validateToken("offline")).rejects.toThrow("internet connection");
 });
+
+it.each(["not JSON", "null", "[]", "{}", '{"success":"true"}'])(
+  "explains an unreadable authentication response (%s) as a service failure",
+  async (body) => {
+    vi.stubGlobal("fetch", async () => new Response(body));
+    await expect(validateToken("valid-token")).rejects.toThrow(
+      "verification response",
+    );
+  },
+);
+it("still distinguishes a readable unsuccessful verification from a malformed response", async () => {
+  vi.stubGlobal(
+    "fetch",
+    async () => new Response(JSON.stringify({ success: false })),
+  );
+  await expect(validateToken("invalid-token")).rejects.toThrow(
+    "Check the token",
+  );
+});

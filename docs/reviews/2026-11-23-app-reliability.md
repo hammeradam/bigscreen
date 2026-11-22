@@ -181,3 +181,30 @@ Full verification:
 
 Independent code review of the My List feature and focus fallback found no
 blocking issues. Physical My List acceptance remains in the open backlog.
+
+## Readable token-verification failures — complete
+
+Successful HTTP authentication responses were read without checking their shape.
+Malformed JSON leaked a SyntaxError into setup, null was mistaken for a network
+failure, and missing/non-boolean success fields blamed the entered token.
+Validation now requires a boolean success field and explains unreadable responses
+as a retryable TMDB service problem. Explicit unsuccessful verification, HTTP
+credential denial, network errors, and cancellation behavior remain unchanged.
+
+Regression evidence:
+
+- `npm test -- tests/connection.test.ts` — before fix: exit 1 (5 failed,
+  4 passed); after fix: exit 0 (9 passed). Tests malformed JSON, null, array,
+  missing success, non-boolean success, and explicit unsuccessful verification.
+- Browser setup coverage verifies the readable message, retained token, successful
+  retry with the same input, and durable saved credentials.
+
+Verification:
+
+- `npm test` — exit 0; 54 files, 298 tests passed.
+- `npm run check:types` — exit 0.
+- `npm run lint` — exit 0.
+- `npm run check:format` — exit 0.
+- `npm run test:browser -- tests/browser/onboarding.spec.ts tests/browser/connection-regressions.spec.ts`
+  — exit 0; all 9 passed, including existing network/cancellation flows.
+- `git diff --check` — exit 0.
