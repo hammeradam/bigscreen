@@ -47,3 +47,38 @@ Verification:
 - `npm run check:format` — exit 0.
 - `npm run build` — exit 0; existing bundle-size warning.
 - `git diff --check` — exit 0.
+
+## Direct transport body deadline — complete
+
+`directRequest` returned the JSON-reading promise without awaiting it inside its
+try/finally. This cleared the deadline and detached caller cancellation before
+the body finished. Remote polling could hang after headers arrived. Awaiting
+body reading keeps both protections active and routes body deadline failures
+through the existing readable timeout error.
+
+`npm test -- tests/direct-transport.test.ts` exited 1 before the fix (2 failed,
+7 passed): the streamed-body regressions remained unsettled after timeout and
+cancellation. After the initial fix it exited 0 (9 passed).
+
+Verification:
+
+- `npm test` — exit 0; 53 files, 288 tests passed.
+- `npm run check:types` — exit 0.
+- `npm run lint` — exit 0.
+- `npm run check:format` — exit 0.
+- `npm run test:direct` — exit 1: web/phone builds passed, but `dotnet` was
+  absent from PATH in the new worktree.
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run test:direct`
+  — exit 0; web and phone builds passed, 60 Direct/phone browser tests passed
+  in 1.5 minutes. Existing bundle-size and terminal-color warnings only.
+- `git diff --check` — exit 0.
+
+Independent review also identified swallowed caller cancellation in the non-2xx
+body-reading catch. A 503 streamed-body regression reproduced it (exit 1;
+1 failed, 9 passed), then passed after preserving aborted errors in that catch.
+The final targeted unit run passed all 10 tests, and the full unit/source checks
+above were repeated successfully after this addition. The 60-test browser run
+covered the initial await fix. The final adjustment also passed:
+
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run test:direct -- --grep 'older host diagnostic errors|real LAN server pairs'`
+  — exit 0; web/phone builds and 2 selected Direct browser tests passed.

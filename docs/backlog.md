@@ -1187,3 +1187,6 @@ see [regression and verification evidence](reviews/2026-11-23-app-reliability.md
 
 Catalog response-body interruption handling completed 2026-11-23 and removed
 from open work; see [verification evidence](reviews/2026-11-23-app-reliability.md).
+
+Direct transport body deadline and cancellation recovery completed 2026-11-23
+and removed from open work; see [verification evidence](reviews/2026-11-23-app-reliability.md).
