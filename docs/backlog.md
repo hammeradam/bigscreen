@@ -1181,3 +1181,6 @@ Verification:
   `git diff --check -- package.json package-lock.json turbo.json
   .github/workflows/quality.yml .gitignore README.md docs/backlog.md`: exit 0.
   CI workflow configuration was inspected locally; no hosted Actions run is claimed.
+
+Local-storage retry recovery completed 2026-11-23 and removed from open work;
+see [regression and verification evidence](reviews/2026-11-23-app-reliability.md).

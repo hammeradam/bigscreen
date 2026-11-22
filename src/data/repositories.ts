@@ -40,7 +40,7 @@ type Store = (typeof stores)[number];
 let connection: Promise<IDBDatabase> | undefined;
 function open(): Promise<IDBDatabase> {
   if (!connection)
-    connection = new Promise((resolve, reject) => {
+    connection = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open("cinesphere", 1);
       request.onupgradeneeded = () => {
         for (const store of stores)
@@ -55,15 +55,17 @@ function open(): Promise<IDBDatabase> {
         resolve(request.result);
       };
       request.onerror = () => {
-        connection = undefined;
         reject(request.error || new Error("Could not open IndexedDB."));
       };
       request.onblocked = () => {
-        connection = undefined;
         reject(
           new Error("Close other CineSphere tabs to update local storage."),
         );
       };
+    }).catch((error: unknown) => {
+      // Promise executors also capture synchronous failures from indexedDB.open.
+      connection = undefined;
+      throw error;
     });
   return connection;
 }
