@@ -16,8 +16,43 @@
 
 - Run the relevant checks before claiming work is complete, and state exactly
   which commands ran and what they returned.
+- Use the scripts in `package.json` as the source of truth for check commands.
+  Choose checks appropriate to the changed behavior:
+  - `npm run check:types`, `npm run lint`, and `npm run check:format` for
+    TypeScript, lint, and source formatting.
+  - `npm test` for unit tests; `npm run test:browser` for browser behavior;
+    `npm run test:direct` for the Direct host and phone browser tests.
+  - `npm run test:native` for native checks; `npm run build:direct` for the
+    web, phone, and native Tizen package build without contacting a TV.
+  - `npm run build` for the web build; `npm run build:phone` for the phone
+    bundle; `npm run check` for the full automated check pipeline.
+- For documentation-only edits, review the diff and run `git diff --check` on
+  the changed files. Application builds and tests are not required unless the
+  documentation change also affects executable behavior.
+- `npm run build:tv` installs and launches on a TV by default. Use
+  `npm run build:tv -- --no-deploy` for build-only verification; deploy only
+  when authorized by the user.
 - Do not mark a physical-device, TV, or provider check as passed without an
   explicit sign-off from the user.
+
+## Shared workspace safety
+
+- Before editing, inspect `git status` and existing diffs for the files you
+  will touch. Treat unrelated changes as work owned by the user or another
+  thread and preserve them.
+- Never discard, overwrite, revert, or clean up unrelated changes. Avoid
+  destructive Git commands and broad file replacement in a dirty workspace.
+- If another thread changes the same file while you work, re-read the current
+  contents and reconcile your edit without losing its work. If intent cannot
+  be determined safely, ask the user before resolving the conflict.
+
+## Scope control
+
+- Keep changes focused on the requested outcome. Avoid unrelated refactors,
+  dependency upgrades, formatting churn, and cleanup.
+- Add newly discovered work outside the current scope to `docs/backlog.md`
+  instead of silently expanding the task. Include enough context and a clear
+  completion condition so a later thread can pick it up.
 
 ## End-of-thread commits
 
