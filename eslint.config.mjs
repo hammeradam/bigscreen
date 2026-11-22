@@ -7,6 +7,8 @@ export default [
     ignores: [
       "node_modules/**",
       "dist/**",
+      "dist-phone/**",
+      ".turbo/**",
       "artifacts/**",
       ".local/**",
       ".superpowers/**",

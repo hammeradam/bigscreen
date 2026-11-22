@@ -48,7 +48,8 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 26  | Validate Continue Watching resume repair on the TV | S | Playback reliability | User report 2026-11-15 |
 | 27  | Validate faster, smoother held seeking on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-fast-forward.md); not installed |
 | 28  | Validate saved OpenSubtitles restore on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-opensubtitles-continue.md); real provider and account quota |
-| 29  | Repair resume seek confirmation, retry initialization and Vidy fallback timestamp parsing | M | Playback reliability | [Investigation and reproductions](reviews/2026-11-22-continue-watching-investigation.md) |
+| 29  | Verify hosted Turbo cache save/restore across two workflow runs | S | CI acceptance | Remote unavailable; local implementation complete 2026-11-23 |
+| 30  | Avoid random port collisions in native HTTP test fixtures | S | Test reliability | Turbo verification 2026-11-23 |
 
 
 
@@ -1129,9 +1130,13 @@ resume enforcement. Runtime behavior unchanged. The targeted browser run exited 
 with 24 ordinary passes and 2 documented expected failures; 18 unit tests, types,
 scoped lint/format and whitespace checks passed. Exact commands, limits and
 recommended fixes are in [the investigation record](reviews/2026-11-22-continue-watching-investigation.md).
-New implementation work is #29; physical acceptance remains #26.
+The resulting resume repair (originally #29) is now complete; physical acceptance remains #26.
 
-### 29. Resume reliability repair
+## Completed resume reliability repair — 2026-11-23
+
+User confirmed #29 complete. Repair commit `dd42ef6` is on the separate
+`fix/continue-watching-resume` branch; this tooling task does not merge it.
+Physical TV/provider acceptance remains in #26. The original scope follows:
 
 Preserve the intended resume target independently of published live progress;
 confirm the seek before allowing startup samples to overwrite it. Reset the
@@ -1181,3 +1186,76 @@ Verification:
   `git diff --check -- package.json package-lock.json turbo.json
   .github/workflows/quality.yml .gitignore README.md docs/backlog.md`: exit 0.
   CI workflow configuration was inspected locally; no hosted Actions run is claimed.
+
+
+### 29. Hosted Turbo cache acceptance
+
+Local implementation is complete (see the completed follow-up record below).
+`git remote -v` listed no remotes and `command -v gh` exited 1, so no hosted
+workflow was dispatched and no remote or push was added. Once a GitHub remote
+is available and publishing is authorized, run Quality twice on the same commit.
+Record both run URLs, successful first-run cache save, second-run restored key
+and cacheable-task HIT statuses, and passing warm-audit reports in both
+`turbo-cache-evidence` artifacts. Manual workflow dispatch is enabled. Local
+cache verification does not close this hosted acceptance item.
+
+
+### 30. Avoid random port collisions in native HTTP test fixtures
+
+The first Turbo follow-up full check exited 134 in `test:native` with
+`HttpListenerException (48): Address already in use` at `DirectFixture.cs:36`
+during `ProtocolCases.CastCommand`. The fixture picks a random port from
+19000–38999 without reserving/retrying it; local listeners include ports in
+that range. Do not terminate unrelated listeners. Close when fixture startup
+reliably obtains an available port (with coverage for a bind collision), and
+repeated `npm run test:native` runs pass. The exact conflicting port was not
+reported, so no particular listener is established as the cause. This is
+outside the Turbo configuration task; the retry passed without a native-code change.
+
+
+## Completed Turbo cache follow-up implementation — 2026-11-23
+
+Added `npm run check:turbo`: 23 durable regression/integration checks run in a
+disposable source snapshot, leaving active source and bundle outputs untouched.
+Snapshot symlinks are copied as independent contents and tracked deletions are
+preserved. Vite's actual module graph (including repository modules outside
+`src`) must be covered by cache inputs. Cold/warm run summaries verify execution
+and hits; missing output directories must restore byte-identical files.
+
+TV/phone inputs now follow their source boundaries and shared platform code.
+Public TV builds still require the broad type check, with no dependency hash
+forcing unrelated phone/test edits to rebuild the TV bundle. Lint/format inputs
+track actual file types and configuration (including `.gitignore` and nested
+EditorConfig/Prettier configuration). CI has separate cache restore/save steps,
+manual dispatch, a six-task warm-cache audit and downloadable JSON evidence.
+No workspace package split was justified by the current import/dependency layout.
+
+Verification evidence:
+- `npm ci`: exit 0; baseline `npm test`: exit 0, 281 passed.
+- `node scripts/check-turbo.mjs` before input changes: exit 1 as intended,
+  phone-only CSS invalidated the TV bundle. Review regression probes also failed
+  before fixes for symlink isolation and undeclared imports outside `src`.
+- `npm run check:turbo`: exit 0, all 23 checks passed after fixes. Includes
+  TV/phone/test/docs stability, shared source, public assets, native contract,
+  configuration/ignore/env invalidation, real import coverage, symlink isolation,
+  cold/warm execution and SHA-256 output restoration. Reports live under `.turbo`.
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet'
+  npm run check -- --summarize`: first exit 134 from the existing random-port
+  fixture collision recorded in #30; retry exit 0, eight tasks successful,
+  281 unit, 242 browser, 60 Direct browser, 1084 native HTTP and 37 policy checks.
+  Existing expected-failure resume reproductions in this base branch remain;
+  the completed resume repair is in its separate branch. No TV was contacted.
+- `npm run build` and `npm run build:phone`: exit 0; all three underlying
+  types/bundle tasks hit cache.
+- `npm run check:turbo -- --warm` deliberately rejected stale lint cache after
+  verifier edits (exit 1), confirming the audit requires warm inputs.
+- Final `npx turbo run check:types lint check:format test build:web bundle:phone
+  --summarize`: exit 0, all six tasks successful, 281 unit tests passed.
+  Subsequent `npm run check:turbo -- --warm`: exit 0, actual cache hits for all
+  six cacheable tasks (not just a dry-run prediction).
+- `npx prettier --check scripts/check-turbo.mjs turbo.json
+  .github/workflows/quality.yml`: exit 0. `git diff --check`: exit 0.
+
+Focused review found and resolved missing format-ignore input, unsafe snapshot
+symlinks and incomplete outside-`src` import auditing. No hosted CI or physical
+acceptance is claimed; hosted verification remains #29.

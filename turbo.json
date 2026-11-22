@@ -14,8 +14,32 @@
         "tsconfig*.json"
       ]
     },
-    "lint": {},
-    "check:format": {},
+    "lint": {
+      "inputs": [
+        "**/*.{js,mjs,cjs,ts,tsx}",
+        "!native/**",
+        "!node_modules/**",
+        "!dist/**",
+        "!dist-phone/**",
+        "!.local/**",
+        "!.superpowers/**",
+        "!.turbo/**"
+      ]
+    },
+    "check:format": {
+      "inputs": [
+        "src/**/*.{ts,tsx,css}",
+        "tests/**/*.{ts,tsx,mjs,html}",
+        "scripts/*.mjs",
+        "*.{json,ts,mjs}",
+        ".github/**/*.yml",
+        "**/.editorconfig",
+        "**/.prettierrc*",
+        "**/.prettierignore",
+        "**/prettier.config.*",
+        ".gitignore"
+      ]
+    },
     "test": {
       "inputs": [
         "src/**",
@@ -28,12 +52,13 @@
       ]
     },
     "build:web": {
-      "dependsOn": ["check:types"],
       "inputs": [
         "src/**",
+        "!src/phone/**",
         "public/**",
         "index.html",
         "vite.config.ts",
+        "tsconfig*.json",
         "scripts/finalize-build.mjs"
       ],
       "env": ["VITE_*"],
@@ -41,8 +66,8 @@
     },
     "bundle:phone": {
       "inputs": [
-        "src/**",
-        "public/**",
+        "src/phone/**",
+        "src/platform/**",
         "vite.phone.config.ts",
         "tsconfig*.json"
       ],
@@ -54,7 +79,7 @@
       "passThroughEnv": ["DOTNET_BIN", "DOTNET_*", "NUGET_*"]
     },
     "check:browsers": {
-      "dependsOn": ["build:web", "bundle:phone", "test:native"],
+      "dependsOn": ["build:web", "bundle:phone", "test:native", "check:types"],
       "cache": false,
       "passThroughEnv": [
         "DOTNET_BIN",
