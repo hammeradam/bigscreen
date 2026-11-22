@@ -24,3 +24,26 @@ Verification:
 - `git diff --check` — exit 0.
 
 No TV deployment or physical-device acceptance was performed.
+
+## Catalog response-body interruption — complete
+
+The catalog transport wrapped every body-reading exception as unreadable data.
+A deadline reached after response headers therefore appeared as a service/data
+failure; caller cancellation also lost its AbortError identity. The decoder's
+catch now preserves interruptions when the request signal has been aborted.
+The outer handler keeps caller cancellations silent and reports deadlines as
+network failures. Invalid JSON retains the existing service classification.
+
+Streamed-response regressions stalled the body until an abort. Before the fix,
+`npm test -- tests/catalog-transport.test.ts` exited 1 (2 failed, 1 passed), with
+both interruption cases incorrectly classified as service errors. After the
+fix it exited 0 (3 passed).
+
+Verification:
+
+- `npm test` — exit 0; 53 files, 285 tests passed.
+- `npm run check:types` — exit 0.
+- `npm run lint` — exit 0, no warnings.
+- `npm run check:format` — exit 0.
+- `npm run build` — exit 0; existing bundle-size warning.
+- `git diff --check` — exit 0.

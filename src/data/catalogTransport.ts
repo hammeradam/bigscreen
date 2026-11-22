@@ -47,7 +47,8 @@ export async function catalogRequest<T>(
     try {
       const raw: unknown = await response.json();
       result = decode(raw);
-    } catch {
+    } catch (error) {
+      if (controller.signal.aborted) throw error;
       throw new CatalogError(
         "service",
         "TMDB returned unreadable catalog information. Please try again.",
