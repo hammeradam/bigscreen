@@ -16,7 +16,10 @@ async function saveTitles(
     for (const media of items) await storage.save(media);
   }, titles);
   await page.reload();
-  await page.getByRole("button", { name: "My List", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name: "My List", exact: true })
+    .click();
 }
 
 test("My List filters with the remote and restores the chosen filter and card on Back", async ({
@@ -69,6 +72,39 @@ test("an empty My List category offers a focused return to all saved titles", as
     page.getByRole("button", { name: "All titles", exact: true }),
   ).toBeFocused();
   await page.reload();
-  await page.getByRole("button", { name: "My List", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name: "My List", exact: true })
+    .click();
   await expect(page.locator(".catalog-grid .media-card")).toHaveCount(1);
 });
+
+for (const remaining of [false, true]) {
+  test(`Back after unsaving a title focuses ${remaining ? "the retained filter" : "Explore movies"}`, async ({
+    page,
+  }) => {
+    await saveTitles(page, remaining ? [movie, show] : [show]);
+    const filters = page.getByRole("group", { name: "Filter saved titles" });
+    await filters
+      .getByRole("button", { name: "TV Shows", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: `Details for ${show.title}`, exact: true })
+      .click();
+    await page.locator('[data-focus="details-save"]').click();
+    await expect(
+      page.locator('[data-focus="details-save"]'),
+    ).toHaveAccessibleName("My List");
+    await page.keyboard.press("Escape");
+    const next = remaining
+      ? filters.getByRole("button", { name: "TV Shows", exact: true })
+      : page.getByRole("button", { name: "Explore movies", exact: true });
+    await expect(next).toBeFocused();
+    await page.keyboard.press("Enter");
+    if (remaining) await expect(next).toBeFocused();
+    else
+      await expect(
+        page.getByRole("heading", { name: "Movies", exact: true }),
+      ).toBeVisible();
+  });
+}

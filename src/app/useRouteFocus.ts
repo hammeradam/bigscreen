@@ -9,21 +9,34 @@ const homeFocus = () =>
   ["hero-details", "home-empty-refresh", "catalog-retry"].find((id) =>
     document.querySelector(`[data-focus="${id}"]`),
   ) ?? "nav-home";
-const initialFocus = (route: Route) =>
-  route.focus ||
-  (route.page === "details"
-    ? route.media.type === "tv"
-      ? "details-back"
-      : "details-play"
-    : route.page === "search"
-      ? "key-A"
-      : route.page === "settings"
-        ? isDirectHost()
-          ? "phone-connect"
-          : "settings-token"
-        : route.page === "home"
-          ? homeFocus()
-          : `nav-${route.page}`);
+const initialFocus = (route: Route) => {
+  if (
+    route.page === "list" &&
+    route.focus?.startsWith("saved-") &&
+    !document.querySelector(`[data-focus="${route.focus}"]`)
+  ) {
+    // A title can be unsaved in details while its card remains in route memory.
+    return document.querySelector('[data-focus="empty-browse"]')
+      ? "empty-browse"
+      : `list-filter-${route.memory?.list?.type ?? "all"}`;
+  }
+  return (
+    route.focus ||
+    (route.page === "details"
+      ? route.media.type === "tv"
+        ? "details-back"
+        : "details-play"
+      : route.page === "search"
+        ? "key-A"
+        : route.page === "settings"
+          ? isDirectHost()
+            ? "phone-connect"
+            : "settings-token"
+          : route.page === "home"
+            ? homeFocus()
+            : `nav-${route.page}`)
+  );
+};
 export function useRouteFocus({
   route,
   ready,

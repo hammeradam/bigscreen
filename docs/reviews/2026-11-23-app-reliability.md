@@ -154,3 +154,30 @@ Final verification:
 
 Physical TV acceptance has not been performed. The separate existing issue of
 Back focus after unsaving the remembered card is recorded in the open backlog.
+
+## My List focus after unsaving — complete
+
+Route memory retained a saved card's focus ID after that title was removed in
+details. Returning to My List therefore invoked the generic first-control
+fallback. The route focus resolver now recognizes a missing saved-card target
+on My List and selects its retained type filter, or Explore movies when the
+entire library is empty. Existing targets still restore normally.
+
+Regression evidence:
+
+- `npm run test:browser -- tests/browser/my-list-filters.spec.ts --grep 'Back after unsaving'`
+  — before fix: exit 1, 2 failed because useful controls remained unfocused.
+- `npm run test:browser -- tests/browser/my-list-filters.spec.ts` — after fix:
+  exit 0, all 4 passed. Includes keyboard activation of the recovered control.
+
+Full verification:
+
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run check`
+  — exit 0; all 8 tasks succeeded in 3m18s. Passed type checking, lint,
+  formatting, 292 unit tests, 247 web browser tests, 60 Direct/phone browser
+  tests, 1084 native HTTP integration checks, and 37 native policy/bounds checks.
+  Web and phone builds passed; existing bundle-size/terminal-color warnings.
+- `git diff --check` — exit 0.
+
+Independent code review of the My List feature and focus fallback found no
+blocking issues. Physical My List acceptance remains in the open backlog.

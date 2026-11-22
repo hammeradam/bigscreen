@@ -49,7 +49,8 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 27  | Validate faster, smoother held seeking on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-fast-forward.md); not installed |
 | 28  | Validate saved OpenSubtitles restore on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-opensubtitles-continue.md); real provider and account quota |
 | 29  | Repair resume seek confirmation, retry initialization and Vidy fallback timestamp parsing | M | Playback reliability | [Investigation and reproductions](reviews/2026-11-22-continue-watching-investigation.md) |
-| 30 | Restore useful My List focus after a title is unsaved in details | S | Navigation reliability | Autonomous improvement 2026-11-23 |
+| 30 | Validate My List filters and removal recovery on the TV | S | Device acceptance | [Implementation evidence](reviews/2026-11-23-app-reliability.md) |
+| 31 | Explain malformed TMDB token-verification responses with a retryable service error | S | Setup reliability | Autonomous improvement 2026-11-23 |
 
 
 
@@ -1196,12 +1197,24 @@ Request deadline compatibility for reminders and provider-progress import
 completed 2026-11-23 and removed from open work; see
 [verification evidence](reviews/2026-11-23-app-reliability.md).
 
-### 30. My List focus after unsaving
-
-Returning from details after removing the previously focused saved card leaves
-its remembered focus ID absent. Choose the retained media filter, or Explore
-movies when the library is empty, instead of the global first control. Verify
-filtered and fully empty cases with keyboard/remote browser tests.
-
 My List media filters completed 2026-11-23 and removed from open work; see
 [design and verification evidence](reviews/2026-11-23-app-reliability.md).
+
+### 30. My List TV acceptance
+
+On the QE65S90F, check remote selection of All titles, Movies and TV Shows;
+confirm Back from details restores the filtered card and focus. Remove a title
+in details, return to a filtered-empty or fully empty list, and confirm the
+focused filter or Explore movies action works. Check normal and large text.
+Record build ID and explicit user sign-off; desktop tests do not close this item.
+
+### 31. Unreadable token-verification responses
+
+A successful HTTP response containing malformed JSON leaks a parser error into
+setup; a null body is instead mistaken for a network failure. Validate the
+authentication response shape and show a readable service/retry message while
+preserving denied-token, network and cancellation behavior. Reproduce malformed
+JSON and null/invalid bodies in unit tests and verify setup recovery in browser.
+
+My List Back-focus recovery after unsaving completed 2026-11-23 and removed from
+open work; see [verification evidence](reviews/2026-11-23-app-reliability.md).
