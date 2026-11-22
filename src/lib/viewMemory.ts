@@ -9,6 +9,7 @@ export interface ViewMemory {
     symbols: boolean;
     keyboard: boolean;
   };
+  list?: { type: "all" | "movie" | "tv" };
   details?: { season?: number };
 }
 const scrollContainers =

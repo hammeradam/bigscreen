@@ -49,6 +49,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 27  | Validate faster, smoother held seeking on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-fast-forward.md); not installed |
 | 28  | Validate saved OpenSubtitles restore on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-opensubtitles-continue.md); real provider and account quota |
 | 29  | Repair resume seek confirmation, retry initialization and Vidy fallback timestamp parsing | M | Playback reliability | [Investigation and reproductions](reviews/2026-11-22-continue-watching-investigation.md) |
+| 30 | Restore useful My List focus after a title is unsaved in details | S | Navigation reliability | Autonomous improvement 2026-11-23 |
 
 
 
@@ -1194,3 +1195,13 @@ and removed from open work; see [verification evidence](reviews/2026-11-23-app-r
 Request deadline compatibility for reminders and provider-progress import
 completed 2026-11-23 and removed from open work; see
 [verification evidence](reviews/2026-11-23-app-reliability.md).
+
+### 30. My List focus after unsaving
+
+Returning from details after removing the previously focused saved card leaves
+its remembered focus ID absent. Choose the retained media filter, or Explore
+movies when the library is empty, instead of the global first control. Verify
+filtered and fully empty cases with keyboard/remote browser tests.
+
+My List media filters completed 2026-11-23 and removed from open work; see
+[design and verification evidence](reviews/2026-11-23-app-reliability.md).

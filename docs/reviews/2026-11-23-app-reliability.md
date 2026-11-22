@@ -117,3 +117,40 @@ Final verification:
 
 Browser checks used mocked provider/catalog responses; no physical acceptance or
 real provider playback is claimed.
+
+## My List media filters — complete
+
+My List previously mixed every saved movie and show in one grid. It now offers
+All titles, Movies and TV Shows using the same filter controls as catalog Browse.
+Filtering happens locally and leaves saved records intact. The count shows the
+matching subset against the total when filtered. An empty category explains that
+other titles remain saved and offers Show all titles, returning focus to All.
+
+The existing route ViewMemory now retains the selected type while opening a
+saved title's details; Back restores both the category and the focused card.
+Selecting a top-level tab starts a fresh filter selection, matching Browse.
+No new styles, dependency, storage migration, or network request was needed.
+
+The UI/UX skill's navigation guidance informed Back restoration and active-state
+semantics. New buttons retain the app's existing visible focus treatment and
+expose their selection with aria-pressed; counts announce changes politely.
+
+Regression evidence:
+
+- `npm run test:browser -- tests/browser/my-list-filters.spec.ts` — before
+  implementation: exit 1 (2 failed, missing controls); after: exit 0 (2 passed).
+  Covers remote arrow/Enter selection, movie/show contents, subset count, Back
+  restoration, empty-category recovery/focus, and durable preservation of titles.
+
+Final verification:
+
+- `npm test` — exit 0; 54 files, 292 tests passed.
+- `npm run check:types` — exit 0.
+- `npm run lint` — exit 0.
+- `npm run check:format` — exit 0.
+- `npm run test:browser -- tests/browser/my-list-filters.spec.ts tests/browser/library-commands.spec.ts tests/browser/viewing-flows.spec.ts`
+  — exit 0; all 10 selected browser tests passed.
+- `git diff --check` — exit 0.
+
+Physical TV acceptance has not been performed. The separate existing issue of
+Back focus after unsaving the remembered card is recorded in the open backlog.

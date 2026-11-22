@@ -774,7 +774,13 @@ export default function App() {
       ) : route.page === "settings" ? (
         <Settings preferences={preferences} save={savePreferences} />
       ) : route.page === "list" ? (
-        <MyListPage saved={saved} open={open} browse={() => tab("movies")} />
+        <MyListPage
+          key={`${catalogRevision}-${tabRevision}`}
+          memory={viewMemory}
+          saved={saved}
+          open={open}
+          browse={() => tab("movies")}
+        />
       ) : (
         <Browse
           memory={viewMemory}
