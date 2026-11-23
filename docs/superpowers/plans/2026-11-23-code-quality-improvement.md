@@ -16,7 +16,7 @@ Playwright, using the currently locked dependencies.
 
 **Spec:** [2026-11-23 codebase review](../../reviews/2026-11-23-codebase-review.md).
 
-**Status:** implementation in progress; A complete; B/C in progress, remaining slices pending. Canonical open work is
+**Status:** implementation in progress; A/B complete; C/D in progress, remaining slices pending. Canonical open work is
 [backlog #30](../../backlog.md#30-codebase-quality-remediation). The checkboxes
 below expand that item; they are not a competing backlog. Existing #29/#20/#2/#10
 retain their own status and acceptance. When a slice lands, record commit and
@@ -92,13 +92,18 @@ implementations or combine unrelated endpoint behavior changes.
 `timeoutMs` and `signal` cover successful body decoding, not just headers.
 Caller abort remains distinct from timeout. Preserve 204 and existing errors.
 
-- [ ] Add a Response backed by an abort-aware ReadableStream whose headers arrive
+- [x] Add a Response backed by an abort-aware ReadableStream whose headers arrive
       but body never completes. Advance fake time to the existing deadline and assert
       `DirectRequestError`; test caller abort during body read and malformed JSON.
-- [ ] Await body decoding inside the protected try/finally; keep cleanup exactly
+- [x] Await body decoding inside the protected try/finally; keep cleanup exactly
       once. Verify no timer/listener remains on normal success, failure or 204.
-- [ ] Run `npm test -- tests/direct-transport.test.ts`, TS checks, and relevant
+- [x] Run `npm test -- tests/direct-transport.test.ts`, TS checks, and relevant
       Direct polling browser coverage via `npm run test:direct`. Commit separately.
+
+**Evidence:** reused scoped fix from `02e4ecd`; its three body-stage regressions
+failed before implementation, then passed. `npm test` passed 284 tests before
+starting C/D; focused transport/phone tests passed 23 tests including JSON/204
+cleanup. Types/lint/format passed; shared A/B Direct run passed 61 tests.
 
 ## C. Own cast and return preparation before catalog awaits — P1, R3
 

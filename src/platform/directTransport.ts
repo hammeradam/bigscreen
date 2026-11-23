@@ -46,7 +46,8 @@ export async function directRequest<T>(
       } | null = null;
       try {
         payload = await response.json();
-      } catch {
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
         /* A rejected request may not carry a JSON body. */
       }
       const reconnect = Boolean(payload?.reconnect);
@@ -66,7 +67,7 @@ export async function directRequest<T>(
               : "Direct connection unavailable. Try again.";
       throw new DirectRequestError(message, response.status, reconnect);
     }
-    return response.status === 204 ? (undefined as T) : response.json();
+    return response.status === 204 ? (undefined as T) : await response.json();
   } catch (error) {
     if (timedOut)
       throw new DirectRequestError(

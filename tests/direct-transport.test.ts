@@ -136,3 +136,75 @@ describe("directRequest", () => {
     });
   });
 });
+
+function stalledBodyFetch(status = 200) {
+  return async (_path: string, init?: RequestInit) =>
+    new Response(
+      new ReadableStream({
+        start(body) {
+          init?.signal?.addEventListener(
+            "abort",
+            () => body.error(abortError()),
+            { once: true },
+          );
+        },
+      }),
+      { status },
+    );
+}
+
+it("times out a Direct response whose headers arrive but body stalls", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", stalledBodyFetch());
+  let outcome: unknown;
+  void directRequest("/tv/status").catch((error: unknown) => {
+    outcome = error;
+  });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(outcome).toMatchObject({
+    name: "DirectRequestError",
+    message: "Direct connection timed out. Try again.",
+  });
+});
+
+it.each([200, 503])(
+  "cancels Direct body reading after status %s headers have arrived",
+  async (status) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", stalledBodyFetch(status));
+    const controller = new AbortController();
+    let outcome: unknown;
+    void directRequest("/tv/status", undefined, {
+      signal: controller.signal,
+    }).catch((error: unknown) => {
+      outcome = error;
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outcome).toMatchObject({ name: "AbortError" });
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
+
+it.each([200, 204])(
+  "cleans up body deadlines after status %s success",
+  async (status) => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(status === 204 ? null : '{"ok":true}', { status }),
+    );
+    expect(await directRequest("/tv/status")).toEqual(
+      status === 204 ? undefined : { ok: true },
+    );
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
+it("reports malformed successful JSON and releases its deadline", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", async () => new Response("not-json"));
+  await expect(directRequest("/tv/status")).rejects.toBeInstanceOf(SyntaxError);
+  expect(vi.getTimerCount()).toBe(0);
+});
