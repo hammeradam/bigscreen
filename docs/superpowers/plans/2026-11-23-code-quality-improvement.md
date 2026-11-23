@@ -16,7 +16,7 @@ Playwright, using the currently locked dependencies.
 
 **Spec:** [2026-11-23 codebase review](../../reviews/2026-11-23-codebase-review.md).
 
-**Status:** implementation in progress; A–D complete; E in progress, remaining slices pending. Canonical open work is
+**Status:** implementation in progress; A–E complete; F/G in progress, remaining slices pending. Canonical open work is
 [backlog #30](../../backlog.md#30-codebase-quality-remediation). The checkboxes
 below expand that item; they are not a competing backlog. Existing #29/#20/#2/#10
 retain their own status and acceptance. When a slice lands, record commit and
@@ -183,16 +183,22 @@ responses. Catalog endpoint schemas decode their own payloads. Transport returns
 `unknown` or accepts an explicit decoder; generic type arguments alone do not
 constitute decoding. Define the supported protocol-version policy centrally.
 
-- [ ] Add missing/null/wrong-type/non-finite/oversized/unsupported-version cases,
+- [x] Add missing/null/wrong-type/non-finite/oversized/unsupported-version cases,
       alongside intentionally supported older optional fields and valid host fixtures.
-- [ ] Decode before publishing state. A bad frame must leave the previous valid
+- [x] Decode before publishing state. A bad frame must leave the previous valid
       state intact and expose a controlled recovery error; it must not clear pairing.
-- [ ] Add phone ErrorBoundary with visible retry/reload and pairing retention.
+- [x] Add phone ErrorBoundary with visible retry/reload and pairing retention.
       Exercise a forced render failure and confirm controls can be restored.
-- [ ] Cross-check representative serialized native responses against the TS
+- [x] Cross-check representative serialized native responses against the TS
       schemas; avoid separate hand-maintained mocks as the only contract evidence.
-- [ ] Run endpoint unit tests, `npm run test:native`, `npm run test:direct`,
+- [x] Run endpoint unit tests, `npm run test:native`, `npm run test:direct`,
       `npm run build:phone` and TS checks. Commit.
+
+**Evidence:** 311 unit tests and types/lint/format passed; recovery browser regression
+RED→GREEN (1 passed); native 1100 HTTP + 37 policies passed. `npm run test:direct`
+passed 62 tests including serialized native status/pairing/queued command decoding,
+with `npm run build:phone` executed by that command. The first run exposed a
+legacy fixture with an omitted poster; it now decodes to null. No TV claim.
 
 ## F. Make reminder batch conflicts recoverable — P2, R6
 

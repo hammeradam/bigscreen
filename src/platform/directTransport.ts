@@ -8,15 +8,16 @@ export class DirectRequestError extends Error {
     this.reconnect = reconnect;
   }
 }
-export type DirectRequestOptions = {
+export type DirectRequestOptions<T = unknown> = {
+  decode?: (value: unknown) => T;
   signal?: AbortSignal;
   timeoutMs?: number;
 };
 const defaultTimeoutMs = 5000;
-export async function directRequest<T>(
+export async function directRequest<T = unknown>(
   path: string,
   body?: unknown,
-  options: DirectRequestOptions = {},
+  options: DirectRequestOptions<T> = {},
 ): Promise<T> {
   const controller = new AbortController();
   let timedOut = false;
@@ -67,7 +68,9 @@ export async function directRequest<T>(
               : "Direct connection unavailable. Try again.";
       throw new DirectRequestError(message, response.status, reconnect);
     }
-    return response.status === 204 ? (undefined as T) : await response.json();
+    const raw: unknown =
+      response.status === 204 ? undefined : await response.json();
+    return options.decode ? options.decode(raw) : (raw as T);
   } catch (error) {
     if (timedOut)
       throw new DirectRequestError(

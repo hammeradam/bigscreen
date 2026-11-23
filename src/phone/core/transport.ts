@@ -16,7 +16,7 @@ export async function request(
   body?: unknown,
   bearer = "",
   signal?: AbortSignal,
-): Promise<any> {
+): Promise<unknown> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });

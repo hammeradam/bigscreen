@@ -1,5 +1,6 @@
+import { decodeDirectStatus } from "../platform/directSchemas";
 import { directRequest } from "../platform/directTransport";
-import { createLaunchId, type DirectStatus } from "../platform/directProtocol";
+import { createLaunchId } from "../platform/directProtocol";
 import { directProviderEvent, isDirectHost } from "../platform/runtime";
 export async function launchCursorPlayer(
   url: string,
@@ -28,8 +29,9 @@ export async function launchCursorPlayer(
       { timeoutMs: 2000 },
     ).catch(() => {});
   options.signal?.addEventListener("abort", cancel);
-  const status = await directRequest<DirectStatus>("/tv/status", undefined, {
+  const status = await directRequest("/tv/status", undefined, {
     signal: options.signal,
+    decode: decodeDirectStatus,
   });
   await directRequest(
     "/tv/provider",

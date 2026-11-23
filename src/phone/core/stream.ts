@@ -1,3 +1,4 @@
+import { decodeDirectStatus } from "../../platform/directSchemas";
 import type { DirectStatus } from "../../platform/directProtocol";
 import { PhoneRequestError } from "./transport";
 import type { RequestFailure } from "./commands";
@@ -145,11 +146,20 @@ export function createStream(
           if (current !== epoch) return;
           watch(45000);
           if (name === "state") {
+            let state: DirectStatus;
             try {
-              options.onState(JSON.parse(data) as DirectStatus);
+              state = decodeDirectStatus(JSON.parse(data));
             } catch {
-              // A malformed frame is ignored; the next state replaces it.
+              fail(
+                new PhoneRequestError(
+                  "The TV returned incompatible connection data. Reload or update the app.",
+                  0,
+                  false,
+                ),
+              );
+              return;
             }
+            options.onState(state);
           } else if (name === "revoked") {
             throw new PhoneRequestError(
               "This phone session is out of date. Scan a new QR code on the TV.",

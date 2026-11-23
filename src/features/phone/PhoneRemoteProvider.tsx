@@ -1,4 +1,8 @@
 import {
+  decodeDirectStatus,
+  decodeDirectCommands,
+} from "../../platform/directSchemas";
+import {
   createContext,
   useCallback,
   useContext,
@@ -12,7 +16,6 @@ import { directRequest } from "../../platform/directTransport";
 import { messageOf } from "../../lib/errors";
 import { directProviderEvent, isDirectHost } from "../../platform/runtime";
 import type {
-  DirectCommands,
   DirectStatus,
   RemoteCommand,
 } from "../../platform/directProtocol";
@@ -75,9 +78,15 @@ export function PhoneRemoteProvider({ children }: { children: ReactNode }) {
     if (!isDirectHost()) return;
     const current = createPhoneController({
       status: (signal) =>
-        directRequest<DirectStatus>("/tv/status", undefined, { signal }),
+        directRequest("/tv/status", undefined, {
+          signal,
+          decode: decodeDirectStatus,
+        }),
       commands: (signal) =>
-        directRequest<DirectCommands>("/tv/commands", undefined, { signal }),
+        directRequest("/tv/commands", undefined, {
+          signal,
+          decode: decodeDirectCommands,
+        }),
       report: (body, signal) => directRequest("/tv/state", body, { signal }),
       dispatch: (command) => dispatchRef.current(command),
       visible: () => !document.hidden,

@@ -1,3 +1,8 @@
+import {
+  decodeDirectStatus,
+  pairingRequestSchema,
+  pairingStatusSchema,
+} from "../platform/directSchemas";
 import { phoneLog } from "./core/diagnostics";
 import { useEffect, useRef, useState } from "react";
 import type { DirectStatus } from "../platform/directProtocol";
@@ -127,7 +132,8 @@ function createController(
     onDisconnect: (failure) => disconnected(failure),
   });
   const polling = createPolling({
-    request: () => request("/api/state", undefined, token),
+    request: async () =>
+      decodeDirectStatus(await request("/api/state", undefined, token)),
     onState: (next) => render(next),
     onFailure: (failure) => disconnected(failure),
     onLink: (link) => commit({ link }),
@@ -273,10 +279,12 @@ function createController(
   async function pollPair(epoch: number) {
     if (!pairing || epoch !== generation) return;
     try {
-      const result = await request(
-        `/api/pair/${encodeURIComponent(pairing.requestId)}`,
-        undefined,
-        pairing.requestToken,
+      const result = pairingStatusSchema.parse(
+        await request(
+          `/api/pair/${encodeURIComponent(pairing.requestId)}`,
+          undefined,
+          pairing.requestToken,
+        ),
       );
       if (epoch !== generation) return;
       if (result.status === "approved" && result.token) {
@@ -335,10 +343,12 @@ function createController(
     if (!challenge || pairing) return;
     commit({ pairDisabled: true, error: "" });
     try {
-      const result = await request(
-        "/api/pair",
-        { code: challenge, name: name.trim().slice(0, 80) || "My phone" },
-        "",
+      const result = pairingRequestSchema.parse(
+        await request(
+          "/api/pair",
+          { code: challenge, name: name.trim().slice(0, 80) || "My phone" },
+          "",
+        ),
       );
       pairing = {
         requestId: result.requestId,

@@ -1,3 +1,9 @@
+import {
+  catalogResultsSchema,
+  catalogDetailsSchema,
+  catalogEpisodesSchema,
+  libraryCatalogSchema,
+} from "./catalogSchemas";
 import { loadToken, request } from "./transport";
 
 export type CatalogSummary = {
@@ -41,7 +47,7 @@ export function catalogMessage(error: unknown): string {
 
 export async function trendingCatalog(): Promise<CatalogSummary[]> {
   const data = await request("/api/catalog/trending", undefined, loadToken());
-  return (data.results ?? []) as CatalogSummary[];
+  return catalogResultsSchema.parse(data).results;
 }
 
 export async function searchCatalog(query: string): Promise<CatalogSummary[]> {
@@ -50,7 +56,7 @@ export async function searchCatalog(query: string): Promise<CatalogSummary[]> {
     undefined,
     loadToken(),
   );
-  return (data.results ?? []) as CatalogSummary[];
+  return catalogResultsSchema.parse(data).results;
 }
 
 export async function titleDetails(
@@ -62,14 +68,15 @@ export async function titleDetails(
     undefined,
     loadToken(),
   );
+  const decoded = catalogDetailsSchema.parse(data);
   return {
-    ...(data.summary as CatalogSummary),
-    following: data.following === true,
-    overview: data.overview ?? undefined,
-    genres: (data.genres ?? []) as string[],
-    runtime: data.runtime ?? undefined,
-    seasons: (data.seasons ?? []) as CatalogSeason[],
-    progress: (data.progress ?? {}) as Record<string, ProgressMark>,
+    ...decoded.summary,
+    overview: decoded.overview,
+    genres: decoded.genres,
+    runtime: decoded.runtime,
+    seasons: decoded.seasons,
+    following: decoded.following,
+    progress: decoded.progress,
   };
 }
 
@@ -83,7 +90,7 @@ export async function seasonEpisodes(
     undefined,
     loadToken(),
   );
-  return (data.episodes ?? []) as EpisodeSummary[];
+  return catalogEpisodesSchema.parse(data).episodes;
 }
 
 export type LibraryTitle = CatalogSummary & {
@@ -99,8 +106,7 @@ export async function libraryCatalog(): Promise<{
   saved: LibraryTitle[];
   continuing: LibraryTitle[];
 }> {
-  return (await request("/api/catalog/library", undefined, loadToken())) as {
-    saved: LibraryTitle[];
-    continuing: LibraryTitle[];
-  };
+  return libraryCatalogSchema.parse(
+    await request("/api/catalog/library", undefined, loadToken()),
+  );
 }

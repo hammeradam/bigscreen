@@ -7,6 +7,9 @@ import type { DirectStatus } from "../src/platform/directProtocol";
 const status = {
   mode: "app",
   hostRevision: 3,
+  pairing: null,
+  pending: null,
+  paired: false,
 } as DirectStatus;
 
 function channel() {
@@ -307,4 +310,22 @@ it("recovers a stalled open and a silent established stream", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("retains valid state when a malformed frame arrives and reports recovery", async () => {
+  const body = channel();
+  const f = fixture(async () => body.response);
+  f.stream.start();
+  body.push(`event: state\ndata: ${JSON.stringify(status)}\n\n`);
+  await f.settle();
+  body.push('event: state\ndata: {"mode":"app","playback":"bad"}\n\n');
+  await f.settle();
+  expect(f.states).toEqual([status]);
+  expect(f.failures).toEqual([
+    expect.objectContaining({
+      status: 0,
+      message: expect.stringContaining("incompatible"),
+    }),
+  ]);
+  f.stream.stop();
 });
