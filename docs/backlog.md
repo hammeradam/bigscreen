@@ -48,8 +48,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 26  | Validate Continue Watching resume repair on the TV | S | Playback reliability | User report 2026-11-15 |
 | 27  | Validate faster, smoother held seeking on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-fast-forward.md); not installed |
 | 28  | Validate saved OpenSubtitles restore on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-opensubtitles-continue.md); real provider and account quota |
-| 29  | Repair resume seek confirmation, retry initialization and Vidy fallback timestamp parsing | M | Playback reliability | [Investigation and reproductions](reviews/2026-11-22-continue-watching-investigation.md) |
-| 30 | Validate My List filters and removal recovery on the TV | S | Device acceptance | [Implementation evidence](reviews/2026-11-23-app-reliability.md) |
+| 29 | Validate My List filters and removal recovery on the TV | S | Device acceptance | [Implementation evidence](reviews/2026-11-23-app-reliability.md) |
 
 
 
@@ -1103,6 +1102,11 @@ physical event order is unconfirmed. On a future updated build, start Vidy from
 home Continue Watching and verify saved movie/episode positions and Start over.
 Close only with explicit user TV/provider sign-off.
 
+2026-11-23: the follow-up repair for seek confirmation, retry initialization,
+and Vidy fallback timestamps was integrated. On the updated TV build, verify
+that a saved position survives startup and a playback retry, and that Start over
+starts at zero. See [automated evidence](reviews/2026-11-22-resume-reliability-fix.md).
+
 
 ### 27. Faster, smoother held seeking acceptance
 
@@ -1130,18 +1134,16 @@ resume enforcement. Runtime behavior unchanged. The targeted browser run exited 
 with 24 ordinary passes and 2 documented expected failures; 18 unit tests, types,
 scoped lint/format and whitespace checks passed. Exact commands, limits and
 recommended fixes are in [the investigation record](reviews/2026-11-22-continue-watching-investigation.md).
-New implementation work is #29; physical acceptance remains #26.
+This investigation led to the resume reliability repair below. Physical
+acceptance remains #26.
 
-### 29. Resume reliability repair
+### Continue Watching implementation — completed 2026-11-23
 
-Preserve the intended resume target independently of published live progress;
-confirm the seek before allowing startup samples to overwrite it. Reset the
-initialization gate before retries reload or detach a source. Parse Vidy's
-`progress` parameter in native fallback resume enforcement, with provider-specific
-validation. Convert the two expected-failure reproductions into ordinary passing
-regressions and add native timestamp coverage. No repair or TV installation was
-performed in the investigation. Physical TV/provider acceptance remains pending
-explicit user sign-off under #26.
+Resume now confirms the saved seek before continuing to persist progress. Retry
+restores the latest confirmed position. Native Vidy fallback reads the
+provider's `progress` parameter. The previous expected failures are covered by
+ordinary passing regressions. See [implementation and verification](reviews/2026-11-22-resume-reliability-fix.md).
+Physical TV and provider acceptance remains open under #26.
 
 ## Completed Turborepo integration — 2026-11-22
 
@@ -1199,7 +1201,7 @@ completed 2026-11-23 and removed from open work; see
 My List media filters completed 2026-11-23 and removed from open work; see
 [design and verification evidence](reviews/2026-11-23-app-reliability.md).
 
-### 30. My List TV acceptance
+### 29. My List TV acceptance
 
 On the QE65S90F, check remote selection of All titles, Movies and TV Shows;
 confirm Back from details restores the filtered card and focus. Remove a title

@@ -256,6 +256,7 @@ export function Player({
     }
   };
   const retry = () => {
+    playback.resetResume();
     playback.setError("");
     playback.setBuffering(true);
     if (captured) stream.retry();
