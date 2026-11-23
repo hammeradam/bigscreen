@@ -16,7 +16,7 @@ Playwright, using the currently locked dependencies.
 
 **Spec:** [2026-11-23 codebase review](../../reviews/2026-11-23-codebase-review.md).
 
-**Status:** implementation in progress; A/B complete; C/D in progress, remaining slices pending. Canonical open work is
+**Status:** implementation in progress; A–C complete; D/E in progress, remaining slices pending. Canonical open work is
 [backlog #30](../../backlog.md#30-codebase-quality-remediation). The checkboxes
 below expand that item; they are not a competing backlog. Existing #29/#20/#2/#10
 retain their own status and acceptance. When a slice lands, record commit and
@@ -120,16 +120,23 @@ current playback preferences/progress, navigation/play actions and reporting.
 One operation token owns the complete resolve; no new global store is needed.
 The hook binds disposal and navigation/replacement invalidation.
 
-- [ ] Delay details/season independently. Assert Back, Settings, another play,
+- [x] Delay details/season independently. Assert Back, Settings, another play,
       disposal or newer intent prevents old navigation, playback and error reporting.
       Assert a valid intent still resolves the selected episode and resume choice.
-- [ ] Move cast and initial-next resolution behind that owner; check ownership
+- [x] Move cast and initial-next resolution behind that owner; check ownership
       after every await and immediately before each external/UI side effect.
-- [ ] Keep explicit sequential remote Back commands working; test a local input
+- [x] Keep explicit sequential remote Back commands working; test a local input
       while remote cast resolution is pending, not just two queued phone commands.
-- [ ] Run `npm test -- tests/external-playback-intent.test.ts tests/playback-session.test.ts`,
+- [x] Run `npm test -- tests/external-playback-intent.test.ts tests/playback-session.test.ts`,
       `npm run test:browser -- tests/browser/review-fixes.spec.ts`,
       `npm run test:direct`, and TS checks. Commit.
+
+**Evidence:** 8 intent unit tests passed; the two new browser races failed with
+original App restored, then passed with the owner. `CI=true npm run test:browser
+-- tests/browser/external-intent.spec.ts tests/browser/review-fixes.spec.ts
+tests/browser/phone-commands.spec.ts` passed 17. `npm test` passed 301;
+types/lint/format passed. Configured SDK with `CI=true npm run test:direct`
+passed 61. Navigation, playback-state and catalog-context snapshots guard intent.
 
 ## D. Bound live-stream lifecycle and capacity — P2, R4; after A
 
