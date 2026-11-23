@@ -238,3 +238,16 @@ Final verification:
 The user requested finishing the current task. CRLF stream framing remains open
 in the backlog; it was not implemented. No TV deployment or physical acceptance
 was performed.
+
+## Phone event framing with CRLF — complete
+
+The phone now recognizes LF, CRLF, and mixed blank-line delimiters. State
+frames are published when the full delimiter arrives. Regression tests cover
+a split delimiter, a split UTF-8 character, multiline data, and unfinished
+frames. The two new tests failed before the fix and passed after it.
+
+- `npm test` — exit 0, 302 tests passed.
+- `npm run check:types`, `npm run lint`, and `npm run check:format` — exit 0.
+- The subagent ran the Direct live-state browser test with a temporary
+  loopback-only Playwright config and the local .NET SDK. One test passed.
+- `git diff --check` and `git diff --cached --check` — exit 0.

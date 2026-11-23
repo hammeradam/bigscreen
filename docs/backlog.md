@@ -50,7 +50,6 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 28  | Validate saved OpenSubtitles restore on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-opensubtitles-continue.md); real provider and account quota |
 | 29  | Repair resume seek confirmation, retry initialization and Vidy fallback timestamp parsing | M | Playback reliability | [Investigation and reproductions](reviews/2026-11-22-continue-watching-investigation.md) |
 | 30 | Validate My List filters and removal recovery on the TV | S | Device acceptance | [Implementation evidence](reviews/2026-11-23-app-reliability.md) |
-| 31 | Assemble CRLF phone event-stream frames across network chunks | S | Phone compatibility | Autonomous improvement 2026-11-23 |
 
 
 
@@ -1214,12 +1213,8 @@ open work; see [verification evidence](reviews/2026-11-23-app-reliability.md).
 Readable TMDB verification-response failures completed 2026-11-23 and removed
 from open work; see [verification evidence](reviews/2026-11-23-app-reliability.md).
 
-### 31. CRLF event framing
-
-Individual event lines already accept CRLF, but the frame splitter only accepts
-LF blank lines. Assemble CRLF-delimited live state frames, including delimiters
-split across chunks, without dropping Unicode or breaking LF framing. Verify
-state publication and partial-frame buffering with stream regressions.
-
 Live phone stream request cleanup completed 2026-11-23 and removed from open
 work; see [verification evidence](reviews/2026-11-23-app-reliability.md).
+
+Phone event framing now accepts CRLF across network chunks. See the
+[verification record](reviews/2026-11-23-app-reliability.md).
