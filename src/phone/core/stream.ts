@@ -37,18 +37,19 @@ export async function readEvents(
     throw new PhoneRequestError("The stream closed.", 0, false);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
+  const frameEnd = /\r?\n\r?\n/;
   let buffer = "";
   try {
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      let split = buffer.indexOf("\n\n");
-      while (split >= 0) {
-        const raw = buffer.slice(0, split);
-        buffer = buffer.slice(split + 2);
+      let delimiter = frameEnd.exec(buffer);
+      while (delimiter) {
+        const raw = buffer.slice(0, delimiter.index);
+        buffer = buffer.slice(delimiter.index + delimiter[0].length);
         onEvent(parseEvent(raw));
-        split = buffer.indexOf("\n\n");
+        delimiter = frameEnd.exec(buffer);
       }
     }
   } finally {
