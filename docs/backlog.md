@@ -1,7 +1,7 @@
 # Open backlog
 
 Single ordered list of work that is written down but not implemented, as of
-2026-11-07. Sources: [phone ideas](direct-phone-ideas.md),
+2026-11-23. Sources: [phone ideas](direct-phone-ideas.md),
 [improvement roadmap](improvement-roadmap.md),
 [2026-11-01 code-quality review](reviews/2026-11-01-code-quality-review.md) and
 [its plan](superpowers/plans/2026-11-01-code-quality-improvement.md), and
@@ -49,6 +49,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 27  | Validate faster, smoother held seeking on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-fast-forward.md); not installed |
 | 28  | Validate saved OpenSubtitles restore on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-opensubtitles-continue.md); real provider and account quota |
 | 29  | Repair resume seek confirmation, retry initialization and Vidy fallback timestamp parsing | M | Playback reliability | [Investigation and reproductions](reviews/2026-11-22-continue-watching-investigation.md) |
+| 30  | Codebase quality remediation: session recovery, async ownership, contracts and maintainability | L (staged) | Engineering reliability | [2026-11-23 review](reviews/2026-11-23-codebase-review.md) · [fix plan](superpowers/plans/2026-11-23-code-quality-improvement.md) |
 
 
 
@@ -1181,3 +1182,35 @@ Verification:
   `git diff --check -- package.json package-lock.json turbo.json
   .github/workflows/quality.yml .gitignore README.md docs/backlog.md`: exit 0.
   CI workflow configuration was inspected locally; no hosted Actions run is claimed.
+
+
+### 30. Codebase quality remediation
+
+Review and planning completed 2026-11-23 against `e167e51`. Implementation has
+not started. The [review](reviews/2026-11-23-codebase-review.md) records evidence
+and limitations; the [fix plan](superpowers/plans/2026-11-23-code-quality-improvement.md)
+contains subordinate implementation steps, not a separate project backlog.
+Existing work #29 (resume), #20 (fatal playback overlay), #2 (TV performance),
+#10 (reminder deployment) and physical acceptance stays with its existing owner.
+
+Recommended priorities within this item:
+
+- **P1:** distinguish host sleep from phone revocation; retain HTTP deadlines
+  through body consumption; cancel stale cast/return preparation.
+- **P2:** bound live-stream lifetime/resources; decode phone/Direct responses;
+  define recoverable reminder batch conflicts and renew worker leases during
+  slow fetches; stabilize episode-history queries; extract native capture, app
+  handover and player subtitle orchestration; close check/fixture coverage gaps.
+- **P3:** consolidate build-only packaging and source-of-truth documentation;
+  consolidate feature CSS ownership with visual regression checks.
+
+Done when the plan's regressions and relevant package scripts pass, structural
+changes preserve protocol/storage compatibility, and verification evidence is
+recorded per slice. Native/device behavior is not accepted without explicit
+physical sign-off. The review itself does not close any implementation item.
+
+Review evidence: types/lint/format passed; 281 unit and 1121 native checks
+passed; web and phone builds and the clean 60-test Direct suite passed.
+The browser suite had one unresolved
+subtitle-test failure (241 passed); its clean isolated rerun passed. Full command
+results, probe source and validation limits are in the linked review.

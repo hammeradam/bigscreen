@@ -1,0 +1,331 @@
+# Code quality improvement implementation plan
+
+> **For agentic workers:** use `superpowers:executing-plans` for inline execution,
+> or `superpowers:subagent-driven-development` if the user chooses delegation.
+> This document proposes work; it does not authorize starting implementation.
+
+**Goal:** make recovery, asynchronous intent and cross-runtime contracts reliable,
+then reduce the cost of safely changing the TV, phone and native host.
+
+**Architecture:** retain React, TanStack Query/Store, Zod, IndexedDB, the native
+host ports and the single WebView. Strengthen existing ownership boundaries and
+extract cohesive collaborators only after behavior is covered.
+
+**Tech stack:** React 18, TypeScript/Vite, .NET 6/Tizen, Node/SQLite, Vitest and
+Playwright, using the currently locked dependencies.
+
+**Spec:** [2026-11-23 codebase review](../../reviews/2026-11-23-codebase-review.md).
+
+**Status:** proposed; no implementation steps completed. Canonical open work is
+[backlog #30](../../backlog.md#30-codebase-quality-remediation). The checkboxes
+below expand that item; they are not a competing backlog. Existing #29/#20/#2/#10
+retain their own status and acceptance. When a slice lands, record commit and
+commands beside its checkbox, and update the canonical backlog in the same commit.
+
+## Constraints
+
+- Work in a dedicated worktree; inspect current status and relevant diffs first.
+- Re-read the current branch and other completed fixes before implementation:
+  this review is pinned to `e167e51`, and multiple related worktrees exist.
+- Preserve protocol/storage compatibility, provider restrictions, launch IDs,
+  native UI thread affinity, cursor timing, focus restoration and one WebView.
+- Preserve local-first behavior and commit-before-UI durable mutations.
+- Never log credentials, raw provider addresses, subtitle contents or user input.
+- Use package scripts as check entry points; no dependency upgrades or global
+  formatting in reliability commits. No deployment without user authorization.
+- Physical acceptance requires explicit user sign-off; desktop tests cannot
+  close device/provider acceptance tasks.
+
+## Execution and review focus
+
+Recommended sequence: A–C first, D–H next, then I–K. These are subordinate slices
+of #30, not new independently prioritized backlog entries. The existing resume
+repair (#29) and fatal-overlay investigation (#20) should be coordinated before
+player lifecycle changes. Approximate effort: A/B small; C–H medium; I several
+small extraction commits; J/K medium. Plan in reviewable slices, not one large
+refactor; estimates exclude physical acceptance and provider investigation.
+
+The most important cases are: host sleep with a remembered phone (A); response
+headers followed by no body (B); navigation/replacement while resolving a cast
+(C); network silence/partial frames/stream saturation (D); malformed or older
+wire payloads (E); mixed stale reminder revisions and lease loss during fetch
+(F/G); repeated progress writes without watched-state changes (H). Each has
+explicit tests below. R9's observed subtitle failure must be diagnosed before
+calling the overall browser baseline green (J).
+
+## A. Preserve remembered phones across host sleep — P1, R1
+
+**Files:** `native/CineSphere.Direct/Remote/RemoteSession.cs`,
+`native/CineSphere.Direct/RemoteServer.cs`, `src/phone/core/stream.ts`,
+`src/phone/useRemote.ts`; tests in `native/direct-tests/SessionCases.cs`,
+`tests/phone-stream.test.ts`, `tests/direct/phone.spec.ts`.
+
+**Contract:** replace ambiguous null snapshot state with an explicit stream
+availability result (`active`, `sleeping`, `revoked`) plus snapshot/version.
+Keep the existing `state`, `sleeping`, `revoked` event names. Sleep is retryable
+503 semantics; invalidation is 401 semantics. Only invalidation clears bearer.
+
+- [ ] Add native HTTP regression: pair, open SSE, suspend; assert sleeping rather
+      than revoked, then resume and authorize the same token. Separate test forgets
+      the phone and asserts revoked plus rejection of its old token.
+- [ ] Add phone regression asserting sleep retains local storage and reconnects;
+      revocation clears it. Verify both tests fail for the reviewed behavior.
+- [ ] Implement availability distinction and client cleanup/reconnect handling.
+- [ ] Run `npm test -- tests/phone-stream.test.ts tests/phone-state.test.ts`,
+      `npm run test:native`, `npm run test:direct`, plus TS checks below. Commit.
+      Record physical pause/wake acceptance separately; do not claim it from mocks.
+
+## B. Keep request ownership through body decoding — P1, R2
+
+**Files:** `src/platform/directTransport.ts`, `tests/direct-transport.test.ts`.
+Audit equivalent raw fetch callers separately; do not conflate different timeout
+implementations or combine unrelated endpoint behavior changes.
+
+**Contract:** preserve `directRequest<T>(path, body?, options): Promise<T>`;
+`timeoutMs` and `signal` cover successful body decoding, not just headers.
+Caller abort remains distinct from timeout. Preserve 204 and existing errors.
+
+- [ ] Add a Response backed by an abort-aware ReadableStream whose headers arrive
+      but body never completes. Advance fake time to the existing deadline and assert
+      `DirectRequestError`; test caller abort during body read and malformed JSON.
+- [ ] Await body decoding inside the protected try/finally; keep cleanup exactly
+      once. Verify no timer/listener remains on normal success, failure or 204.
+- [ ] Run `npm test -- tests/direct-transport.test.ts`, TS checks, and relevant
+      Direct polling browser coverage via `npm run test:direct`. Commit separately.
+
+## C. Own cast and return preparation before catalog awaits — P1, R3
+
+**Files:** extract `src/app/externalPlaybackIntent.ts` and
+`src/app/useExternalPlaybackIntent.ts` from `src/App.tsx`; preserve
+`src/features/playback/store.ts` as playback-state authority. Tests:
+`tests/external-playback-intent.test.ts`, `tests/browser/review-fixes.spec.ts`,
+`tests/direct/phone.spec.ts`.
+
+**Interface:** `createExternalPlaybackIntent(ports)` exposes
+`resolve(command: RemoteCommand): Promise<void>` and `cancel(): void`.
+Ports provide details/season resolution, `navigationGeneration(): number`,
+current playback preferences/progress, navigation/play actions and reporting.
+One operation token owns the complete resolve; no new global store is needed.
+The hook binds disposal and navigation/replacement invalidation.
+
+- [ ] Delay details/season independently. Assert Back, Settings, another play,
+      disposal or newer intent prevents old navigation, playback and error reporting.
+      Assert a valid intent still resolves the selected episode and resume choice.
+- [ ] Move cast and initial-next resolution behind that owner; check ownership
+      after every await and immediately before each external/UI side effect.
+- [ ] Keep explicit sequential remote Back commands working; test a local input
+      while remote cast resolution is pending, not just two queued phone commands.
+- [ ] Run `npm test -- tests/external-playback-intent.test.ts tests/playback-session.test.ts`,
+      `npm run test:browser -- tests/browser/review-fixes.spec.ts`,
+      `npm run test:direct`, and TS checks. Commit.
+
+## D. Bound live-stream lifecycle and capacity — P2, R4; after A
+
+**Files:** `src/phone/core/stream.ts`, `src/phone/core/transport.ts`,
+`native/CineSphere.Direct/RemoteServer.cs`, `Remote/RemoteSession.cs`;
+`tests/phone-stream.test.ts`, `tests/phone-transport.test.ts`, native session cases.
+
+**Proposed policy:** 5-second open deadline, 45-second idle deadline (three native
+15-second heartbeat intervals), 1 MiB maximum incomplete frame, 5-second server
+write budget. Two concurrent streams per phone and 16 overall leave capacity
+for non-stream requests. These are proposed engineering defaults; check maximum
+legitimate serialized library/state payloads before committing the frame bound.
+
+- [ ] Reconcile any existing CRLF repair. Add chunk-split LF/CRLF cases (including
+      CR and LF in separate chunks), oversized frame, missing headers, silent open
+      stream, heartbeat reset and no-replay-on-reconnect regressions.
+- [ ] Implement decoder bounds and watchdogs. Cancel readers and abort underlying
+      fetches on stop, epoch replacement, callback failure or protocol termination.
+- [ ] Add server saturation/slow-write tests: excess streams rejected without
+      starving `/tv/status`, commands or media responses; release permits on all exits.
+- [ ] Keep actual revocation terminal; sleeping/network loss remains retryable.
+- [ ] Run stream/transport unit tests, `npm run test:native`,
+      `npm run test:direct` and TS checks. Commit client and server bounds as separate
+      behavior slices if that makes review clearer.
+
+## E. Decode wire responses and recover the phone shell — P2, R5
+
+**Files:** create `src/platform/directSchemas.ts`, `src/phone/core/catalogSchemas.ts`,
+`src/phone/PhoneRecovery.tsx`; modify transport consumers, polling/stream,
+`src/phone/main.tsx`. Tests: `tests/direct-protocol.test.ts` (new), existing
+`tests/phone-{transport,stream,browse}.test.ts`, `tests/direct/phone.spec.ts`.
+
+**Contract:** `decodeDirectStatus(value: unknown): DirectStatus` is shared by
+phone polling/SSE and TV status consumers; `decodeDirectCommands` validates command
+responses. Catalog endpoint schemas decode their own payloads. Transport returns
+`unknown` or accepts an explicit decoder; generic type arguments alone do not
+constitute decoding. Define the supported protocol-version policy centrally.
+
+- [ ] Add missing/null/wrong-type/non-finite/oversized/unsupported-version cases,
+      alongside intentionally supported older optional fields and valid host fixtures.
+- [ ] Decode before publishing state. A bad frame must leave the previous valid
+      state intact and expose a controlled recovery error; it must not clear pairing.
+- [ ] Add phone ErrorBoundary with visible retry/reload and pairing retention.
+      Exercise a forced render failure and confirm controls can be restored.
+- [ ] Cross-check representative serialized native responses against the TS
+      schemas; avoid separate hand-maintained mocks as the only contract evidence.
+- [ ] Run endpoint unit tests, `npm run test:native`, `npm run test:direct`,
+      `npm run build:phone` and TS checks. Commit.
+
+## F. Make reminder batch conflicts recoverable — P2, R6
+
+**Files:** `server/reminders/api.ts`, `repository.ts`,
+`native/CineSphere.Direct/Host/ShowReminderService.cs`,
+`src/features/shows/reminderSync.ts`, `src/features/shows/ShowReminders.tsx`,
+`src/data/repositories.ts`;
+`tests/show-api.test.ts`, `tests/show-service.test.ts`,
+`tests/show-reminder-sync.test.ts`, native `ShowReminderCases.cs`.
+
+**Proposed contract:** add repository `sync(token, follows)` with one validated
+batch transaction and per-item outcomes. A strictly older revision is ignored;
+an equal revision with different state is an explicit conflict; neither prevents
+unrelated valid items from applying. Return effective revision/state for ignored
+or conflicting entries together with inbox items. Preserve newer server state;
+do not silently bump and overwrite it on retry. Keep existing PUT semantics.
+
+- [ ] Add stale item at beginning/middle/end, equal conflicting revisions,
+      duplicates, ordinary retries and a storage-error rollback case.
+- [ ] Expose outcomes through the native proxy. Re-read current local state
+      before applying a sync response; never overwrite a newer local mutation.
+      Surface persistent conflicts with a retry/reconcile action. A fresh explicit
+      desired-state change may advance beyond the last observed server revision;
+      merely retrying an old snapshot may not.
+- [ ] Preserve queued acknowledgements, tombstones and offline local reads.
+      Version/document the additive response contract and mixed-version behavior.
+- [ ] Run `npm test -- tests/show-api.test.ts tests/show-service.test.ts tests/show-reminder-sync.test.ts`,
+      `npm run test:native`, TS checks and relevant show-tracking browser tests. Commit.
+      Deployment and real service acceptance remain backlog #10.
+
+## G. Renew reminder leases during slow fetches — P2, R6
+
+**Files:** `server/reminders/worker.ts`, `repository.ts`, `main.ts`,
+`src/features/shows/schedule.ts`, `tests/show-service.test.ts`,
+`tests/show-fetch.test.ts`; update the service runbook.
+
+**Contract:** `renew(owner, now): boolean` reports retained ownership. Worker
+fetch port accepts an AbortSignal; the fetch/retry pipeline propagates it.
+Retain the five-minute lease, renew every minute during work, and propose a
+four-minute per-show budget. A lost lease aborts the run before further fetches
+or writes; release cannot remove another owner's lease.
+
+- [ ] Fake-clock tests cross five minutes while a fetch is pending, lose ownership
+      to another worker, stop during retry delay and fail a large show's budget.
+- [ ] Add renewal lifecycle with cleanup in finally, signal-aware waits and
+      cancellation through both season workers. Stop fetching after ownership loss.
+- [ ] Run `npm test -- tests/show-service.test.ts tests/show-fetch.test.ts`,
+      `npm run check:types` and `npm run lint`. Record skipped/failed semantics in the
+      runbook; commit without running a real reminder job.
+
+## H. Stabilize history query ownership — P2, R7
+
+**Files:** create `src/features/shows/historyQueries.ts`; modify `src/App.tsx`,
+`src/data/repositories.ts`, `src/data/library.ts`, watched-state mutation callers;
+`tests/show-tracking.test.ts`, `tests/library-commands.test.ts`,
+`tests/browser/show-tracking.spec.ts`.
+
+**Contract:** one stable `episodeHistoryKey = ["library", "episode-history"]`;
+watched-history commits invalidate/update it explicitly. Ordinary playback
+seconds/timestamp updates do not create new history query identities. Backfill
+is idempotent and separated from steady readonly reads; preserve durable undo.
+
+- [ ] Record query count and history reads over 100 progress samples with no
+      watched transition; assert bounded query count and no per-sample full-history scan.
+- [ ] Exercise finish/unwatch/undo/season mutations/provider import; each updates
+      the TV and native handover after storage commit, without stale-history flashes.
+- [ ] Implement stable query and mutation ownership; benchmark representative
+      history sizes before considering new object stores or indexes.
+- [ ] Run relevant unit tests, show-tracking browser tests, `npm run test:direct`
+      and TS checks. Commit with operation-count evidence, not a claim about TV speed.
+
+## I. Extract cohesive owners without changing behavior — P2, R8
+
+Do this after the relevant correctness slices. No file-size quota is a success
+criterion. Each extraction is a separate commit with its own focused checks.
+
+- [ ] **App:** extract `src/app/useNativeHandover.ts` from catalog/library/progress
+      publication effects, consuming immutable snapshots and native-ready events.
+      Keep C's intent owner and navigation store authoritative. Test publication on
+      startup/reconnect, current catalog scope and no stale progress overwrite.
+- [ ] **Player:** extract `src/features/playback/useSubtitleSession.ts` from
+      `Player.tsx`, owning saved restore, staging, cancellation and selection. Keep
+      media/stream retry ownership in existing hooks; test menu-open cancellation,
+      replacement, missing saved track and failure without consuming stale selection.
+- [ ] **Phone:** move `createController` into `src/phone/core/controller.ts` with
+      injected transport/storage/clock/visibility ports. `useRemote.ts` becomes the
+      React subscription/lifecycle adapter. Preserve queue, seek and gesture modules;
+      exercise disconnect/stop/visibility during pending pair/seek operations.
+- [ ] **Native:** extract `Host/CapturedStreamSession.cs` for captured manifests,
+      subtitle claims, relay registration/release and cover readiness. HostController
+      retains navigation generation and NUI scheduling; collaborator operations carry
+      the generation/launch identity. Test superseded captures and release on every
+      exit. Extract service/catalog route handling from RemoteServer after that.
+- [ ] **Data:** split `src/data/repositories.ts` into the shared IDB transaction
+      adapter and domain repository modules only after H establishes history ownership.
+      Preserve `storage` facade and existing transaction atomicity/quotas.
+- [ ] For each extraction run relevant unit/native/browser tests plus TS checks
+      as applicable. After all extractions, run `npm run check` and, on a configured
+      SDK machine, `npm run build:direct`. Record physical checks as pending.
+
+## J. Close verification gaps and establish a trustworthy baseline — P2, R9
+
+**Files:** `package.json`, `eslint.config.mjs`, Playwright configs and fixtures,
+`.github/workflows/quality.yml`, native project configuration;
+`tests/browser/subtitle-preferences.spec.ts`, native device-control tests.
+
+- [ ] Diagnose the observed subtitle test with trace/state capture before fixing
+      it. Replace immediate dialog `.count()` branching with an awaited terminal state
+      only if evidence confirms the race. Run it repeatedly then the full suite;
+      do not weaken the subtitle persistence assertions.
+- [ ] Give browser and Direct suites distinct artifact directories and make local
+      server reuse opt-in or verify workspace identity. Exercise parallel artifact
+      creation and occupied-port rejection without killing another thread's server.
+- [ ] Extend formatting coverage to server/deployment/provider JS with explicit
+      scripts; introduce general lint rules by maintained source category. Keep
+      formatting-only diffs separate from behavior changes. Native C# gets a scoped
+      formatter and warning baseline; resolve CS8602 through explicit authorization
+      return/non-null flow, not a blanket suppression.
+- [ ] Inventory embedded provider scripts: retain existing extracted-script
+      behavior fixtures and add a parse gate for every generated variant. Do not
+      assume linting C# validates JavaScript string contents.
+- [ ] Inventory expected-failure tests, link each to canonical open work and
+      convert them only when the corresponding defect is fixed. Existing Vidy resume
+      failures belong to #29, not a new implementation here.
+- [ ] Run `npm run check`; each touched category must actually be included. Keep
+      reminder-container build and Tizen SDK/package validation separately visible
+      where CI lacks those environments. Commit check changes with exact evidence.
+
+## K. Consolidate build/style/documentation ownership — P3, R10
+
+**Files:** `scripts/build-direct.sh`, `scripts/build-tv.sh`, `scripts/release.mjs`,
+`tests/release.test.ts`, README, feature CSS, docs/backlog and linked records.
+
+- [ ] Extract a shared build-only packaging entry used by both scripts; derive
+      package ID/version from the manifest and use one documented SDK-resolution
+      policy. Preserve wrapper flags/signing/install behavior and release identity.
+- [ ] Extend release tests for both entry points, changed manifest version,
+      missing SDK, signing failure, and no device commands in build-only mode.
+      Run `npm test -- tests/release.test.ts`, `npm run build:direct` and TS checks
+      applicable to scripts; do not deploy as part of validation.
+- [ ] Consolidate CSS one feature at a time, moving rules out of cross-feature
+      override files without changing cascade/focus. Use existing focus/layout/modal
+      browser tests at both TV scales; capture comparisons before/after where useful.
+- [ ] Correct current capability documentation; retain historical reviews.
+      Move completed backlog evidence into linked records, preserving dates and
+      verification. Keep one ordered open-work list and explicit pending TV sign-offs.
+- [ ] Under existing performance work #2, measure cold-start/engine-first-use
+      before proposing lazy HLS/DASH loading. Preserve IIFE compatibility until a
+      tested alternative is justified; the bundle warning alone is not the criterion.
+- [ ] Documentation-only commits: review diff and `git diff --check` on changed
+      files. CSS changes: formatting and relevant browser tests. Commit each scope.
+
+## Common completion gate
+
+For TypeScript changes run `npm run check:types`, `npm run lint`, and
+`npm run check:format`, plus each slice's behavioral tests. Run browser and Direct
+suites sequentially until J separates their artifact directories. Use `CI=true`
+for browser scripts to reject accidental reuse of another workspace's server.
+Use `DOTNET_BIN`/`DIRECT_DOTNET` for the configured SDK rather than assuming a fresh
+worktree contains ignored tools. Every completed checkbox gets the commands,
+exit codes and commit; failed/blocked checks stay visible. Stage only the slice's
+files and review the staged diff before committing. No implementation item is
+complete solely because this plan exists.
