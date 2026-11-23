@@ -9,8 +9,12 @@ for (const scenario of [
   "restart",
   "unapplied-seek",
   "retry",
+  "retry-restart",
+  "blocked-seek",
+  "metadata",
+  "retry-near-end",
 ] as const) {
-  const restart = scenario === "restart";
+  const restart = scenario === "restart" || scenario === "retry-restart";
   test(`home Continue Watching ${scenario} Vidy after early startup samples`, async ({
     page,
   }) => {
@@ -35,14 +39,12 @@ for (const scenario of [
         contentType: name.endsWith("m3u8")
           ? "application/vnd.apple.mpegurl"
           : "video/mp4",
-        body: await readFile(
-          `tests/fixtures/multi-audio/${name === "manifest.m3u8" ? "master.m3u8" : name}`,
-        ),
+        body: await readFile(`tests/fixtures/resume-hls/${name}`),
       });
     });
     await page.addInitScript(
       ({ prefix, scenario }) => {
-        if (scenario === "unapplied-seek") {
+        if (scenario === "unapplied-seek" || scenario === "blocked-seek") {
           const descriptor = Object.getOwnPropertyDescriptor(
             HTMLMediaElement.prototype,
             "currentTime",
@@ -53,7 +55,11 @@ for (const scenario of [
             set(value: number) {
               // Model a media engine that accepts the assignment before its
               // seekable timeline is ready but keeps playback at zero.
-              if (!dropped && value >= 8) {
+              if (
+                (!dropped || scenario === "blocked-seek") &&
+                value >= 8 &&
+                (this as HTMLVideoElement).dataset.allowResumeSeek !== "true"
+              ) {
                 dropped = true;
                 (this as HTMLVideoElement).dataset.droppedResumeSeek = "true";
                 return;
@@ -85,6 +91,14 @@ for (const scenario of [
         const play = HTMLMediaElement.prototype.play;
         HTMLMediaElement.prototype.play = function () {
           this.muted = true;
+          if (
+            scenario === "blocked-seek" ||
+            (scenario === "retry-restart" &&
+              Number((this as HTMLVideoElement).dataset.earlySamples) >= 2) ||
+            (scenario === "retry-near-end" &&
+              (this as HTMLVideoElement).dataset.retrySample === "true")
+          )
+            return Promise.resolve();
           return play.call(this);
         };
         Object.assign(window, {
@@ -162,12 +176,98 @@ for (const scenario of [
         "data-dropped-resume-seek",
         "true",
       );
-      test.fail(
-        true,
-        "Resume is initialized without confirming that the seek took effect",
-      );
+    }
+    if (scenario === "blocked-seek") {
+      await expect(
+        page.getByText("The saved position could not be restored. Try again."),
+      ).toBeVisible({ timeout: 15000 });
+      await expect(
+        page.getByRole("button", { name: "Try again", exact: true }),
+      ).toBeVisible();
+      const saved = await page.evaluate(async () => {
+        const path = "/src/lib/storage.ts";
+        const { storage } = await import(path);
+        return (await storage.progress()).find(
+          (p: { key: string }) => p.key === "movie:693134",
+        )?.seconds;
+      });
+      expect(saved).toBe(8);
+      await page.locator("video").evaluate((v: HTMLVideoElement) => {
+        v.dataset.allowResumeSeek = "true";
+      });
+      await page
+        .getByRole("button", { name: "Try again", exact: true })
+        .click();
+      await expect
+        .poll(() =>
+          page
+            .locator("video")
+            .evaluate((v: HTMLVideoElement) => v.currentTime),
+        )
+        .toBeGreaterThanOrEqual(8);
+      await expect(
+        page.getByText("The saved position could not be restored. Try again."),
+      ).toHaveCount(0);
+      return;
+    }
+    if (scenario === "metadata") {
+      await page.locator("video").evaluate((v: HTMLVideoElement) => {
+        v.pause();
+        v.currentTime = 9;
+        v.dispatchEvent(new Event("timeupdate"));
+        v.dispatchEvent(new Event("loadedmetadata"));
+      });
+      expect(
+        await page
+          .locator("video")
+          .evaluate((v: HTMLVideoElement) => v.currentTime),
+      ).toBeGreaterThanOrEqual(9);
+      return;
     }
     if (restart) {
+      if (scenario === "retry-restart") {
+        await expect
+          .poll(() =>
+            page
+              .locator("video")
+              .evaluate((v: HTMLVideoElement) => v.currentTime),
+          )
+          .toBeGreaterThanOrEqual(2);
+        await page.locator("video").evaluate((v: HTMLVideoElement) => {
+          v.pause();
+          v.dispatchEvent(new Event("timeupdate"));
+          v.dispatchEvent(new Event("error"));
+        });
+        await page
+          .getByRole("button", { name: "Try again", exact: true })
+          .click();
+        await expect
+          .poll(async () =>
+            Number(
+              await page.locator("video").getAttribute("data-early-samples"),
+            ),
+          )
+          .toBeGreaterThanOrEqual(2);
+        await expect
+          .poll(() =>
+            page
+              .locator("video")
+              .evaluate((v: HTMLVideoElement) => v.currentTime),
+          )
+          .toBeGreaterThanOrEqual(2);
+        await page
+          .locator("video")
+          .evaluate((v: HTMLVideoElement) => v.pause());
+        const seconds = await page.evaluate(async () => {
+          const path = "/src/lib/storage.ts";
+          const { storage } = await import(path);
+          return (await storage.progress()).find(
+            (p: { key: string }) => p.key === "movie:693134",
+          )?.seconds;
+        });
+        expect(seconds).toBeGreaterThanOrEqual(2);
+        return;
+      }
       await page.locator("video").evaluate((v: HTMLVideoElement) => v.pause());
       expect(
         await page
@@ -183,7 +283,16 @@ for (const scenario of [
         )
         .toBeGreaterThanOrEqual(8);
       await page.locator("video").evaluate((v: HTMLVideoElement) => v.pause());
-      if (scenario === "retry") {
+      if (scenario === "retry" || scenario === "retry-near-end") {
+        const retryTarget = await page
+          .locator("video")
+          .evaluate((v: HTMLVideoElement, nearEnd) => {
+            if (nearEnd) {
+              v.currentTime = v.duration - 0.2;
+              v.dispatchEvent(new Event("timeupdate"));
+            }
+            return v.currentTime;
+          }, scenario === "retry-near-end");
         await page.locator("video").evaluate((v: HTMLVideoElement) => {
           v.addEventListener("durationchange", () => {
             if (
@@ -205,10 +314,23 @@ for (const scenario of [
           "data-retry-sample",
           "true",
         );
-        test.fail(
-          true,
-          "Retry retains initialized=true and allows startup zero to replace resume progress",
-        );
+        await expect
+          .poll(() =>
+            page
+              .locator("video")
+              .evaluate((v: HTMLVideoElement) => v.currentTime),
+          )
+          .toBeGreaterThanOrEqual(8);
+        await page
+          .locator("video")
+          .evaluate((v: HTMLVideoElement) => v.pause());
+        if (scenario === "retry-near-end") {
+          expect(
+            await page
+              .locator("video")
+              .evaluate((v: HTMLVideoElement) => v.currentTime),
+          ).toBeGreaterThanOrEqual(retryTarget - 0.1);
+        }
       }
       await expect
         .poll(() =>
