@@ -32,26 +32,46 @@ export function parseEvent(raw: string): ParsedEvent {
 export async function readEvents(
   response: Response,
   onEvent: (event: ParsedEvent) => void,
+  signal?: AbortSignal,
 ) {
   if (!response.body)
     throw new PhoneRequestError("The stream closed.", 0, false);
   const reader = response.body.getReader();
+  const cancel = () => {
+    void reader.cancel().catch(() => {});
+  };
+  signal?.addEventListener("abort", cancel, { once: true });
+  if (signal?.aborted) cancel();
+  const encoder = new TextEncoder();
+  const bounded = (text: string) => {
+    if (encoder.encode(text).byteLength > 1024 * 1024)
+      throw new PhoneRequestError(
+        "The TV sent an oversized state frame.",
+        0,
+        false,
+      );
+  };
   const decoder = new TextDecoder();
+  const frameEnd = /\r?\n\r?\n/;
   let buffer = "";
   try {
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      let split = buffer.indexOf("\n\n");
-      while (split >= 0) {
-        const raw = buffer.slice(0, split);
-        buffer = buffer.slice(split + 2);
+      let delimiter = frameEnd.exec(buffer);
+      while (delimiter) {
+        const raw = buffer.slice(0, delimiter.index);
+        buffer = buffer.slice(delimiter.index + delimiter[0].length);
+        bounded(raw);
         onEvent(parseEvent(raw));
-        split = buffer.indexOf("\n\n");
+        delimiter = frameEnd.exec(buffer);
       }
+      bounded(buffer);
     }
   } finally {
+    signal?.removeEventListener("abort", cancel);
+    cancel();
     reader.releaseLock();
   }
 }
@@ -96,6 +116,16 @@ export function createStream(
     const active = new AbortController();
     controller = active;
     let opened = false;
+    let expired = false;
+    let watchdog: number | undefined;
+    const watch = (ms: number) => {
+      if (watchdog !== undefined) clearTimer(watchdog);
+      watchdog = schedule(() => {
+        expired = true;
+        active.abort();
+      }, ms);
+    };
+    watch(5000);
     try {
       const response = await options.open(active.signal);
       if (current !== epoch) return;
@@ -105,31 +135,37 @@ export function createStream(
         return;
       }
       opened = true;
+      watch(45000);
       attempts = 0;
       reported = false;
       options.onLink({ quality: "live" });
-      await readEvents(response, ({ name, data }) => {
-        if (current !== epoch) return;
-        if (name === "state") {
-          try {
-            options.onState(JSON.parse(data) as DirectStatus);
-          } catch {
-            // A malformed frame is ignored; the next state replaces it.
+      await readEvents(
+        response,
+        ({ name, data }) => {
+          if (current !== epoch) return;
+          watch(45000);
+          if (name === "state") {
+            try {
+              options.onState(JSON.parse(data) as DirectStatus);
+            } catch {
+              // A malformed frame is ignored; the next state replaces it.
+            }
+          } else if (name === "revoked") {
+            throw new PhoneRequestError(
+              "This phone session is out of date. Scan a new QR code on the TV.",
+              401,
+              false,
+            );
+          } else if (name === "sleeping") {
+            throw new PhoneRequestError(
+              "The TV app is paused. Open CineSphere on the TV.",
+              503,
+              false,
+            );
           }
-        } else if (name === "revoked") {
-          throw new PhoneRequestError(
-            "This phone session is out of date. Scan a new QR code on the TV.",
-            401,
-            false,
-          );
-        } else if (name === "sleeping") {
-          throw new PhoneRequestError(
-            "The TV app is paused. Open CineSphere on the TV.",
-            503,
-            false,
-          );
-        }
-      });
+        },
+        active.signal,
+      );
       if (current !== epoch) return;
       fail(
         new PhoneRequestError(
@@ -139,7 +175,7 @@ export function createStream(
         ),
       );
     } catch (error) {
-      if (current !== epoch || active.signal.aborted) return;
+      if (current !== epoch || (active.signal.aborted && !expired)) return;
       if (!opened) {
         // The host predates the stream (or is not the host at all). Polling is
         // the compatibility path and will report an auth failure if there is one.
@@ -161,6 +197,8 @@ export function createStream(
             ),
       );
     } finally {
+      if (watchdog !== undefined) clearTimer(watchdog);
+      active.abort();
       if (controller === active) controller = undefined;
     }
     if (current === epoch && !unavailable) {

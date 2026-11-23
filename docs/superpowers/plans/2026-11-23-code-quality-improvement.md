@@ -16,7 +16,7 @@ Playwright, using the currently locked dependencies.
 
 **Spec:** [2026-11-23 codebase review](../../reviews/2026-11-23-codebase-review.md).
 
-**Status:** implementation in progress; A–C complete; D/E in progress, remaining slices pending. Canonical open work is
+**Status:** implementation in progress; A–D complete; E in progress, remaining slices pending. Canonical open work is
 [backlog #30](../../backlog.md#30-codebase-quality-remediation). The checkboxes
 below expand that item; they are not a competing backlog. Existing #29/#20/#2/#10
 retain their own status and acceptance. When a slice lands, record commit and
@@ -150,17 +150,25 @@ write budget. Two concurrent streams per phone and 16 overall leave capacity
 for non-stream requests. These are proposed engineering defaults; check maximum
 legitimate serialized library/state payloads before committing the frame bound.
 
-- [ ] Reconcile any existing CRLF repair. Add chunk-split LF/CRLF cases (including
+- [x] Reconcile any existing CRLF repair. Add chunk-split LF/CRLF cases (including
       CR and LF in separate chunks), oversized frame, missing headers, silent open
       stream, heartbeat reset and no-replay-on-reconnect regressions.
-- [ ] Implement decoder bounds and watchdogs. Cancel readers and abort underlying
+- [x] Implement decoder bounds and watchdogs. Cancel readers and abort underlying
       fetches on stop, epoch replacement, callback failure or protocol termination.
-- [ ] Add server saturation/slow-write tests: excess streams rejected without
+- [x] Add server saturation/slow-write tests: excess streams rejected without
       starving `/tv/status`, commands or media responses; release permits on all exits.
-- [ ] Keep actual revocation terminal; sleeping/network loss remains retryable.
-- [ ] Run stream/transport unit tests, `npm run test:native`,
+- [x] Keep actual revocation terminal; sleeping/network loss remains retryable.
+- [x] Run stream/transport unit tests, `npm run test:native`,
       `npm run test:direct` and TS checks. Commit client and server bounds as separate
       behavior slices if that makes review clearer.
+
+**Evidence:** reused scoped reader/CRLF fixes from `63160f4`/`dc7ef39` with
+new tests first; framing/cleanup and two bounds tests RED→GREEN. Native admission
+regression RED→GREEN; native suite 1100 HTTP + 37 policies includes 5-second
+stalled-write cancellation. Unit suite 301, Direct 61, types/lint/format passed.
+The 1 MiB limit applies to UTF-8 frames; native state has bounded fields/phones
+and carries no library or diagnostic payload. Two streams/phone, 16 total;
+controls retain request capacity. Client cancellation releases reader ownership.
 
 ## E. Decode wire responses and recover the phone shell — P2, R5
 

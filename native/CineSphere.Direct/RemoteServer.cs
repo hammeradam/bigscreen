@@ -41,6 +41,8 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     private static readonly TimeSpan AddressRefreshInterval = TimeSpan.FromSeconds(30);
     private bool disposed;
     private int activeRequests;
+    private readonly Dictionary<string, int> streams = new();
+    private int streamCount;
     private DateTimeOffset addressesRefreshedAt = DateTimeOffset.MinValue;
     private Task? acceptTask;
 
@@ -233,7 +235,16 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         // Authenticate before writing headers, so a rejected stream still gets a
         // normal JSON error response from the outer handler.
         string token = session.OpenStream(context.Request.Headers["Authorization"]);
+        lock (gate)
+        {
+            streams.TryGetValue(token, out int count);
+            if (count >= 2 || streamCount >= 16) throw new RemoteRequestError(429);
+            streams[token] = count + 1;
+            streamCount++;
+        }
         var response = context.Response;
+        try
+        {
         response.StatusCode = 200;
         response.ContentType = "text/event-stream; charset=utf-8";
         response.Headers["Cache-Control"] = "no-cache, no-store";
@@ -242,15 +253,13 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         response.SendChunked = true;
         response.KeepAlive = true;
         string last = "";
-        try
-        {
-            await WriteEvent(response, "retry", "1000", shutdown.Token).ConfigureAwait(false);
+            await WriteEvent(response.OutputStream, "retry", "1000", shutdown.Token).ConfigureAwait(false);
             while (!shutdown.IsCancellationRequested)
             {
                 var (snapshot, version, availability) = session.StreamSnapshot(token);
                 if (snapshot == null)
                 {
-                    await WriteEvent(response, availability == StreamAvailability.Sleeping ? "sleeping" : "revoked", "{}", shutdown.Token).ConfigureAwait(false);
+                    await WriteEvent(response.OutputStream, availability == StreamAvailability.Sleeping ? "sleeping" : "revoked", "{}", shutdown.Token).ConfigureAwait(false);
                     break;
                 }
                 string json = JsonSerializer.Serialize(snapshot, RemoteProtocol.JsonOptions);
@@ -259,7 +268,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                     last = json;
                     // Writes wait for the phone, so a slow client applies
                     // backpressure instead of queuing stale snapshots.
-                    await WriteEvent(response, "state", json, shutdown.Token).ConfigureAwait(false);
+                    await WriteEvent(response.OutputStream, "state", json, shutdown.Token).ConfigureAwait(false);
                 }
                 bool changed;
                 try
@@ -268,7 +277,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                 }
                 catch (OperationCanceledException) { break; }
                 if (!changed)
-                    await WriteEvent(response, "ping", "{}", shutdown.Token).ConfigureAwait(false);
+                    await WriteEvent(response.OutputStream, "ping", "{}", shutdown.Token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) { }
@@ -277,14 +286,22 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         catch (ObjectDisposedException) { }
         finally
         {
+            lock (gate)
+            {
+                streamCount--;
+                if (streams[token] == 1) streams.Remove(token);
+                else streams[token]--;
+            }
             try { response.Close(); } catch { }
         }
     }
-    private static async Task WriteEvent(HttpListenerResponse response, string name, string data, CancellationToken token)
+    internal static async Task WriteEvent(Stream output, string name, string data, CancellationToken token)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
         byte[] payload = Encoding.UTF8.GetBytes($"event: {name}\ndata: {data}\n\n");
-        await response.OutputStream.WriteAsync(payload, 0, payload.Length, token).ConfigureAwait(false);
-        await response.OutputStream.FlushAsync(token).ConfigureAwait(false);
+        await output.WriteAsync(payload, 0, payload.Length, deadline.Token).ConfigureAwait(false);
+        await output.FlushAsync(deadline.Token).ConfigureAwait(false);
     }
     private static IPAddress[] DiscoverAddresses() => NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up)
         .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)

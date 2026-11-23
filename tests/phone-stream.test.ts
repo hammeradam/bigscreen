@@ -1,26 +1,38 @@
-import { describe, expect, it } from "vitest";
-import { createStream, parseEvent } from "../src/phone/core/stream";
+import { describe, expect, it, vi } from "vitest";
+import { createStream, parseEvent, readEvents } from "../src/phone/core/stream";
 import { PhoneRequestError } from "../src/phone/core/transport";
 import type { LinkState } from "../src/phone/core/polling";
 import type { DirectStatus } from "../src/platform/directProtocol";
 
-const status = { mode: "app", hostRevision: 3 } as DirectStatus;
+const status = {
+  mode: "app",
+  hostRevision: 3,
+} as DirectStatus;
 
 function channel() {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
+  let closed = false;
   const body = new ReadableStream<Uint8Array>({
     start(value) {
       controller = value;
+    },
+    cancel() {
+      closed = true;
     },
   });
   const encoder = new TextEncoder();
   return {
     response: { body } as Response,
-    push(text: string) {
-      controller.enqueue(encoder.encode(text));
+    push(chunk: string | Uint8Array) {
+      controller.enqueue(
+        typeof chunk === "string" ? encoder.encode(chunk) : chunk,
+      );
     },
     close() {
-      controller.close();
+      if (!closed) {
+        closed = true;
+        controller.close();
+      }
     },
   };
 }
@@ -103,6 +115,47 @@ describe("stream", () => {
     f.stream.stop();
   });
 
+  it("publishes CRLF state frames after a split delimiter arrives", async () => {
+    const stream = channel();
+    const f = fixture(async () => stream.response);
+    const title = new TextEncoder().encode("🎬");
+    f.stream.start();
+
+    stream.push(
+      'event: state\r\ndata: {"mode":"app","hostRevision":3,"title":"',
+    );
+    stream.push(title.subarray(0, 2));
+    stream.push(title.subarray(2));
+    stream.push('"}\r');
+    await f.settle();
+    expect(f.states).toEqual([]);
+
+    stream.push("\n\r");
+    await f.settle();
+    expect(f.states).toEqual([]);
+
+    stream.push("\n");
+    await f.settle();
+    expect(f.states).toEqual([{ ...status, title: "🎬" }]);
+    f.stream.stop();
+    stream.close();
+  });
+
+  it("reads both mixed LF and CRLF delimiters and drops an unfinished frame", async () => {
+    const stream = channel();
+    const events: Array<{ name: string; data: string }> = [];
+    stream.push("event: notice\r\ndata: one\ndata: two\r\n\n");
+    stream.push("data: next\n\r\ndata: unfinished\r\n");
+    stream.close();
+
+    await readEvents(stream.response, (event) => events.push(event));
+
+    expect(events).toEqual([
+      { name: "notice", data: "one\ntwo" },
+      { name: "message", data: "next" },
+    ]);
+  });
+
   it("falls back to polling when the host has no event stream", async () => {
     const f = fixture(() => Promise.resolve(null));
     f.stream.start();
@@ -160,4 +213,98 @@ describe("stream", () => {
     f.stream.stop();
     expect(f.timers.size).toBe(0);
   });
+});
+
+it.each([
+  ["revoked", 401],
+  ["sleeping", 503],
+] as const)(
+  "closes the live request after a %s event",
+  async (event, expectedStatus) => {
+    const body = channel();
+    let signal: AbortSignal | undefined;
+    const f = fixture(async (active) => {
+      signal = active;
+      return body.response;
+    });
+    f.stream.start();
+    await f.settle();
+    body.push(`event: ${event}\ndata: {}\n\n`);
+    await f.settle();
+    expect(f.failures).toEqual([
+      expect.objectContaining({ status: expectedStatus }),
+    ]);
+    expect(signal?.aborted).toBe(true);
+    expect(f.timers.size).toBe(event === "revoked" ? 0 : 1);
+    f.stream.stop();
+  },
+);
+
+it("bounds incomplete frames and cancels their body", async () => {
+  let cancelled = false;
+  const response = new Response(
+    new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode("x".repeat(1024 * 1024 + 1)));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    }),
+  );
+  await expect(readEvents(response, () => {})).rejects.toThrow();
+  expect(cancelled).toBe(true);
+});
+it("recovers a stalled open and a silent established stream", async () => {
+  vi.useFakeTimers();
+  try {
+    let aborted = false;
+    let unavailable = 0;
+    const failures: number[] = [];
+    const owner = createStream({
+      open: (signal) =>
+        new Promise((_resolve, reject) =>
+          signal.addEventListener("abort", () => {
+            aborted = true;
+            reject(Error("aborted"));
+          }),
+        ),
+      onState: () => {},
+      onFailure: (failure) => failures.push(failure.status),
+      onLink: () => {},
+      onUnavailable: () => unavailable++,
+      isActive: () => true,
+      isHidden: () => false,
+    });
+    owner.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(aborted).toBe(true);
+    expect(unavailable).toBe(1);
+    owner.stop();
+    let cancelled = false;
+    const live = createStream({
+      open: async () =>
+        new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+        ),
+      onState: () => {},
+      onFailure: (failure) => failures.push(failure.status),
+      onLink: () => {},
+      onUnavailable: () => {},
+      isActive: () => true,
+      isHidden: () => false,
+    });
+    live.start();
+    await vi.advanceTimersByTimeAsync(45000);
+    expect(cancelled).toBe(true);
+    expect(failures).toEqual([0]);
+    live.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });

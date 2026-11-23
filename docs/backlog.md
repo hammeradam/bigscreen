@@ -1187,7 +1187,7 @@ Verification:
 ### 30. Codebase quality remediation
 
 Review and planning completed 2026-11-23 against `e167e51`. Implementation
-was authorized on 2026-11-23; slice A is complete (native 1091 + 37, Direct 61 passed); B complete (body-stage RED→GREEN; unit 284, Direct 61); C complete (8 unit, 17 browser regressions, Direct 61); D/E are in progress.
+was authorized on 2026-11-23; slice A is complete (native 1091 + 37, Direct 61 passed); B complete (body-stage RED→GREEN; unit 284, Direct 61); C complete (8 unit, 17 browser regressions, Direct 61); D complete (unit 301, native 1100 + 37, Direct 61); E is in progress.
 Physical pause/wake acceptance remains pending. The [review](reviews/2026-11-23-codebase-review.md) records evidence
 and limitations; the [fix plan](superpowers/plans/2026-11-23-code-quality-improvement.md)
 contains subordinate implementation steps, not a separate project backlog.
