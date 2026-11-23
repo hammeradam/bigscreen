@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { repositories } from "../src/data/repositories";
 import { catalog } from "./fixtures/catalog";
 
@@ -126,8 +126,10 @@ it("imports completed legacy episodes already present before tracking existed", 
       tx.onerror = () => reject(tx.error);
     };
   });
+  vi.resetModules();
+  const { repositories: restarted } = await import("../src/data/repositories");
   expect(
-    (await repositories.episodeHistory()).find((e) => e.key === "tv:126:1:1")
+    (await restarted.episodeHistory()).find((e) => e.key === "tv:126:1:1")
       ?.watched,
   ).toBe(true);
 });

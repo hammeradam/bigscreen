@@ -1,3 +1,4 @@
+import { publishEpisodeHistory } from "./historyEvents";
 import {
   subtitlePreferenceSchema,
   subtitleTitleKeySchema,
@@ -317,7 +318,19 @@ async function reconcileReminderConflicts() {
     tx.onerror = tx.onabort = () => reject(tx.error);
   });
 }
+let historyMigration: Promise<unknown> | undefined;
 async function episodeHistory() {
+  historyMigration ??= migrateEpisodeHistory().catch((error) => {
+    historyMigration = undefined;
+    throw error;
+  });
+  await historyMigration;
+  return (await all<unknown>("settings")).flatMap((value) => {
+    const parsed = historySchema.safeParse(value);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+async function migrateEpisodeHistory() {
   const db = await open();
   return new Promise<z.infer<typeof historySchema>[]>((resolve, reject) => {
     const tx = db.transaction(["settings", "progress"], "readwrite");
@@ -366,21 +379,29 @@ async function setProgress(value: Progress) {
       new Promise<void>((resolve, reject) => {
         const tx = db.transaction(["progress", "settings"], "readwrite");
         tx.objectStore("progress").put(entry, entry.key);
+        let changed = false;
         if (
           entry.media.type === "tv" &&
           entry.episode &&
           (isWatched(entry) || (!entry.provider && entry.watched !== undefined))
         ) {
-          tx.objectStore("settings").put(
-            {
-              key: entry.key,
-              watched: isWatched(entry),
-              updatedAt: entry.updatedAt,
-            },
-            `episode-history:${entry.key}`,
-          );
+          const store = tx.objectStore("settings");
+          const key = `episode-history:${entry.key}`;
+          const previous = store.get(key);
+          previous.onsuccess = () => {
+            const watched = isWatched(entry);
+            changed = previous.result?.watched !== watched;
+            if (changed)
+              store.put(
+                { key: entry.key, watched, updatedAt: entry.updatedAt },
+                key,
+              );
+          };
         }
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => {
+          if (changed) publishEpisodeHistory();
+          resolve();
+        };
         tx.onerror = tx.onabort = () => reject(tx.error);
       }),
   );
@@ -489,7 +510,10 @@ async function setSeasonWatched(
     };
     histories.onsuccess = apply;
     entries.onsuccess = apply;
-    tx.oncomplete = () => resolve(undo);
+    tx.oncomplete = () => {
+      publishEpisodeHistory();
+      resolve(undo);
+    };
     tx.onerror = tx.onabort = () => reject(tx.error);
   });
 }
@@ -507,7 +531,10 @@ async function restoreSeasonWatched(value: z.infer<typeof seasonUndoSchema>) {
         settings.put(entry.history, `episode-history:${entry.key}`);
       else settings.delete(`episode-history:${entry.key}`);
     }
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      publishEpisodeHistory();
+      resolve();
+    };
     tx.onerror = tx.onabort = () => reject(tx.error);
   });
 }

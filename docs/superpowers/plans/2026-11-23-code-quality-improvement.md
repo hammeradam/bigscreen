@@ -16,7 +16,7 @@ Playwright, using the currently locked dependencies.
 
 **Spec:** [2026-11-23 codebase review](../../reviews/2026-11-23-codebase-review.md).
 
-**Status:** implementation in progress; A–G complete; H in progress, remaining slices pending. Canonical open work is
+**Status:** implementation in progress; A–H complete; I in progress, remaining slices pending. Canonical open work is
 [backlog #30](../../backlog.md#30-codebase-quality-remediation). The checkboxes
 below expand that item; they are not a competing backlog. Existing #29/#20/#2/#10
 retain their own status and acceptance. When a slice lands, record commit and
@@ -271,14 +271,21 @@ watched-history commits invalidate/update it explicitly. Ordinary playback
 seconds/timestamp updates do not create new history query identities. Backfill
 is idempotent and separated from steady readonly reads; preserve durable undo.
 
-- [ ] Record query count and history reads over 100 progress samples with no
+- [x] Record query count and history reads over 100 progress samples with no
       watched transition; assert bounded query count and no per-sample full-history scan.
-- [ ] Exercise finish/unwatch/undo/season mutations/provider import; each updates
+- [x] Exercise finish/unwatch/undo/season mutations/provider import; each updates
       the TV and native handover after storage commit, without stale-history flashes.
-- [ ] Implement stable query and mutation ownership; benchmark representative
+- [x] Implement stable query and mutation ownership; benchmark representative
       history sizes before considering new object stores or indexes.
-- [ ] Run relevant unit tests, show-tracking browser tests, `npm run test:direct`
+- [x] Run relevant unit tests, show-tracking browser tests, `npm run test:direct`
       and TS checks. Commit with operation-count evidence, not a claim about TV speed.
+
+**Evidence:** stable-query regression RED→GREEN: 100 progress samples retain one
+query and one history read; watched commit causes the second read. Migration is
+once per runtime; the legacy test now simulates restart after preexisting records.
+`npm test`: 322 passed; types/lint/format exit 0; show browser 7 and Direct 62 passed.
+Steady history reads are readonly. Existing season/undo/provider cases passed;
+this is operation-count evidence, not a physical TV timing claim.
 
 ## I. Extract cohesive owners without changing behavior — P2, R8
 

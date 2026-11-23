@@ -1,3 +1,8 @@
+import {
+  episodeHistoryQuery as historyQuery,
+  episodeHistoryKey,
+  subscribeEpisodeHistory,
+} from "./features/shows/historyQueries";
 import { useExternalPlaybackIntent } from "./app/useExternalPlaybackIntent";
 import {
   useStreamReturn,
@@ -92,14 +97,14 @@ export default function App() {
   const library = useLibrary();
   const { saved, progress, load, updateProgress, rememberExternalStart } =
     library;
-  const episodeHistoryQuery = useQuery({
-    queryKey: [
-      "library",
-      "episode-history",
-      progress.map((p) => `${p.key}:${p.updatedAt}:${p.watched}`).join("|"),
-    ],
-    queryFn: () => storage.episodeHistory(),
-  });
+  const episodeHistoryQuery = useQuery(historyQuery());
+  useEffect(
+    () =>
+      subscribeEpisodeHistory(() => {
+        void queryClient.invalidateQueries({ queryKey: episodeHistoryKey });
+      }),
+    [queryClient],
+  );
   const { preferences, setPreferences, catalogScope, setCatalogScope, ready } =
     useAppBootstrap(load, report);
   const navigationPorts = useRef<NavigationPorts>();
