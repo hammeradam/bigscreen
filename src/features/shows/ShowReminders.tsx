@@ -5,6 +5,7 @@ import { isDirectHost } from "../../platform/runtime";
 import type { Media } from "../../types";
 import {
   dismissShowReminder,
+  ReminderConflictError,
   reminderRequest,
   syncShowReminders,
   visibleReminderInbox,
@@ -25,11 +26,15 @@ export function ShowReminders({ open }: { open?: (media: Media) => void }) {
           inbox: status.configured ? await syncShowReminders() : cached,
           error: "",
         };
-      } catch {
+      } catch (error) {
         return {
           configured: true,
           inbox: cached,
-          error: "Could not refresh reminders. Saved reminders are shown.",
+          error:
+            error instanceof ReminderConflictError
+              ? error.message
+              : "Could not refresh reminders. Saved reminders are shown.",
+          conflict: error instanceof ReminderConflictError,
         };
       }
     },
@@ -56,6 +61,18 @@ export function ShowReminders({ open }: { open?: (media: Media) => void }) {
     <section aria-label="New episodes">
       <h2>New episodes</h2>
       {value?.error && <p role="status">{value.error}</p>}
+      {value && "conflict" in value && value.conflict && (
+        <Button
+          id="reminder-reconcile"
+          onClick={async () => {
+            await storage.reconcileReminderConflicts();
+            await client.invalidateQueries({ queryKey: ["library"] });
+            await query.refetch();
+          }}
+        >
+          Use server reminder settings
+        </Button>
+      )}
       {mutation.error && (
         <p role="alert">
           Could not save that change. Check the service address and try again.

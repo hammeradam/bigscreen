@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { createServer } from "node:http";
 import { ReminderRepository } from "./repository.ts";
 import { handleReminderRequest } from "./api.ts";
@@ -9,31 +10,36 @@ const repo = new ReminderRepository(
 if (process.argv.includes("--check")) {
   const token = process.env.TMDB_TOKEN;
   if (!token) throw Error("TMDB_TOKEN is required.");
-  const result = await runReminderCheck(repo, (id) =>
-    fetchShowSchedule(id, async (path) => {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const response = await fetch(`https://api.themoviedb.org/3${path}`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: AbortSignal.timeout(15000),
-        });
-        if (response.ok) return response.json();
-        if (response.status !== 429 && response.status < 500)
-          throw Error("TMDB request rejected");
-        const retry = Number(response.headers.get("Retry-After"));
-        await new Promise((resolve) =>
-          setTimeout(
-            resolve,
+  const result = await runReminderCheck(repo, (id, signal) =>
+    fetchShowSchedule(
+      id,
+      async (path) => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          signal.throwIfAborted();
+          const response = await fetch(`https://api.themoviedb.org/3${path}`, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+          });
+          if (response.ok) return response.json();
+          if (response.status !== 429 && response.status < 500)
+            throw Error("TMDB request rejected");
+          const retry = Number(response.headers.get("Retry-After"));
+          await response.body?.cancel();
+          await delay(
             Math.min(
               15000,
               Number.isFinite(retry) && retry > 0
                 ? retry * 1000
                 : 1000 * 2 ** attempt + Math.random() * 500,
             ),
-          ),
-        );
-      }
-      throw Error("TMDB request failed after retries");
-    }),
+            undefined,
+            { signal },
+          );
+        }
+        throw Error("TMDB request failed after retries");
+      },
+      signal,
+    ),
   );
   console.log(JSON.stringify(result));
   repo.close();

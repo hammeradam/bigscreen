@@ -216,6 +216,13 @@ const followSchema = z.object({
   remindersEnabled: z.boolean(),
   revision: z.number().int().positive(),
   followedAt: z.number().nonnegative(),
+  serverState: z
+    .object({
+      revision: z.number().int().positive(),
+      following: z.boolean(),
+      remindersEnabled: z.boolean(),
+    })
+    .optional(),
 });
 const historySchema = z.object({
   key: z.string().regex(/^tv:\d+:\d+:\d+$/),
@@ -250,11 +257,61 @@ async function setShowFollow(
           seriesId,
           following,
           remindersEnabled: following && remindersEnabled,
-          revision: (previous?.revision ?? 0) + 1,
+          revision:
+            Math.max(
+              previous?.revision ?? 0,
+              previous?.serverState?.revision ?? 0,
+            ) + 1,
           followedAt: previous?.following ? previous.followedAt : Date.now(),
         }),
         key,
       );
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+}
+async function recordReminderConflict(
+  seriesId: number,
+  serverState: {
+    revision: number;
+    following: boolean;
+    remindersEnabled: boolean;
+  },
+) {
+  const db = await open();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("settings", "readwrite");
+    const store = tx.objectStore("settings");
+    const key = `show-follow:${seriesId}`;
+    const request = store.get(key);
+    request.onsuccess = () => {
+      const previous = followSchema.safeParse(request.result);
+      if (
+        previous.success &&
+        serverState.revision >= (previous.data.serverState?.revision ?? 0)
+      )
+        store.put({ ...previous.data, serverState }, key);
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+}
+async function reconcileReminderConflicts() {
+  const db = await open();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("settings", "readwrite");
+    const store = tx.objectStore("settings");
+    const request = store.openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      const parsed = followSchema.safeParse(cursor.value);
+      if (parsed.success && parsed.data.serverState) {
+        const { serverState, ...local } = parsed.data;
+        cursor.update({ ...local, ...serverState });
+      }
+      cursor.continue();
     };
     tx.oncomplete = () => resolve();
     tx.onerror = tx.onabort = () => reject(tx.error);
@@ -492,6 +549,8 @@ export const repositories = {
   setReminderInbox: (value: ReminderInbox) =>
     write("settings", "reminder-inbox", reminderInboxSchema.parse(value)),
   showFollows,
+  recordReminderConflict,
+  reconcileReminderConflicts,
   setShowFollow,
   episodeHistory,
   preferences: async () =>

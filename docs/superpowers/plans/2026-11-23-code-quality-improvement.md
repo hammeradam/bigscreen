@@ -16,7 +16,7 @@ Playwright, using the currently locked dependencies.
 
 **Spec:** [2026-11-23 codebase review](../../reviews/2026-11-23-codebase-review.md).
 
-**Status:** implementation in progress; A–E complete; F/G in progress, remaining slices pending. Canonical open work is
+**Status:** implementation in progress; A–G complete; H in progress, remaining slices pending. Canonical open work is
 [backlog #30](../../backlog.md#30-codebase-quality-remediation). The checkboxes
 below expand that item; they are not a competing backlog. Existing #29/#20/#2/#10
 retain their own status and acceptance. When a slice lands, record commit and
@@ -216,16 +216,16 @@ unrelated valid items from applying. Return effective revision/state for ignored
 or conflicting entries together with inbox items. Preserve newer server state;
 do not silently bump and overwrite it on retry. Keep existing PUT semantics.
 
-- [ ] Add stale item at beginning/middle/end, equal conflicting revisions,
+- [x] Add stale item at beginning/middle/end, equal conflicting revisions,
       duplicates, ordinary retries and a storage-error rollback case.
-- [ ] Expose outcomes through the native proxy. Re-read current local state
+- [x] Expose outcomes through the native proxy. Re-read current local state
       before applying a sync response; never overwrite a newer local mutation.
       Surface persistent conflicts with a retry/reconcile action. A fresh explicit
       desired-state change may advance beyond the last observed server revision;
       merely retrying an old snapshot may not.
-- [ ] Preserve queued acknowledgements, tombstones and offline local reads.
+- [x] Preserve queued acknowledgements, tombstones and offline local reads.
       Version/document the additive response contract and mixed-version behavior.
-- [ ] Run `npm test -- tests/show-api.test.ts tests/show-service.test.ts tests/show-reminder-sync.test.ts`,
+- [x] Run `npm test -- tests/show-api.test.ts tests/show-service.test.ts tests/show-reminder-sync.test.ts`,
       `npm run test:native`, TS checks and relevant show-tracking browser tests. Commit.
       Deployment and real service acceptance remain backlog #10.
 
@@ -241,13 +241,23 @@ Retain the five-minute lease, renew every minute during work, and propose a
 four-minute per-show budget. A lost lease aborts the run before further fetches
 or writes; release cannot remove another owner's lease.
 
-- [ ] Fake-clock tests cross five minutes while a fetch is pending, lose ownership
+- [x] Fake-clock tests cross five minutes while a fetch is pending, lose ownership
       to another worker, stop during retry delay and fail a large show's budget.
-- [ ] Add renewal lifecycle with cleanup in finally, signal-aware waits and
+- [x] Add renewal lifecycle with cleanup in finally, signal-aware waits and
       cancellation through both season workers. Stop fetching after ownership loss.
-- [ ] Run `npm test -- tests/show-service.test.ts tests/show-fetch.test.ts`,
+- [x] Run `npm test -- tests/show-service.test.ts tests/show-fetch.test.ts`,
       `npm run check:types` and `npm run lint`. Record skipped/failed semantics in the
       runbook; commit without running a real reminder job.
+
+**Evidence for F/G:** batch stale/conflict/rollback regressions and lease-loss/budget
+regressions RED→GREEN; full `npm test` 321 passed; types/lint/format exit 0.
+`npm run test:native`: 1101 HTTP + 37 policies, including proxy outcomes;
+`CI=true npm run test:browser -- tests/browser/show-tracking.spec.ts`: 7 passed.
+Repository sync commits once; queued acknowledgements remain durable. An explicit
+server-settings action reconciles conflicts, while explicit local edits advance
+past the observed revision. Renewal failure cancels and stops further work; timeout
+continues only after ownership is checked. Service runbook documents old-server
+behavior, timeout/skip semantics, and deployment still pending under #10.
 
 ## H. Stabilize history query ownership — P2, R7
 

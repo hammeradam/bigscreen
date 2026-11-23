@@ -69,46 +69,121 @@ export class ReminderRepository {
     z.boolean().parse(following);
     z.boolean().parse(enabled);
     const id = this.authorize(token);
-    this.transaction(() => {
-      const previous = this.db
-        .prepare(
-          "SELECT revision, following FROM subscriptions WHERE household=? AND series=?",
-        )
-        .get(id, seriesId);
-      if (previous && Number(previous.revision) > revision)
-        throw Error("Stale revision");
-      if (previous && Number(previous.revision) === revision) {
-        const same = this.db
+    this.transaction(() =>
+      this.writeFollow(id, seriesId, following, enabled, revision),
+    );
+  }
+  sync(
+    token: string,
+    follows: Array<{
+      seriesId: number;
+      following: boolean;
+      remindersEnabled: boolean;
+      clientRevision: number;
+    }>,
+  ) {
+    const items = z
+      .array(
+        z.object({
+          seriesId: positive,
+          following: z.boolean(),
+          remindersEnabled: z.boolean(),
+          clientRevision: positive,
+        }),
+      )
+      .max(500)
+      .parse(follows);
+    const id = this.authorize(token);
+    return this.transaction(() =>
+      items.map((item) => {
+        const previous = this.db
           .prepare(
-            "SELECT following,enabled FROM subscriptions WHERE household=? AND series=?",
+            "SELECT revision,following,enabled FROM subscriptions WHERE household=? AND series=?",
           )
-          .get(id, seriesId)!;
-        if (
-          Number(same.following) !== Number(following) ||
-          Number(same.enabled) !== Number(following && enabled)
+          .get(id, item.seriesId);
+        const revision = Number(previous?.revision ?? 0);
+        const conflict =
+          previous &&
+          revision === item.clientRevision &&
+          (Boolean(previous.following) !== item.following ||
+            Boolean(previous.enabled) !==
+              (item.following && item.remindersEnabled));
+        const status =
+          revision > item.clientRevision
+            ? "ignored"
+            : conflict
+              ? "conflict"
+              : "applied";
+        if (status === "applied")
+          this.writeFollow(
+            id,
+            item.seriesId,
+            item.following,
+            item.remindersEnabled,
+            item.clientRevision,
+          );
+        return {
+          seriesId: item.seriesId,
+          status,
+          following:
+            status === "applied"
+              ? item.following
+              : Boolean(previous!.following),
+          remindersEnabled:
+            status === "applied"
+              ? item.following && item.remindersEnabled
+              : Boolean(previous!.enabled),
+          clientRevision: status === "applied" ? item.clientRevision : revision,
+        };
+      }),
+    );
+  }
+  private writeFollow(
+    id: string,
+    seriesId: number,
+    following: boolean,
+    enabled: boolean,
+    revision: number,
+  ) {
+    const previous = this.db
+      .prepare(
+        "SELECT revision, following FROM subscriptions WHERE household=? AND series=?",
+      )
+      .get(id, seriesId);
+    if (previous && Number(previous.revision) > revision)
+      throw Error("Stale revision");
+    if (previous && Number(previous.revision) === revision) {
+      const same = this.db
+        .prepare(
+          "SELECT following,enabled FROM subscriptions WHERE household=? AND series=?",
         )
-          throw Error("Stale revision");
-        return;
-      }
+        .get(id, seriesId)!;
+      if (
+        Number(same.following) !== Number(following) ||
+        Number(same.enabled) !== Number(following && enabled)
+      )
+        throw Error("Stale revision");
+      return;
+    }
+    this.db
+      .prepare(
+        `INSERT INTO subscriptions VALUES (?,?,?,?,?,NULL) ON CONFLICT(household,series) DO UPDATE SET following=excluded.following,enabled=excluded.enabled,revision=excluded.revision,baseline=CASE WHEN subscriptions.following=0 OR excluded.following=0 THEN NULL ELSE subscriptions.baseline END`,
+      )
+      .run(
+        id,
+        seriesId,
+        Number(following),
+        Number(following && enabled),
+        revision,
+      );
+    if (!following || !enabled)
       this.db
         .prepare(
-          `INSERT INTO subscriptions VALUES (?,?,?,?,?,NULL) ON CONFLICT(household,series) DO UPDATE SET following=excluded.following,enabled=excluded.enabled,revision=excluded.revision,baseline=CASE WHEN subscriptions.following=0 OR excluded.following=0 THEN NULL ELSE subscriptions.baseline END`,
+          "UPDATE reminders SET acknowledged=1 WHERE household=? AND series=?",
         )
-        .run(
-          id,
-          seriesId,
-          Number(following),
-          Number(following && enabled),
-          revision,
-        );
-      if (!following || !enabled)
-        this.db
-          .prepare(
-            "UPDATE reminders SET acknowledged=1 WHERE household=? AND series=?",
-          )
-          .run(id, seriesId);
-    });
+        .run(id, seriesId);
   }
+
   inbox(token: string): ReminderItem[] {
     return this.db
       .prepare(
@@ -158,9 +233,10 @@ export class ReminderRepository {
     return Number(result.changes) ? owner : null;
   }
   renew(owner: string, now: number) {
-    this.db
+    const result = this.db
       .prepare("UPDATE leases SET expires=? WHERE owner=? AND expires>?")
       .run(now + 300_000, owner, now);
+    return Number(result.changes) === 1;
   }
   release(owner: string) {
     this.db.prepare("DELETE FROM leases WHERE owner=?").run(owner);

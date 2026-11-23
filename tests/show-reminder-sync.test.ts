@@ -75,3 +75,67 @@ it("batches long follow histories and acknowledgements within request limits", a
   });
   expect(sizes.length).toBeGreaterThanOrEqual(6);
 });
+it("records conflicts without overwriting newer local intent and advances only an explicit edit", async () => {
+  await storage.setShowFollow(31, true, true);
+  await expect(
+    syncShowReminders(async () =>
+      Response.json({
+        items: [],
+        outcomes: [
+          {
+            seriesId: 31,
+            status: "ignored",
+            following: false,
+            remindersEnabled: false,
+            clientRevision: 10,
+          },
+        ],
+      }),
+    ),
+  ).rejects.toThrow("changed on another device");
+  let follow = (await storage.showFollows()).find((f) => f.seriesId === 31)!;
+  expect(follow.following).toBe(true);
+  expect(follow.revision).toBe(1);
+  await storage.setShowFollow(31, true, true);
+  follow = (await storage.showFollows()).find((f) => f.seriesId === 31)!;
+  expect(follow.revision).toBe(11);
+});
+it("reconciliation does not overwrite an edit made while sync was in flight", async () => {
+  await storage.setShowFollow(32, true, true);
+  let edited = false;
+  await expect(
+    syncShowReminders(async () => {
+      if (!edited) {
+        edited = true;
+        await storage.setShowFollow(32, false, false);
+      }
+      return Response.json({
+        items: [],
+        outcomes: [
+          {
+            seriesId: 32,
+            status: "conflict",
+            following: true,
+            remindersEnabled: true,
+            clientRevision: 10,
+          },
+        ],
+      });
+    }),
+  ).rejects.toThrow("changed on another device");
+  expect(
+    (await storage.showFollows()).find((f) => f.seriesId === 32),
+  ).toMatchObject({ following: false, revision: 2 });
+});
+it("explicit reconciliation adopts server settings without generating a new revision", async () => {
+  await storage.setShowFollow(33, true, true);
+  await storage.recordReminderConflict(33, {
+    revision: 8,
+    following: false,
+    remindersEnabled: false,
+  });
+  await storage.reconcileReminderConflicts();
+  expect(
+    (await storage.showFollows()).find((f) => f.seriesId === 33),
+  ).toMatchObject({ following: false, remindersEnabled: false, revision: 8 });
+});
