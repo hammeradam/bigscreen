@@ -208,3 +208,33 @@ Verification:
 - `npm run test:browser -- tests/browser/onboarding.spec.ts tests/browser/connection-regressions.spec.ts`
   — exit 0; all 9 passed, including existing network/cancellation flows.
 - `git diff --check` — exit 0.
+
+## Live phone stream request cleanup — complete
+
+A revoked or sleeping event exits the live reader. The connection attempt then
+forgot its AbortController without aborting the owned fetch, allowing a server
+that kept its response open to retain an abandoned connection. Each attempt now
+aborts its request in finally before releasing controller ownership. Auth errors
+still stop retries; sleeping errors retain the existing retry schedule.
+
+Regression evidence:
+
+- `npm test -- tests/phone-stream.test.ts` — before fix: exit 1 (2 failed,
+  6 passed), because the owned signal remained active after both terminal events;
+  after fix: exit 0 (8 passed). Tests also preserve failure status and retry policy.
+
+Final verification:
+
+- `npm test` — exit 0; 54 files, 300 tests passed.
+- `npm run check:types` — exit 0.
+- `npm run lint` — exit 0.
+- `npm run check:format` — exit 0.
+- `npm run build:phone` — exit 0.
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run test:direct -- --grep 'pushes TV changes|paused TV|disconnect clears|older host diagnostic errors'`
+  — exit 0; web/phone builds and all 4 selected browser tests passed. Existing
+  bundle-size and terminal-color warnings only.
+- `git diff --check` — exit 0.
+
+The user requested finishing the current task. CRLF stream framing remains open
+in the backlog; it was not implemented. No TV deployment or physical acceptance
+was performed.

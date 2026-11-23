@@ -161,3 +161,28 @@ describe("stream", () => {
     expect(f.timers.size).toBe(0);
   });
 });
+
+it.each([
+  ["revoked", 401],
+  ["sleeping", 503],
+] as const)(
+  "closes the live request after a %s event",
+  async (event, expectedStatus) => {
+    const body = channel();
+    let signal: AbortSignal | undefined;
+    const f = fixture(async (active) => {
+      signal = active;
+      return body.response;
+    });
+    f.stream.start();
+    await f.settle();
+    body.push(`event: ${event}\ndata: {}\n\n`);
+    await f.settle();
+    expect(f.failures).toEqual([
+      expect.objectContaining({ status: expectedStatus }),
+    ]);
+    expect(signal?.aborted).toBe(true);
+    expect(f.timers.size).toBe(event === "revoked" ? 0 : 1);
+    f.stream.stop();
+  },
+);

@@ -161,6 +161,7 @@ export function createStream(
             ),
       );
     } finally {
+      active.abort();
       if (controller === active) controller = undefined;
     }
     if (current === epoch && !unavailable) {
