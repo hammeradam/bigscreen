@@ -2,7 +2,7 @@
 
 > **For agentic workers:** use `superpowers:executing-plans` for inline execution,
 > or `superpowers:subagent-driven-development` if the user chooses delegation.
-> This document proposes work; it does not authorize starting implementation.
+> Implementation authorized by the user on 2026-11-23.
 
 **Goal:** make recovery, asynchronous intent and cross-runtime contracts reliable,
 then reduce the cost of safely changing the TV, phone and native host.
@@ -16,7 +16,7 @@ Playwright, using the currently locked dependencies.
 
 **Spec:** [2026-11-23 codebase review](../../reviews/2026-11-23-codebase-review.md).
 
-**Status:** proposed; no implementation steps completed. Canonical open work is
+**Status:** implementation in progress; A complete; B/C in progress, remaining slices pending. Canonical open work is
 [backlog #30](../../backlog.md#30-codebase-quality-remediation). The checkboxes
 below expand that item; they are not a competing backlog. Existing #29/#20/#2/#10
 retain their own status and acceptance. When a slice lands, record commit and
@@ -65,15 +65,22 @@ availability result (`active`, `sleeping`, `revoked`) plus snapshot/version.
 Keep the existing `state`, `sleeping`, `revoked` event names. Sleep is retryable
 503 semantics; invalidation is 401 semantics. Only invalidation clears bearer.
 
-- [ ] Add native HTTP regression: pair, open SSE, suspend; assert sleeping rather
+- [x] Add native HTTP regression: pair, open SSE, suspend; assert sleeping rather
       than revoked, then resume and authorize the same token. Separate test forgets
       the phone and asserts revoked plus rejection of its old token.
-- [ ] Add phone regression asserting sleep retains local storage and reconnects;
+- [x] Add phone regression asserting sleep retains local storage and reconnects;
       revocation clears it. Verify both tests fail for the reviewed behavior.
-- [ ] Implement availability distinction and client cleanup/reconnect handling.
-- [ ] Run `npm test -- tests/phone-stream.test.ts tests/phone-state.test.ts`,
+- [x] Implement availability distinction and client cleanup/reconnect handling.
+- [x] Run `npm test -- tests/phone-stream.test.ts tests/phone-state.test.ts`,
       `npm run test:native`, `npm run test:direct`, plus TS checks below. Commit.
       Record physical pause/wake acceptance separately; do not claim it from mocks.
+
+**Evidence (2026-11-23):** native sleep regression RED (exit 1, revoked), then
+`DOTNET_BIN="/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet" npm run test:native`
+GREEN (1091 HTTP + 37 policy checks); same SDK with `CI=true npm run test:direct`
+exit 0, 61 tests. Phone sleep behavior already existed and is now characterized
+through the real phone controller; types/lint/format and unit suite passed.
+Physical pause/wake acceptance remains pending.
 
 ## B. Keep request ownership through body decoding — P1, R2
 

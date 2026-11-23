@@ -1186,8 +1186,9 @@ Verification:
 
 ### 30. Codebase quality remediation
 
-Review and planning completed 2026-11-23 against `e167e51`. Implementation has
-not started. The [review](reviews/2026-11-23-codebase-review.md) records evidence
+Review and planning completed 2026-11-23 against `e167e51`. Implementation
+was authorized on 2026-11-23; slice A is complete (native 1091 + 37, Direct 61 passed); B/C are in progress.
+Physical pause/wake acceptance remains pending. The [review](reviews/2026-11-23-codebase-review.md) records evidence
 and limitations; the [fix plan](superpowers/plans/2026-11-23-code-quality-improvement.md)
 contains subordinate implementation steps, not a separate project backlog.
 Existing work #29 (resume), #20 (fatal playback overlay), #2 (TV performance),

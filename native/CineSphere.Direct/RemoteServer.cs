@@ -247,10 +247,10 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             await WriteEvent(response, "retry", "1000", shutdown.Token).ConfigureAwait(false);
             while (!shutdown.IsCancellationRequested)
             {
-                var (snapshot, version) = session.StreamSnapshot(token);
+                var (snapshot, version, availability) = session.StreamSnapshot(token);
                 if (snapshot == null)
                 {
-                    await WriteEvent(response, "revoked", "{}", shutdown.Token).ConfigureAwait(false);
+                    await WriteEvent(response, availability == StreamAvailability.Sleeping ? "sleeping" : "revoked", "{}", shutdown.Token).ConfigureAwait(false);
                     break;
                 }
                 string json = JsonSerializer.Serialize(snapshot, RemoteProtocol.JsonOptions);

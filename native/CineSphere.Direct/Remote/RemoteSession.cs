@@ -12,6 +12,8 @@ namespace CineSphere.Direct.Remote;
 
 // Owns pairing, routing state and command queues. HTTP, assets and deadlines
 // belong to RemoteServer; no provider page receives this state directly.
+public enum StreamAvailability { Active, Sleeping, Revoked }
+
 public sealed class RemoteSession : IDisposable
 {
     private readonly object gate = new();
@@ -547,12 +549,13 @@ public sealed class RemoteSession : IDisposable
     public bool StreamStillValid(string token) { lock (gate) return active && phones.Any(p => p.Token == token); }
     // The snapshot carries the version it was taken at, so a change that
     // lands between the snapshot and the wait cannot be missed.
-    public (object? State, long Version) StreamSnapshot(string token)
+    public (object? State, long Version, StreamAvailability Availability) StreamSnapshot(string token)
     {
         lock (gate)
         {
-            if (!active || !phones.Any(p => p.Token == token)) return (null, changedVersion);
-            return (StateSnapshot(), changedVersion);
+            if (!phones.Any(p => p.Token == token)) return (null, changedVersion, StreamAvailability.Revoked);
+            if (!active) return (null, changedVersion, StreamAvailability.Sleeping);
+            return (StateSnapshot(), changedVersion, StreamAvailability.Active);
         }
     }
     public async Task<bool> WaitForChangeAsync(long version, int milliseconds, CancellationToken token)
