@@ -409,3 +409,38 @@ Verification:
   `git diff --check -- package.json package-lock.json turbo.json
   .github/workflows/quality.yml .gitignore README.md docs/backlog.md`: exit 0.
   CI workflow configuration was inspected locally; no hosted Actions run is claimed.
+
+## Codebase quality remediation
+
+Review and planning completed 2026-11-23 against `e167e51`. Implementation
+was authorized on 2026-11-23; slice A is complete (native 1091 + 37, Direct 61 passed); B complete (body-stage RED→GREEN; unit 284, Direct 61); C complete (8 unit, 17 browser regressions, Direct 61); D complete (unit 301, native 1100 + 37, Direct 61); E complete (311 unit, recovery browser 1, native 1100 + 37, Direct 62); F/G complete (321 unit, native 1101 + 37, show browser 7); H complete (322 unit, show browser 7, Direct 62; one query/read over 100 samples); I–K implemented; partial independent review findings addressed (full check 327 unit, browser 245, Direct 62; native 1101 + 37; build-only Tizen package succeeded).
+Physical pause/wake acceptance remains pending. The [review](reviews/2026-11-23-codebase-review.md) records evidence
+and limitations; the [fix plan](superpowers/plans/2026-11-23-code-quality-improvement.md)
+contains subordinate implementation steps, not a separate project backlog.
+Existing work #29 (resume), #20 (fatal playback overlay), #2 (TV performance),
+#10 (reminder deployment) and physical acceptance stays with its existing owner.
+
+Recommended priorities within this item:
+
+- **P1:** distinguish host sleep from phone revocation; retain HTTP deadlines
+  through body consumption; cancel stale cast/return preparation.
+- **P2:** bound live-stream lifetime/resources; decode phone/Direct responses;
+  define recoverable reminder batch conflicts and renew worker leases during
+  slow fetches; stabilize episode-history queries; extract native capture, app
+  handover and player subtitle orchestration; close check/fixture coverage gaps.
+- **P3:** consolidate build-only packaging and source-of-truth documentation;
+  consolidate feature CSS ownership with visual regression checks.
+
+Done when the plan's regressions and relevant package scripts pass, structural
+changes preserve protocol/storage compatibility, and verification evidence is
+recorded per slice. Native/device behavior is not accepted without explicit
+physical sign-off. Physical acceptance is tracked in backlog #1.
+
+Review evidence: types/lint/format passed; 281 unit and 1121 native checks
+passed; web and phone builds and the clean 60-test Direct suite passed.
+The browser suite had one unresolved
+subtitle-test failure (241 passed); its clean isolated rerun passed. Full command
+results, probe source and validation limits are in the linked review.
+
+2026-11-25 final verification and findings are recorded in the
+[implementation plan](superpowers/plans/2026-11-23-code-quality-improvement.md#final-verification-2026-11-25).

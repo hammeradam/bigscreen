@@ -62,12 +62,15 @@ export function syncShowReminders(fetcher: typeof fetch = fetch) {
         );
       for (const outcome of data.outcomes ?? []) {
         if (outcome.status === "applied") continue;
-        conflict = true;
-        await storage.recordReminderConflict(outcome.seriesId, {
-          revision: outcome.clientRevision,
-          following: outcome.following,
-          remindersEnabled: outcome.remindersEnabled,
-        });
+        const recorded = await storage.recordReminderConflict(
+          outcome.seriesId,
+          {
+            revision: outcome.clientRevision,
+            following: outcome.following,
+            remindersEnabled: outcome.remindersEnabled,
+          },
+        );
+        conflict ||= recorded;
       }
     }
     const acknowledgements = await storage.reminderAcknowledgements();

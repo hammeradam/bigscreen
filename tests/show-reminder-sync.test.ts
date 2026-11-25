@@ -139,3 +139,32 @@ it("explicit reconciliation adopts server settings without generating a new revi
     (await storage.showFollows()).find((f) => f.seriesId === 33),
   ).toMatchObject({ following: false, remindersEnabled: false, revision: 8 });
 });
+it("ignores a conflict superseded by a newer local edit", async () => {
+  await storage.setShowFollow(34, true, true);
+  let edited = false;
+  await syncShowReminders(async (_input, init) => {
+    const { follows } = JSON.parse(String(init?.body));
+    if (!follows.some((follow: { seriesId: number }) => follow.seriesId === 34))
+      return Response.json({ items: [] });
+    if (!edited) {
+      edited = true;
+      await storage.setShowFollow(34, false, false);
+    }
+    return Response.json({
+      items: [],
+      outcomes: [
+        {
+          seriesId: 34,
+          status: "conflict",
+          clientRevision: 1,
+          following: true,
+          remindersEnabled: false,
+        },
+      ],
+    });
+  });
+  await storage.reconcileReminderConflicts();
+  expect(
+    (await storage.showFollows()).find((f) => f.seriesId === 34),
+  ).toMatchObject({ following: false, revision: 2 });
+});

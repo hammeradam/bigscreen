@@ -182,16 +182,17 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             streamCount++;
         }
         var response = context.Response;
+        bool abort = false;
         try
         {
-        response.StatusCode = 200;
-        response.ContentType = "text/event-stream; charset=utf-8";
-        response.Headers["Cache-Control"] = "no-cache, no-store";
-        response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers["Referrer-Policy"] = "no-referrer";
-        response.SendChunked = true;
-        response.KeepAlive = true;
-        string last = "";
+            response.StatusCode = 200;
+            response.ContentType = "text/event-stream; charset=utf-8";
+            response.Headers["Cache-Control"] = "no-cache, no-store";
+            response.Headers["X-Content-Type-Options"] = "nosniff";
+            response.Headers["Referrer-Policy"] = "no-referrer";
+            response.SendChunked = true;
+            response.KeepAlive = true;
+            string last = "";
             await WriteEvent(response.OutputStream, "retry", "1000", shutdown.Token).ConfigureAwait(false);
             while (!shutdown.IsCancellationRequested)
             {
@@ -214,12 +215,12 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                 {
                     changed = await session.WaitForChangeAsync(version, 15000, shutdown.Token).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException) { break; }
+                catch (OperationCanceledException) { abort = true; break; }
                 if (!changed)
                     await WriteEvent(response.OutputStream, "ping", "{}", shutdown.Token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { abort = true; }
         catch (HttpListenerException) { }
         catch (IOException) { }
         catch (ObjectDisposedException) { }
@@ -231,7 +232,12 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                 if (streams[token] == 1) streams.Remove(token);
                 else streams[token]--;
             }
-            try { response.Close(); } catch { }
+            try
+            {
+                if (abort) response.Abort();
+                else response.Close();
+            }
+            catch { }
         }
     }
     internal static async Task WriteEvent(Stream output, string name, string data, CancellationToken token)
@@ -239,8 +245,19 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
         byte[] payload = Encoding.UTF8.GetBytes($"event: {name}\ndata: {data}\n\n");
-        await output.WriteAsync(payload, 0, payload.Length, deadline.Token).ConfigureAwait(false);
-        await output.FlushAsync(deadline.Token).ConfigureAwait(false);
+        // Some HttpListener implementations perform synchronous work inside WriteAsync.
+        var writeToken = deadline.Token;
+        var write = Task.Run(async () =>
+        {
+            await output.WriteAsync(payload, 0, payload.Length, writeToken).ConfigureAwait(false);
+            await output.FlushAsync(writeToken).ConfigureAwait(false);
+        }, deadline.Token);
+        try { await write.WaitAsync(deadline.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException)
+        {
+            _ = write.ContinueWith(task => { _ = task.Exception; }, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+            throw;
+        }
     }
     private static IPAddress[] DiscoverAddresses() => NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up)
         .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)

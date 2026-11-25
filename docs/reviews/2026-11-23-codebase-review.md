@@ -11,7 +11,7 @@ new transport paths bypass the cancellation, validation and bounded-work rules
 already used elsewhere. A rewrite or broad folder reshuffle is not warranted.
 
 **Deliverable:** review and proposed remediation only. No production behavior was
-changed. [Backlog #30](../backlog.md#30-codebase-quality-remediation) owns the new
+changed. [Remediation record](../completed-work.md#codebase-quality-remediation) tracks the
 work; [the implementation plan](../superpowers/plans/2026-11-23-code-quality-improvement.md)
 provides subordinate steps. Existing resume, playback-overlay, performance and
 physical-acceptance items retain their owners. Earlier completed reviews are

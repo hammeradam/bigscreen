@@ -53,7 +53,7 @@ internal static class StreamCases
     }
     private sealed class StalledOutput : MemoryStream
     {
-        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken token) => Task.Delay(Timeout.Infinite, token);
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken token) => Task.Delay(TimeSpan.FromSeconds(10), CancellationToken.None);
     }
     private static async Task SlowWrite(Action<bool, string> check)
     {

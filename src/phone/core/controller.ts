@@ -412,6 +412,7 @@ export function createController(
       });
       void pollPair(epoch);
     } catch (failure) {
+      if (disposed || epoch !== generation) return;
       commit({
         error: (failure as Error).message,
         pairDisabled: false,
@@ -421,7 +422,7 @@ export function createController(
 
   async function disconnect() {
     const bearer = token;
-    generation++;
+    const epoch = ++generation;
     stream.stop();
     polling.stop();
     mode = null;
@@ -442,6 +443,7 @@ export function createController(
     try {
       await request("/api/disconnect", {}, bearer);
     } catch (failure) {
+      if (disposed || epoch !== generation) return;
       commit({ error: (failure as Error).message });
     }
   }

@@ -16,11 +16,10 @@ Playwright, using the currently locked dependencies.
 
 **Spec:** [2026-11-23 codebase review](../../reviews/2026-11-23-codebase-review.md).
 
-**Status:** implementation in progress; A–K implemented; final review in progress, remaining slices pending. Canonical open work is
-[backlog #30](../../backlog.md#30-codebase-quality-remediation). The checkboxes
-below expand that item; they are not a competing backlog. Existing #29/#20/#2/#10
-retain their own status and acceptance. When a slice lands, record commit and
-commands beside its checkbox, and update the canonical backlog in the same commit.
+**Status:** A–K implemented. Evidence is archived under
+[completed codebase remediation](../../completed-work.md#codebase-quality-remediation).
+The existing backlog tracks resume repair (#29), playback overlay investigation
+(#20), physical performance (#2), reminder deployment (#10), and phone/TV acceptance (#1).
 
 ## Constraints
 
@@ -416,3 +415,33 @@ routes moved into CatalogRoutes; existing ShowReminderService/OpenSubtitlesServi
 already own their service dispatch, so no second wrapper was added. The data split
 keeps subtitle/source facade methods small while separating IDB, catalog settings
 and durable show/progress transactions. No file-size quota was used.
+
+## Final verification, 2026-11-25
+
+The fresh reviewer reported a stale reminder conflict race and two history
+consumers still using progress-dependent keys. It also confirmed the late
+phone error and native write deadline issues. The reviewer reached its usage
+limit before issuing a whole-branch verdict.
+
+- Reminder reconciliation checks the current local revision within the write
+  transaction. The stale-response regression failed before the fix and passed
+  afterward. The adoption action also guards against obsolete saved conflicts.
+- App, Details and Show Tracking now share the same episode history query. The
+  100-sample unit regression and show-tracking browser cases passed.
+- Phone pair and disconnect errors from obsolete generations are ignored. Tests
+  cover disposal before a successful response and replacement before rejection.
+- Native streaming bounds the wait even when writes ignore cancellation, then
+  aborts the response on timeout. The native stalled writer ignores cancellation
+  for ten seconds, while the check requires completion within eight seconds.
+
+The SDK was .NET 6 from the existing local installation. `npm run check:types`,
+`npm run lint`, `npm run check:format` and `git diff --check` exited 0.
+`npm test` exited 0 with 329 tests. `npm run build:direct` exited 0 with
+1101 native HTTP checks, 37 policy checks, and zero package build warnings or
+errors. The package build did not contact a TV.
+
+`CI=true npm run check` exited 0 with all eight tasks successful. It reported
+328 unit tests before the additional phone rejection test, 245 browser cases
+(including the two expected failures tracked under #29), and 62 Direct tests.
+The standalone unit run above includes the additional regression. The package
+build reran the native suite after the final stream cleanup edit.

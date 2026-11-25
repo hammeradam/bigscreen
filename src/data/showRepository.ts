@@ -80,20 +80,24 @@ export async function recordReminderConflict(
   },
 ) {
   const db = await open();
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<boolean>((resolve, reject) => {
     const tx = db.transaction("settings", "readwrite");
     const store = tx.objectStore("settings");
     const key = `show-follow:${seriesId}`;
     const request = store.get(key);
+    let recorded = false;
     request.onsuccess = () => {
       const previous = followSchema.safeParse(request.result);
       if (
         previous.success &&
+        serverState.revision >= previous.data.revision &&
         serverState.revision >= (previous.data.serverState?.revision ?? 0)
-      )
+      ) {
         store.put({ ...previous.data, serverState }, key);
+        recorded = true;
+      }
     };
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => resolve(recorded);
     tx.onerror = tx.onabort = () => reject(tx.error);
   });
 }
@@ -109,7 +113,11 @@ export async function reconcileReminderConflicts() {
       const parsed = followSchema.safeParse(cursor.value);
       if (parsed.success && parsed.data.serverState) {
         const { serverState, ...local } = parsed.data;
-        cursor.update({ ...local, ...serverState });
+        cursor.update(
+          serverState.revision >= local.revision
+            ? { ...local, ...serverState }
+            : local,
+        );
       }
       cursor.continue();
     };

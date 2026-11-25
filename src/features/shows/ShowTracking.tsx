@@ -1,19 +1,18 @@
+import { episodeHistoryQuery } from "./historyQueries";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellOff, Heart } from "lucide-react";
 import { Button } from "../../components/UI";
 import { storage } from "../../lib/storage";
 import { CatalogClient } from "../../lib/tmdb";
-import type { Media, Progress } from "../../types";
+import type { Media } from "../../types";
 import { deriveShowProgress } from "./progress";
 const followsKey = ["library", "show-follows"] as const;
 export function ShowTracking({
   media,
   client,
-  progress,
 }: {
   media: Media;
   client: CatalogClient;
-  progress: Progress[];
 }) {
   const queryClient = useQueryClient();
   const follows = useQuery({
@@ -35,14 +34,7 @@ export function ShowTracking({
       await queryClient.invalidateQueries({ queryKey: ["show-reminders"] });
     },
   });
-  const history = useQuery({
-    queryKey: [
-      "library",
-      "episode-history",
-      progress.map((p) => `${p.key}:${p.updatedAt}:${p.watched}`).join("|"),
-    ],
-    queryFn: () => storage.episodeHistory(),
-  });
+  const history = useQuery(episodeHistoryQuery());
   const schedule = useQuery({
     queryKey: [
       "catalog",
