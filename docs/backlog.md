@@ -53,6 +53,10 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 29 | Validate My List filters and removal recovery on the TV | S | Device acceptance | [Implementation evidence](reviews/2026-11-23-app-reliability.md) |
 | 30 | Require actual seek confirmation before accepting playback progress | S | Playback reliability | [Follow-up investigation](reviews/2026-11-25-continue-watching-follow-up.md) |
 | 31 | Validate Vidy overlapping-download repair on the TV | S | Playback reliability | [Implementation evidence](reviews/2026-11-25-vidy-429.md) |
+| 32  | Verify hosted Turbo cache save/restore across two workflow runs | S | CI acceptance | Remote unavailable; local implementation complete 2026-11-23 |
+| 33  | Avoid random port collisions in native HTTP test fixtures | S | Test reliability | Turbo verification 2026-11-23 |
+| 34  | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
+| 35 | Investigate intermittent OpenSubtitles search-result focus | S | Browser reliability | Full check failure on 2026-11-25; isolated retry passed |
 
 
 
@@ -882,3 +886,128 @@ now wait within the existing deadline while retaining two active downloads.
 No TV installation performed. After an authorized deployment, verify repeated
 seeking and uninterrupted Vidy playback. Close only with explicit user sign-off.
 TV diagnostics were unavailable, so the original incident's source is unconfirmed.
+
+### 32. Hosted Turbo cache acceptance
+
+Local implementation is complete (see the completed follow-up record below).
+`git remote -v` listed no remotes and `command -v gh` exited 1, so no hosted
+workflow was dispatched and no remote or push was added. Once a GitHub remote
+is available and publishing is authorized, run Quality twice on the same commit.
+Record both run URLs, successful first-run cache save, second-run restored key
+and cacheable-task HIT statuses, and passing warm-audit reports in both
+`turbo-cache-evidence` artifacts. Manual workflow dispatch is enabled. Local
+cache verification does not close this hosted acceptance item.
+
+
+### 33. Avoid random port collisions in native HTTP test fixtures
+
+The first Turbo follow-up full check exited 134 in `test:native` with
+`HttpListenerException (48): Address already in use` at `DirectFixture.cs:36`
+during `ProtocolCases.CastCommand`. The fixture picks a random port from
+19000–38999 without reserving/retrying it; local listeners include ports in
+that range. Do not terminate unrelated listeners. Close when fixture startup
+reliably obtains an available port (with coverage for a bind collision), and
+repeated `npm run test:native` runs pass. The exact conflicting port was not
+reported, so no particular listener is established as the cause. This is
+outside the Turbo configuration task; the retry passed without a native-code change.
+
+
+## Completed Turbo cache follow-up implementation — 2026-11-23
+
+Added `npm run check:turbo`: 23 durable regression/integration checks run in a
+disposable source snapshot, leaving active source and bundle outputs untouched.
+Snapshot symlinks are copied as independent contents and tracked deletions are
+preserved. Vite's actual module graph (including repository modules outside
+`src`) must be covered by cache inputs. Cold/warm run summaries verify execution
+and hits; missing output directories must restore byte-identical files.
+
+TV/phone inputs now follow their source boundaries and shared platform code.
+Public TV builds still require the broad type check, with no dependency hash
+forcing unrelated phone/test edits to rebuild the TV bundle. Lint/format inputs
+track actual file types and configuration (including `.gitignore` and nested
+EditorConfig/Prettier configuration). CI has separate cache restore/save steps,
+manual dispatch, a six-task warm-cache audit and downloadable JSON evidence.
+No workspace package split was justified by the current import/dependency layout.
+
+Verification evidence:
+- `npm ci`: exit 0; baseline `npm test`: exit 0, 281 passed.
+- `node scripts/check-turbo.mjs` before input changes: exit 1 as intended,
+  phone-only CSS invalidated the TV bundle. Review regression probes also failed
+  before fixes for symlink isolation and undeclared imports outside `src`.
+- `npm run check:turbo`: exit 0, all 23 checks passed after fixes. Includes
+  TV/phone/test/docs stability, shared source, public assets, native contract,
+  configuration/ignore/env invalidation, real import coverage, symlink isolation,
+  cold/warm execution and SHA-256 output restoration. Reports live under `.turbo`.
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet'
+  npm run check -- --summarize`: first exit 134 from the existing random-port
+  fixture collision recorded in #33; retry exit 0, eight tasks successful,
+  281 unit, 242 browser, 60 Direct browser, 1084 native HTTP and 37 policy checks.
+  Existing expected-failure resume reproductions in this base branch remain;
+  the completed resume repair is in its separate branch. No TV was contacted.
+- `npm run build` and `npm run build:phone`: exit 0; all three underlying
+  types/bundle tasks hit cache.
+- `npm run check:turbo -- --warm` deliberately rejected stale lint cache after
+  verifier edits (exit 1), confirming the audit requires warm inputs.
+- Final `npx turbo run check:types lint check:format test build:web bundle:phone
+  --summarize`: exit 0, all six tasks successful, 281 unit tests passed.
+  Subsequent `npm run check:turbo -- --warm`: exit 0, actual cache hits for all
+  six cacheable tasks (not just a dry-run prediction).
+- `npx prettier --check scripts/check-turbo.mjs turbo.json
+  .github/workflows/quality.yml`: exit 0. `git diff --check`: exit 0.
+
+Focused review found and resolved missing format-ignore input, unsafe snapshot
+symlinks and incomplete outside-`src` import auditing. No hosted CI or physical
+acceptance is claimed; hosted verification remains #32.
+
+### 34. Story So Far — story companion proposal
+
+2026-11-23: concept recorded at the user's request in the
+[proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md).
+This is open product work, not an approved implementation design.
+
+Use the phone companion to help viewers remember characters and story threads
+without revealing events outside their confirmed viewing history. The larger
+vision includes character relationships, who/why questions, bookmarked moments
+and theories, and a shared catch-up boundary for someone who is behind.
+First candidate scope: evidence-backed completed-episode catch-ups for a small
+supported collection, with explicit abstention when evidence is insufficient.
+
+Next: choose the supported collection, evidence source and curated versus
+retrieval-assisted approach; settle privacy, provider and cost choices before
+implementation. Highest episode number alone cannot establish what was seen;
+skipped and incomplete episodes need explicit handling. Mid-episode answers
+require timestamped evidence and reliable position information.
+
+Done when the agreed scope is implemented and evaluated against confirmed
+viewing boundaries, skipped/incomplete episodes, missing evidence and spoiler
+attempts, with inspectable sources and clear unsupported-content behavior.
+Any phone/TV/provider acceptance requires explicit user sign-off.
+
+Recording complete: proposal and backlog diffs reviewed;
+`git diff --check -- docs/backlog.md docs/superpowers/specs/2026-11-23-story-so-far-proposal.md`
+exited 0. Documentation only; no application tests, builds or device checks run.
+
+### 35. Investigate intermittent OpenSubtitles search-result focus
+
+On 2026-11-25, `npm run check -- --summarize` exited 1 after 254 browser
+tests passed. The OpenSubtitles search-and-download test at
+`tests/browser/opensubtitles.spec.ts:392` found the result button without
+focus. The isolated retry
+`npm run test:browser -- tests/browser/opensubtitles.spec.ts -g 'search and download keep focus'`
+exited 0 with one pass. Reproduce the focus loss under suite load, determine
+whether app focus or the test is responsible, and verify repeated browser runs.
+
+## Branch integration verification — 2026-11-25
+
+- `npm ci` exited 0 with dependency warnings.
+- `npm run check:turbo` exited 0 with 23 cache checks passed.
+- `npx turbo run check:types lint check:format test build:web bundle:phone --summarize`
+  exited 0 with six successful tasks and 349 unit tests passed.
+- `npm run check:turbo -- --warm` exited 0 with all six cacheable tasks warm.
+- `npm run check -- --summarize` with the local .NET 6 SDK exited 1 at
+  browser verification as recorded in #35. Native verification reported
+  1,120 Direct HTTP checks and 37 policy/bounds checks passed.
+- `npm run test:direct` initially exited 1 because the Direct web server
+  could not find `dotnet`. With `DOTNET_BIN` set to the local .NET 6 SDK,
+  the retry exited 0 with all 62 tests passed.
+- `git diff main --check` exited 0.

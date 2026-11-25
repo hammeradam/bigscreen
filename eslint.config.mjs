@@ -17,10 +17,11 @@ export default [
     ignores: [
       "node_modules/**",
       "dist/**",
+      "dist-phone/**",
+      ".turbo/**",
       "artifacts/**",
       ".local/**",
       ".superpowers/**",
-      "dist-phone/**",
       "native/**/bin/**",
       "native/**/obj/**",
       "native/**/res/app/**",

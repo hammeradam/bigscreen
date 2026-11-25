@@ -1,10 +1,12 @@
 name: Quality
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
   desktop:
     runs-on: ubuntu-latest
+    env:
+      CI: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,15 +18,45 @@ jobs:
           dotnet-version: 6.0.428
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - uses: actions/cache@v4
+      - name: Restore Turbo task cache
+        id: turbo-cache
+        uses: actions/cache/restore@v4
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-node26-${{ hashFiles('package-lock.json', 'turbo.json') }}-${{ github.sha }}
           restore-keys: |
             turbo-${{ runner.os }}-node26-${{ hashFiles('package-lock.json', 'turbo.json') }}-
-      - run: npm run check
+      - name: Verify cache boundaries and output restoration
+        run: npm run check:turbo
+      - name: Run automated checks
+        run: npm run check -- --summarize
+      - name: Verify warm cache execution
+        run: npm run check:turbo -- --warm
+      - name: Save Turbo task cache
+        if: steps.turbo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .turbo/cache
+          key: ${{ steps.turbo-cache.outputs.cache-primary-key }}
+      - name: Record cache restore result
+        if: always()
         env:
-          CI: "true"
+          CACHE_HIT: ${{ steps.turbo-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.turbo-cache.outputs.cache-matched-key }}
+        run: |
+          mkdir -p .turbo
+          node --input-type=module -e 'import {writeFileSync} from "node:fs"; writeFileSync(".turbo/cache-restore.json", JSON.stringify({exactHit:process.env.CACHE_HIT,matchedKey:process.env.CACHE_KEY},null,2))'
+          printf 'Turbo cache exact hit: %s; restored key: %s\n' "$CACHE_HIT" "$CACHE_KEY" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Turbo cache evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: turbo-cache-evidence
+          include-hidden-files: true
+          path: |
+            .turbo/cache-verification*.json
+            .turbo/cache-restore.json
+            .turbo/runs/*.json
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

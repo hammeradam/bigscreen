@@ -188,7 +188,8 @@ npm run check
 `check` uses Turborepo to run independent TypeScript, React Hooks/Query lint, formatting, unit tests and web builds concurrently. Native checks finish before the browser suites, which run sequentially to avoid sharing test-output directories or racing .NET builds. It does not sign, install, or contact a TV. Native checks and Direct browser tests use `DOTNET_BIN` when set, then the local `.local/dotnet6/dotnet` SDK if present, otherwise `dotnet` on PATH. CI installs .NET SDK 6.0.428 directly. Individual commands are `check:types`, `lint`, `check:format`, `test`, `test:browser`, `test:direct`, and `test:native`. Release-only commands (`build:tv`, `release:manifest`, `release:check`, `release:verify`) are never part of `check`.
 
 Turborepo is integrated as a single-package workspace; npm and the source layout
-stay the same. `npm run build` caches the checked TV bundle in `dist/`, and
+stay the same. `npm run build` runs type checking alongside the cached TV bundle
+in `dist/`, and
 `npm run build:phone` caches the phone bundle in `dist-phone/`. Repeated builds
 inside the browser and Direct workflows reuse these outputs. Missing output
 files are restored from the cache. The raw `build:web` and `bundle:phone` scripts
@@ -203,6 +204,30 @@ through to the uncached checks. `VITE_*` variables and `.env*` files invalidate
 bundle caches. Use `npx turbo run check:types lint check:format test build:web
 bundle:phone --force` to rerun cached tasks, or append `-- --dry=json` to
 `npm run check` to inspect its task graph without executing it.
+
+`npm run check:turbo` verifies cache boundaries in a disposable snapshot. It
+checks actual bundle imports against declared inputs, unrelated-edit stability,
+source/config/environment invalidation, cold and warm builds, and byte-identical
+restoration after deleting generated outputs. It never changes active source or
+build output. TV bundling excludes `src/phone`; phone bundling watches its own
+source and shared `src/platform` code. The broad type check remains required by
+`npm run build` and the browser-check graph, without invalidating bundles for
+unrelated test or phone-only edits. Lint and format caches track their actual
+source/configuration file types rather than documentation.
+
+After `npm run check`, run `npm run check:turbo -- --warm` to require actual cache
+hits for all six cacheable tasks in the current checkout. This mode fails on a
+cold task and never runs browser/native suites. Use the same environment as the
+check run, including `CI`. Reports are written to `.turbo/cache-verification.json`
+and `.turbo/cache-verification-warm.json`.
+
+The Quality workflow runs both verification modes, saves/restores the task
+cache, and uploads `turbo-cache-evidence` containing verification reports, Turbo
+run summaries and the restored cache key. To validate reuse across runners, run
+the workflow twice on the same commit (manual dispatch is supported), inspect
+the second run's restored key and task summaries, and confirm both warm audits
+pass. Local verification does not establish hosted cache reuse.
+
 See [Turbo's single-package guide](https://turborepo.dev/docs/guides/single-package-workspaces).
 
 Unit checks cover directional navigation, media URL validation and IndexedDB persistence. Browser checks cover remote navigation, list persistence after reload, search, modal containment, settings, mocked authenticated TMDB access, episodes and playback/progress using a local CC0 MP4 fixture. The browser suite uses isolated storage and no real TMDB credentials. It also verifies the production IIFE and cancellation of the next-episode countdown.
