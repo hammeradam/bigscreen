@@ -147,7 +147,9 @@ public sealed class VidyHlsRelay : IDisposable
         bool acquired=false;
         try
         {
-            acquired=await slots.WaitAsync(0,timeout.Token).ConfigureAwait(false);if(!acquired)return new(429,"application/octet-stream",Array.Empty<byte>());
+            // Seeking and separate audio/video can overlap fragment downloads.
+            // Wait within the request deadline instead of rejecting normal bursts.
+            await slots.WaitAsync(timeout.Token).ConfigureAwait(false);acquired=true;
             var address=current.Resources[index];
             for(int redirect=0;redirect<=3;redirect++)
             {

@@ -49,6 +49,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 27  | Validate faster, smoother held seeking on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-fast-forward.md); not installed |
 | 28  | Validate saved OpenSubtitles restore on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-opensubtitles-continue.md); real provider and account quota |
 | 29  | Repair resume seek confirmation, retry initialization and Vidy fallback timestamp parsing | M | Playback reliability | [Investigation and reproductions](reviews/2026-11-22-continue-watching-investigation.md) |
+| 30 | Validate Vidy overlapping-download repair on the TV | S | Playback reliability | User report 2026-11-25 |
 
 
 
@@ -1181,3 +1182,12 @@ Verification:
   `git diff --check -- package.json package-lock.json turbo.json
   .github/workflows/quality.yml .gitignore README.md docs/backlog.md`: exit 0.
   CI workflow configuration was inspected locally; no hosted Actions run is claimed.
+
+### 30. Vidy playback 429 acceptance
+
+Local relay repair and automated verification completed 2026-11-25; see
+[implementation evidence](reviews/2026-11-25-vidy-429.md). Overlapping fragments
+now wait within the existing deadline while retaining two active downloads.
+No TV installation performed. After an authorized deployment, verify repeated
+seeking and uninterrupted Vidy playback. Close only with explicit user sign-off.
+TV diagnostics were unavailable, so the original incident's source is unconfirmed.
