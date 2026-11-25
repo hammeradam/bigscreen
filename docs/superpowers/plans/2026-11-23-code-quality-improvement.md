@@ -296,7 +296,7 @@ criterion. Each extraction is a separate commit with its own focused checks.
       publication effects, consuming immutable snapshots and native-ready events.
       Keep C's intent owner and navigation store authoritative. Test publication on
       startup/reconnect, current catalog scope and no stale progress overwrite.
-- [ ] **Player:** extract `src/features/playback/useSubtitleSession.ts` from
+- [x] **Player:** extract `src/features/playback/useSubtitleSession.ts` from
       `Player.tsx`, owning saved restore, staging, cancellation and selection. Keep
       media/stream retry ownership in existing hooks; test menu-open cancellation,
       replacement, missing saved track and failure without consuming stale selection.
@@ -317,6 +317,8 @@ criterion. Each extraction is a separate commit with its own focused checks.
       SDK machine, `npm run build:direct`. Record physical checks as pending.
 
 **I/App evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
+
+**I/Player evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
 
 ## J. Close verification gaps and establish a trustworthy baseline — P2, R9
 
