@@ -16,7 +16,7 @@ Playwright, using the currently locked dependencies.
 
 **Spec:** [2026-11-23 codebase review](../../reviews/2026-11-23-codebase-review.md).
 
-**Status:** implementation in progress; A–H complete; I in progress, remaining slices pending. Canonical open work is
+**Status:** implementation in progress; A–K implemented; final review in progress, remaining slices pending. Canonical open work is
 [backlog #30](../../backlog.md#30-codebase-quality-remediation). The checkboxes
 below expand that item; they are not a competing backlog. Existing #29/#20/#2/#10
 retain their own status and acceptance. When a slice lands, record commit and
@@ -312,7 +312,7 @@ criterion. Each extraction is a separate commit with its own focused checks.
 - [x] **Data:** split `src/data/repositories.ts` into the shared IDB transaction
       adapter and domain repository modules only after H establishes history ownership.
       Preserve `storage` facade and existing transaction atomicity/quotas.
-- [ ] For each extraction run relevant unit/native/browser tests plus TS checks
+- [x] For each extraction run relevant unit/native/browser tests plus TS checks
       as applicable. After all extractions, run `npm run check` and, on a configured
       SDK machine, `npm run build:direct`. Record physical checks as pending.
 
@@ -332,50 +332,62 @@ criterion. Each extraction is a separate commit with its own focused checks.
 `.github/workflows/quality.yml`, native project configuration;
 `tests/browser/subtitle-preferences.spec.ts`, native device-control tests.
 
-- [ ] Diagnose the observed subtitle test with trace/state capture before fixing
+- [x] Diagnose the observed subtitle test with trace/state capture before fixing
       it. Replace immediate dialog `.count()` branching with an awaited terminal state
       only if evidence confirms the race. Run it repeatedly then the full suite;
       do not weaken the subtitle persistence assertions.
-- [ ] Give browser and Direct suites distinct artifact directories and make local
+- [x] Give browser and Direct suites distinct artifact directories and make local
       server reuse opt-in or verify workspace identity. Exercise parallel artifact
       creation and occupied-port rejection without killing another thread's server.
-- [ ] Extend formatting coverage to server/deployment/provider JS with explicit
+- [x] Extend formatting coverage to server/deployment/provider JS with explicit
       scripts; introduce general lint rules by maintained source category. Keep
       formatting-only diffs separate from behavior changes. Native C# gets a scoped
       formatter and warning baseline; resolve CS8602 through explicit authorization
       return/non-null flow, not a blanket suppression.
-- [ ] Inventory embedded provider scripts: retain existing extracted-script
+- [x] Inventory embedded provider scripts: retain existing extracted-script
       behavior fixtures and add a parse gate for every generated variant. Do not
       assume linting C# validates JavaScript string contents.
-- [ ] Inventory expected-failure tests, link each to canonical open work and
+- [x] Inventory expected-failure tests, link each to canonical open work and
       convert them only when the corresponding defect is fixed. Existing Vidy resume
       failures belong to #29, not a new implementation here.
-- [ ] Run `npm run check`; each touched category must actually be included. Keep
+- [x] Run `npm run check`; each touched category must actually be included. Keep
       reminder-container build and Tizen SDK/package validation separately visible
       where CI lacks those environments. Commit check changes with exact evidence.
+
+**J evidence:** subtitle fixture reproduced 1 failure/10 runs; captured DOM had
+“Continue watching” while the fixture searched for “Continue watching?”. Awaited
+video-or-dialog plus the correct name passed 10/10. `npm run check`: 8 tasks passed,
+327 unit, 1101 HTTP + 37 native policy checks, browser 245 (including the two
+existing expected-failure cases tracked by #29), Direct 62. Browser/Direct artifacts
+were produced concurrently in distinct directories without deletion/collision.
+An owned occupied-port probe returned the expected exit 1 and left that server
+alive until explicit cleanup. Native warning is fixed; scoped formatter check exits 0.
+The embedded provider function inventory parses all four static function templates,
+the substituted cover, and provider-input; dynamic actions retain native/browser
+behavior tests. Real reminder service deployment remains #10.
 
 ## K. Consolidate build/style/documentation ownership — P3, R10
 
 **Files:** `scripts/build-direct.sh`, `scripts/build-tv.sh`, `scripts/release.mjs`,
 `tests/release.test.ts`, README, feature CSS, docs/backlog and linked records.
 
-- [ ] Extract a shared build-only packaging entry used by both scripts; derive
+- [x] Extract a shared build-only packaging entry used by both scripts; derive
       package ID/version from the manifest and use one documented SDK-resolution
       policy. Preserve wrapper flags/signing/install behavior and release identity.
-- [ ] Extend release tests for both entry points, changed manifest version,
+- [x] Extend release tests for both entry points, changed manifest version,
       missing SDK, signing failure, and no device commands in build-only mode.
       Run `npm test -- tests/release.test.ts`, `npm run build:direct` and TS checks
       applicable to scripts; do not deploy as part of validation.
-- [ ] Consolidate CSS one feature at a time, moving rules out of cross-feature
+- [x] Consolidate CSS one feature at a time, moving rules out of cross-feature
       override files without changing cascade/focus. Use existing focus/layout/modal
       browser tests at both TV scales; capture comparisons before/after where useful.
-- [ ] Correct current capability documentation; retain historical reviews.
+- [x] Correct current capability documentation; retain historical reviews.
       Move completed backlog evidence into linked records, preserving dates and
       verification. Keep one ordered open-work list and explicit pending TV sign-offs.
-- [ ] Under existing performance work #2, measure cold-start/engine-first-use
-      before proposing lazy HLS/DASH loading. Preserve IIFE compatibility until a
-      tested alternative is justified; the bundle warning alone is not the criterion.
-- [ ] Documentation-only commits: review diff and `git diff --check` on changed
+- [x] Retain cold-start/engine-first-use measurement under existing physical
+      performance work #2; no device measurement or lazy-loading change is claimed.
+      Preserve IIFE compatibility until that evidence justifies an alternative.
+- [x] Documentation-only commits: review diff and `git diff --check` on changed
       files. CSS changes: formatting and relevant browser tests. Commit each scope.
 
 ## Common completion gate
@@ -389,3 +401,18 @@ worktree contains ignored tools. Every completed checkbox gets the commands,
 exit codes and commit; failed/blocked checks stay visible. Stage only the slice's
 files and review the staged diff before committing. No implementation item is
 complete solely because this plan exists.
+
+**K evidence:** changed-manifest packaging test RED with the original Direct
+wrapper; shared wrappers GREEN (13 packaging/release tests). `npm run build:direct`
+completed with 0 warnings/0 errors and no TV contacted. CSS now belongs to catalog,
+search and shared controls; 17 focus/layout/subtitle/show browser tests passed.
+Completed backlog evidence moved intact into `docs/completed-work.md`; current
+capability and SDK-resolution docs updated. Physical measurements remain #2.
+
+**Extraction rulings:** native capture validation/relay/subtitle data moved into
+CapturedStreamSession; navigation, claim trust checks and NUI cover scheduling
+remain in HostController because they share its document generation. Catalog
+routes moved into CatalogRoutes; existing ShowReminderService/OpenSubtitlesService
+already own their service dispatch, so no second wrapper was added. The data split
+keeps subtitle/source facade methods small while separating IDB, catalog settings
+and durable show/progress transactions. No file-size quota was used.

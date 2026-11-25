@@ -20,7 +20,7 @@
     "release:verify": "node scripts/release.mjs verify",
     "test:direct": "npm run build && npm run build:phone && playwright test --config playwright.direct.config.ts",
     "check:types": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
-    "check:format": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx,mjs,html}\" \"scripts/*.mjs\" \"*.{json,ts,mjs}\" \".github/**/*.yml\"",
+    "check:format": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx,mjs,html}\" \"scripts/*.mjs\" \"*.{json,ts,mjs}\" \".github/**/*.yml\" \"server/**/*.ts\" \"deployment/**/*.yaml\" \"native/CineSphere.Direct/res/*.js\"",
     "lint": "eslint . --max-warnings 0",
     "test:native": "node scripts/check-native.mjs",
     "check": "turbo run check:types lint check:format test check:browsers",
@@ -28,7 +28,8 @@
     "reminders:check": "node server/reminders/main.ts --check",
     "build:web": "vite build && node scripts/finalize-build.mjs",
     "bundle:phone": "vite build --config vite.phone.config.ts",
-    "check:browsers": "npm run test:browser && npm run test:direct"
+    "check:browsers": "npm run test:browser && npm run test:direct",
+    "check:format:native": "node scripts/check-native-format.mjs"
   },
   "keywords": [],
   "author": "",

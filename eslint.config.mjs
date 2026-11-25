@@ -2,6 +2,16 @@ import babelParser from "@babel/eslint-parser";
 import reactHooks from "eslint-plugin-react-hooks";
 import query from "@tanstack/eslint-plugin-query";
 
+const correctness = {
+  "no-constant-condition": ["error", { checkLoops: false }],
+  "no-dupe-args": "error",
+  "no-duplicate-case": "error",
+  "no-fallthrough": "error",
+  "no-unreachable": "error",
+  "no-unsafe-finally": "error",
+  "use-isnan": "error",
+  "valid-typeof": "error",
+};
 export default [
   {
     ignores: [
@@ -10,7 +20,11 @@ export default [
       "artifacts/**",
       ".local/**",
       ".superpowers/**",
-      "native/**",
+      "dist-phone/**",
+      "native/**/bin/**",
+      "native/**/obj/**",
+      "native/**/res/app/**",
+      "native/**/res/phone/**",
     ],
   },
   {
@@ -29,8 +43,17 @@ export default [
     },
     plugins: { "react-hooks": reactHooks, "@tanstack/query": query },
     rules: {
+      ...correctness,
       ...query.configs.recommended.rules,
     },
+  },
+  {
+    files: [
+      "scripts/**/*.mjs",
+      "*.mjs",
+      "native/CineSphere.Direct/res/provider-input.js",
+    ],
+    rules: correctness,
   },
   {
     files: ["**/*.tsx"],

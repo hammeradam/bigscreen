@@ -322,7 +322,12 @@ test("external subtitle toggles persist per title and override the global defaul
     await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
     await page.locator('[data-focus="hero-details"]').click();
     await page.locator('[data-focus="details-play"]').click();
-    if (await page.getByRole("dialog", { name: "Continue watching?" }).count())
+    const resume = page.getByRole("dialog", {
+      name: "Continue watching",
+      exact: true,
+    });
+    await expect(page.locator("video").or(resume)).toBeVisible();
+    if (await resume.isVisible())
       await page
         .getByRole("button", { name: "Start over", exact: true })
         .click();
