@@ -44,5 +44,30 @@ internal static class ProviderProgressCases
         f.Server.SetAppMode(); f.Server.ReportProviderPlayback(new HostPlayback(true, false, 999, 7200, false));
         records = await f.Json(await f.Send("/tv/provider-progress", tv: true), check);
         check(records[0].GetProperty("seconds").GetDouble() == 125, "late provider readings after returning to the app cannot overwrite progress");
+
+        long now = 1000;
+        var surface = new HostCases.Surface(new List<string>());
+        var host = new HostController(surface, surface, f.Server, new HostCases.Scheduler(), "helper", _ => { }, () => now);
+        host.Initialize();
+        host.PageLoaded(HostController.AppUrl);
+        f.Server.SetProviderContext(context with { LaunchId = "launch-2" });
+        const string url = "https://www.vidy.st/movie/550?nativeStream=1";
+        host.OpenProvider(url, "launch-2");
+        host.PageLoaded(url);
+        void ReportPosition(double time) => host.ReportMessage(System.Text.Json.JsonSerializer.Serialize(
+            new { kind = "playback", generation = host.State.Generation, present = true, playing = true, time, duration = 7200 }));
+
+        ReportPosition(0.155);
+        records = await f.Json(await f.Send("/tv/provider-progress", tv: true), check);
+        check(records[0].GetProperty("seconds").GetDouble() == 125, "covered capture startup cannot overwrite saved provider progress");
+        phone = await f.Json(await f.Send("/api/state", token: token), check);
+        check(phone.GetProperty("playback").GetProperty("time").GetDouble() == 0.155, "covered capture still reports live phone playback");
+
+        now += 95000;
+        host.Drain();
+        ReportPosition(12);
+        records = await f.Json(await f.Send("/tv/provider-progress", tv: true), check);
+        check(records[0].GetProperty("seconds").GetDouble() == 12, "visible provider fallback saves progress after the capture cover expires");
+        host.Dispose();
     }
 }

@@ -32,7 +32,10 @@ public interface IHostChrome
 public interface IUiScheduler { IDisposable Schedule(TimeSpan delay, Action action); }
 // Playback read from the provider page. Present is false when the page exposes
 // no top-level video (for example, when it failed over to a cross-origin frame).
-public sealed record HostPlayback(bool Present, bool Playing, double Time, double Duration, bool Muted);
+public sealed record HostPlayback(bool Present, bool Playing, double Time, double Duration, bool Muted)
+{
+    public bool PersistProgress { get; init; } = true;
+}
 public sealed record HostNowPlaying(string Title, string? Poster, string Type, int? Season, int? Episode, string? EpisodeTitle, bool HasNext);
 // Published by the app just before it opens a provider. It is activated only
 // for the launch id it names, so a stale page can never caption a new provider.

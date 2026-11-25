@@ -757,6 +757,15 @@ and Vidy fallback timestamps was integrated. On the updated TV build, verify
 that a saved position survives startup and a playback retry, and that Start over
 starts at zero. See [automated evidence](reviews/2026-11-22-resume-reliability-fix.md).
 
+2026-11-25 live recurrence confirmed on build `9a24375215d09297` (`b7a9e41`).
+A hidden provider startup sample can replace the saved position during library
+bootstrap. The regression reproduced the overwrite and passes with persistence
+disabled while the capture cover is visible. Phone telemetry and visible fallback
+persistence passed in the same native test. Verify the new build on the TV with
+a known Vidy resume position, Start over, and visible fallback. Keep this item
+open until explicit user sign-off. See the
+[live diagnostic and repair evidence](reviews/2026-11-25-continue-watching-follow-up.md#live-recurrence-after-the-november-25-deployment).
+
 
 ### 27. Faster, smoother held seeking acceptance
 

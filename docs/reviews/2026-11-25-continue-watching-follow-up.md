@@ -63,3 +63,51 @@ investigation changed documentation only. `git diff --check` and
   exited 0 with 1,103 integration and 37 policy checks. The existing CS8602
   warning remains.
 - `git diff --check main` and `git diff --cached --check` exited 0.
+
+## Live recurrence after the November 25 deployment
+
+The Samsung TV was reachable over SDB. `sdb devices` listed the QE65S90FATXXH,
+and `sdb -s 192.168.1.87:26101 forward tcp:19376 tcp:9376` exited 0.
+Read-only GETs of `/tv/build`, `/tv/status`, `/tv/diagnostics` and
+`/tv/provider-progress` with `curl -fsS --max-time 4 -H 'X-CineSphere-TV: 1'`
+all returned JSON. Removed the forward with
+`sdb -s 192.168.1.87:26101 forward --remove tcp:19376` (exit 0).
+`/tv/build` identified `9a24375215d09297` from `b7a9e41`, which
+includes the previous Continue Watching repair. Native and app heartbeats
+were current.
+
+The previous run finished at 2039.728 seconds (33:59.728) in a Vidy stream
+whose duration was 2912.159 seconds. In the current run, the host's stored
+provider progress for an episode with that duration was 0.155458 seconds
+at 20:57:44.647 UTC. The stream was captured at 20:57:44.812 UTC and the app
+player reported playing from zero at 20:57:47.553 UTC. Local web storage and
+the launch's requested resume point were unavailable in this snapshot.
+
+The captured-stream app waits for its library bootstrap before claiming the
+stream. Bootstrap imports newer native provider progress over a matching
+external-provider entry. A sample from the covered page can therefore replace
+a previous position before the app sets up its seek. The host now sends those
+samples to the phone for live playback state without persisting them while the
+capture cover is visible. The visible provider fallback can save progress again
+as soon as the cover closes.
+
+The open TV check is to resume a Vidy episode with a known, nonzero saved
+position, verify the saved position survives the covered handoff, and test a
+visible fallback and Start over. Physical acceptance remains open.
+
+### Verification
+
+- `npm ci --ignore-scripts` exited 0 with TypeScript peer dependency warnings.
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run test:native`
+  exited 134 before the fix at “covered capture startup cannot overwrite saved
+  provider progress.” After the fix it exited 0 with 1,126 Direct HTTP
+  integration checks and 37 native policy/bounds checks. The same regression
+  verifies live phone playback and persistence after cover expiry.
+- `npm test` exited 0 with 349 tests in 61 files.
+- `npm run test:browser -- tests/browser/vidy-resume.spec.ts` exited 0 with
+  8 tests passed.
+- `DIRECT_DOTNET='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run build:direct`
+  exited 0. Web and phone bundles built, native checks passed again, and the
+  Release Tizen package compiled with zero warnings and zero errors. Vite
+  reported its web chunk-size warning. The new build was not installed.
+- `git diff --check` and `git diff --cached --check` exited 0.

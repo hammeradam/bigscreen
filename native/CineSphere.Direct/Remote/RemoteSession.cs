@@ -165,7 +165,7 @@ public sealed class RemoteSession : IDisposable
         {
             if (mode != "provider")
                 return;
-            if (activeContext != null) ProviderProgress?.Invoke(activeContext, value);
+            if (value.PersistProgress && activeContext != null) ProviderProgress?.Invoke(activeContext, value);
             playback = value.Present
                 ? new { playing = value.Playing, time = Math.Max(0, value.Time), duration = Math.Max(0, value.Duration), muted = value.Muted }
                 : null;

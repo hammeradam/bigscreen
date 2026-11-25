@@ -398,7 +398,11 @@ public sealed class HostController : IDisposable
                 return;
             }
             pendingResume = null;
-            remote.ReportProviderPlayback(new HostPlayback(true, playing, time, duration, muted));
+            // Capture can play a hidden preview before handing off to the app.
+            remote.ReportProviderPlayback(new HostPlayback(true, playing, time, duration, muted)
+            {
+                PersistProgress = !providerCoverShown
+            });
         }
         catch (JsonException) { }
     }
