@@ -300,7 +300,7 @@ criterion. Each extraction is a separate commit with its own focused checks.
       `Player.tsx`, owning saved restore, staging, cancellation and selection. Keep
       media/stream retry ownership in existing hooks; test menu-open cancellation,
       replacement, missing saved track and failure without consuming stale selection.
-- [ ] **Phone:** move `createController` into `src/phone/core/controller.ts` with
+- [x] **Phone:** move `createController` into `src/phone/core/controller.ts` with
       injected transport/storage/clock/visibility ports. `useRemote.ts` becomes the
       React subscription/lifecycle adapter. Preserve queue, seek and gesture modules;
       exercise disconnect/stop/visibility during pending pair/seek operations.
@@ -319,6 +319,8 @@ criterion. Each extraction is a separate commit with its own focused checks.
 **I/App evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
 
 **I/Player evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
+
+**I/Phone evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
 
 ## J. Close verification gaps and establish a trustworthy baseline — P2, R9
 
