@@ -1,0 +1,451 @@
+# Completed work archive
+
+Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
+are historical evidence; physical acceptance remains in the open backlog.
+
+## Completed build repair — 2026-11-06
+
+Added explicit System imports to DeviceControls.cs and TizenDeviceControls.cs; the Tizen project does not enable implicit imports. Initial TV build reproduced CS0246/CS0103. Verification: `npm run build` exited 0. `TIZEN_CLI=/Users/hammeradam/tizen-studio/tools/ide/bin/tizen SDB_CLI=/Users/hammeradam/tizen-studio/tools/sdb npm run build:tv -- --connect 192.168.1.87:26101 --device QE65S90FATXXH` exited 0: 831 HTTP integration checks and 29 native checks passed, package built with zero warnings/errors, signed, installed and launched. Automated endpoint verified build `aab5b850554c823f`, native tick age 24 ms and app heartbeat age 283 ms. Physical TV acceptance remains pending explicit user sign-off; no physical acceptance check marked passed.
+
+## Completed observed provider progress — 2026-11-07
+
+Implemented the former exact-provider-resume engineering item using actual
+seek-bar observations, without requiring undocumented provider events. Native
+and browser verification and installed build identity are in the
+[implementation record](reviews/2026-11-07-observed-provider-progress.md).
+Physical acceptance stays in item 1.
+
+## Completed automated test check — 2026-11-07
+
+User-requested test check: `npm run check` exited 0. Type checking, lint,
+formatting, production and phone builds passed; 218 unit tests, 143 browser
+tests, 58 Direct-host tests, 870 direct HTTP integration checks and 29 native
+policy/bounds checks passed. No failing tests or code repairs were needed.
+Physical TV, phone and provider acceptance was not performed or marked passed.
+
+## Completed Continue Watching and following UI repair — 2026-11-07
+
+Fixed resume-dialog spacing/hierarchy and hour formatting, Manage focus and
+scroll visibility, and followed-show button/status layout. Removed the
+reminder-service setup UI as requested. `npm run check` exited 0: types, lint,
+formatting and builds passed; 218 unit tests, 146 browser tests, 58 Direct-host
+tests, 870 HTTP integration checks and 29 native checks passed. See the
+[repair and verification record](reviews/2026-11-07-continue-watching-ui-repair.md).
+Physical acceptance remains pending; no device checks marked passed.
+
+## Completed show icon controls — 2026-11-07
+
+Follow/Unfollow now uses outline/filled heart icons; Reminders uses bell/bell-off
+icons. Accessible labels, pressed states and focus/hover labels are retained.
+`npm run check:types`, `npm run lint`, `npm run check:format`, `npm test` (218),
+`npm run build`, and `npm run test:browser -- --output=/tmp/bigscreen-icons-isolated-results`
+(147) all exited 0. `git diff --check` exited 0. See the
+[icon refinement record](reviews/2026-11-07-continue-watching-ui-repair.md#icon-refinement--2026-11-07).
+No physical acceptance check marked passed.
+
+## Completed show glyph centering and focus retention — 2026-11-07
+
+Removed inherited SVG text-spacing margins from show icon buttons and retained
+focus while toggles save using guarded, aria-disabled controls. Glyph center
+checks pass at 1080p/4K. `npm run check:types`, `npm run lint`,
+`npm run check:format`, `npm test` (218), `npm run build`, and
+`npx playwright test tests/browser/show-tracking.spec.ts tests/browser/ui-refinement.spec.ts --output=/tmp/bigscreen-show-focus-final`
+(21) all exited 0. `git diff --check` exited 0. See the
+[repair record](reviews/2026-11-07-continue-watching-ui-repair.md#glyph-centering-and-toggle-focus--2026-11-07).
+No physical acceptance check marked passed.
+
+## Completed show icon alignment correction — 2026-11-07
+
+Moved heart/bell controls into the Play/My List action row, matched button
+heights and removed popovers. Episode status stays below. Verified 1080p/4K
+with larger text. `npm run check:types`, `npm run lint`, `npm run check:format`,
+`npm test` (218), `npm run build`, and
+`npm run test:browser -- --output=/tmp/bigscreen-icon-align-final` (148)
+all exited 0. `git diff --check` exited 0. See the
+[correction record](reviews/2026-11-07-continue-watching-ui-repair.md#same-row-alignment-correction--2026-11-07).
+No physical acceptance check marked passed.
+
+## Completed Home spotlight artwork — 2026-11-07
+
+Increased artwork height, narrowed the content column, removed image dimming
+and localized the readability gradients. `npm run build`,
+`npx prettier --check src/styles/features-shell.css` and `git diff --check`
+exited 0. The isolated three-file Playwright run exited 0: 33 tests passed,
+including 1080p/4K layout and Home focus navigation. See the
+[verification record](reviews/2026-11-07-home-spotlight.md) for the exact browser
+command and initial infrastructure failures. Physical TV appearance remains
+unsigned; existing design acceptance in item 7 stays open.
+
+Home spotlight follow-up complete: set minimum height to the requested 75vh.
+Build, CSS formatting and diff checks exited 0; the focused Playwright command
+in the linked spotlight record exited 0 with 4 tests passed at 1080p/4K.
+Physical TV acceptance remains pending.
+
+## Completed VidSrc feasibility investigation — 2026-11-07
+
+Found and tested stream extraction and independent HLS playback for one movie.
+Browser evidence: 30.03-second sample, 271 decoded frames, successful seek to
+20.000213 seconds. See the [record](reviews/2026-11-07-vidsrc-stream-investigation.md).
+Production integration remains item 11; this is not TV/provider acceptance.
+
+## Completed VidLink DASH implementation — 2026-11-08
+
+User-authorized implementation is complete. The launch/generation-bound DASH
+handoff, bounded in-memory media relay, source expiry/cancellation, codec gate,
+SRT-to-WebVTT conversion, progress/resume/Next and VidLink fallback are implemented.
+`npm run check` exited 0: 235 unit, 169 browser and 58 Direct-host tests;
+956 HTTP integration and 37 native policy checks passed. The final live caption
+fix passed 2 focused browser tests; `npm run build:direct` then exited 0 with
+956 HTTP checks and zero Tizen target compile warnings/errors.
+`git diff --check` exited 0. The live production script captured the MPD and
+11 WebVTT languages; the real relay served video/audio init and media fragments
+with HTTP 200. See the [implementation record](reviews/2026-11-08-vidlink-native.md)
+and [completed plan](superpowers/plans/2026-11-08-vidlink-native.md).
+The development package was built but not installed or launched. Physical HEVC
+picture/audio, controls, subtitles, quality, seeking, expiry and fallback
+acceptance remain in item 14; no device/provider check is marked passed.
+
+## Completed playback source diagnostics — 2026-11-08
+
+The user-authorized implementation is complete. Native-derived provider and
+transport, capture/claim/error/release transitions, decoded/presented frame
+counters, dimensions and final position are retained in a separate bounded
+journal history. Metrics retain their observation timestamp after release.
+No source URLs, raw errors, cookies or launch IDs enter the record.
+`npm run check` exited 0: 237 unit, 169 browser, 58 Direct-host tests,
+972 native HTTP checks and 37 policy checks passed; types/lint/format/builds
+passed. `npm run build:direct` exited 0 with zero Tizen compile warnings/errors;
+`git diff --check` exited 0. One independent-review finding was fixed and
+verified RED→GREEN. See the [completed plan](superpowers/plans/2026-11-08-playback-diagnostics.md)
+and [implementation record](reviews/2026-11-08-playback-diagnostics.md).
+
+The development package was built, signed and installed on QE65S90FATXXH as
+build `298c3eb216b978b9` with `tizen install`; it was not launched, so the
+previous app session stopped. The last pre-install play cannot be attributed:
+the installed build at that time (`4bd339c3f86a5717`) predates the new record.
+Its journal shows `ProviderOpen` at 21:08:43.759 UTC, `PageLoaded` at
+21:08:49.679 and `ReturnToApp` at 21:08:51.313; the newest progress entry is
+`movie:1596275` at 0 s of 6162.2 s, updated 21:08:49.788 UTC, with no provider
+or transport field. The update was launched and `/tv/build` reported
+`298c3eb216b978b9`; live `/tv/diagnostics.current.playback` now reports
+`provider: vidlink`, `transport: dash` at stage `CaptureRequested`
+(21:23:05.442 and 21:23:29.653 UTC). No `Captured`, `Claimed` or frame stage
+was present at inspection, so completed capture/decoded video is still
+unproven. Monitored capture/frame verification remains under item 14. No
+physical/provider check is marked passed.
+
+## Completed Movy/Vidy investigation — 2026-11-12
+
+Research completed; runtime and installed TV unchanged. Published embed contract,
+live movie 1080p/2160p decoding, episode 1080p decoding, Hungarian subtitle fetch,
+foreign-origin 403 and current MAP rejection are documented in the
+[findings](reviews/2026-11-12-movy-vidy-investigation.md). Commands and browser
+observations are recorded there. Documentation-link assertions and
+`git diff --check -- docs/backlog.md docs/reviews/2026-11-12-movy-vidy-investigation.md`
+exited 0. Product suites were not rerun for this documentation-only change.
+The proposed remaining work stays in item 15; physical TV/provider acceptance
+remains unverified and requires explicit user sign-off.
+
+## Completed Vidy native integration — 2026-11-12
+
+The approved design and inline plan are implemented. Vidy selection, progress
+identity/resume, fresh highest-quality capture, bounded native fMP4 HLS relay,
+subtitle claims, app controls and provider-scoped one-shot web fallback are
+present. One independent review found source/caption races; each was reproduced
+with a failing regression and fixed. Muted production capture/relay probes
+independently decoded two 4K samples and sought after provider closure; Dune
+supplied 24 valid WebVTT captions including Hungarian. These are desktop
+observations, not accepted TV/provider tests.
+
+Final `npm run check` exited 0: types/lint/format/builds, 247 unit, 176 browser,
+58 Direct-host tests, 1003 native HTTP and 37 policy/bounds checks passed.
+The strengthened five capture regressions also passed separately.
+`npm run build:direct` exited 0 with zero Tizen warnings/errors, producing the
+default-signed development TPK. `git diff --check` and documentation assertions
+passed. See the [full evidence and limitations](reviews/2026-11-12-vidy-native.md).
+No TV installation or launch occurred. The initial delivery preserved workspace changes without committing them;
+the subsequently authorized main merge is recorded below. The remaining ordered work
+is physical acceptance in item 15.
+
+## Completed local Vidy merge — 2026-11-12
+
+At the user's request, committed the Vidy integration and its required provider/
+diagnostic prerequisites as `524b9c4`, then fast-forwarded main with
+`git merge --ff-only feat/vidy-native` (exit 0). The exact integration tree passed
+`npm run check` (exit 0): 247 unit, 176 browser, 58 Direct-host, 1003 native HTTP
+and 37 policy checks, plus types/lint/format/builds. Post-merge `npm test` exited
+0 with 247 tests passed. `git diff --check` exited 0. All five unrelated
+seek-preview/UI files were restored byte-for-byte and remain uncommitted.
+No remote is configured; nothing was pushed, installed or launched on TV.
+Physical Vidy acceptance remains open in item 15.
+
+## Completed stutter diagnostic instrumentation — 2026-11-13
+
+`observeStreamDiagnostics` now samples waiting/stalled/seeking/seeked immediately
+and retains buffering until playback resumes. A network `stalled` event with
+healthy buffered playback remains playing. Native validation accepts distinct
+Buffering/Seeking stages through the existing bounded, launch-scoped journal.
+No URLs or raw errors were added. Regression covers low-ready-state seeks,
+waiting persistence, recovery and listener cleanup; native regression covers
+acceptance of the new stages. Both regressions failed before implementation.
+
+Verification: `npx vitest run tests/playback-diagnostics.test.ts` exited 0
+(3 passed); `npm test` exited 0 (260 passed); `npm run test:native` exited 0
+(1009 integration and 37 policy/bounds checks; existing CS8602 warning in
+NetworkDeviceControls.cs:93); `npm run check:types`,
+`npx eslint src/lib/playbackDiagnostics.ts tests/playback-diagnostics.test.ts --max-warnings 0`,
+`npx prettier --check src/lib/playbackDiagnostics.ts tests/playback-diagnostics.test.ts`
+and `git diff --check` exited 0. Temporary SDB forwarding was removed.
+No installation, playback interruption or physical acceptance occurred.
+This closes the instrumentation work only; diagnosis/reproduction stays in #18.
+
+## Completed Vidy native handoff repair — 2026-11-13
+
+TV diagnostics showed Vidy/HlsFmp4 CaptureRejected at generation 10, attempt 4.
+A fresh muted production capture of tv:84773:2:5 reproduced native registration
+failing with `Unsupported Vidy address`: its manifest is hosted on the existing
+moon CDN, but all 613 init/media references use `emptytower.top`. The native
+relay now permits that exact observed host in both resource validation and
+connection handling. Existing HTTPS, public-IP, path, redirect, byte/concurrency
+and expiry bounds remain. No wildcard or arbitrary-host fallback was added.
+The capture script's playlist-host rules were unchanged.
+
+Regression tests reproduce fragment-host registration and host-controller
+CaptureRejected before the fix; after the fix they verify opaque rewrite,
+fragment fetch, return to the app and rejection of deceptive/unknown hosts.
+
+Verification commands and results:
+
+- `npm run test:native`: exit 0; 1014 integration and 37 policy/bounds checks.
+  The RED run failed on Unsupported Vidy address as expected. Existing CS8602
+  in NetworkDeviceControls.cs:93 remains in the Direct test project.
+- `node /tmp/bigscreen-vidy-fixed-production.mjs`: exit 0. Actual production
+  capture and C# relay, provider context closed before independent playback;
+  muted decode 3840×1600, 53 frames at 2.014 s, seek advanced to 21.004 s,
+  seven HTTP 200 responses, no fatal hls.js errors. This is desktop evidence.
+- `npx playwright test tests/browser/vidy-capture.spec.ts tests/browser/vidy-handoff.spec.ts`:
+  exit 0, 7 passed.
+- `npm run build:direct`: exit 0; final Tizen build 0 warnings/0 errors.
+- `git diff --check`: exit 0.
+
+Signed with `bigscreen` after preserving the previous signed package under
+artifacts/rollback. Signature check and embedded-manifest equality check passed
+for build `ed8b54784a66974d`. `node scripts/release.mjs install --signed
+<absolute signed package path> --device QE65S90FATXXH` exited 0, reporting
+`Tizen application is successfully installed.` Installation closed the running
+session; the app was not launched. Temporary SDB forwarding was removed.
+Physical Vidy picture/audio, highest quality, sustained playback and controls
+acceptance remain in #15 and require explicit user sign-off. No TV playback
+check is marked passed by this repair.
+
+## Completed Vidy false startup timeout repair — 2026-11-14
+
+2026-11-14: TV build ed8b54784a66974d handed off Vidy at 3840×1600,
+then emitted StartupTimeout exactly 30 seconds after claim at position 28.039 s.
+Both exposed frame counters stayed zero. User explicitly confirmed moving
+picture and sound before the error. Startup required positive frame
+counters, unlike DASH. The watchdog now clears on a playing event with video
+dimensions; actual decoded/presented counters remain separate diagnostic
+evidence. Merely loading dimensions without playing still times out.
+This sign-off confirms picture/sound only, not sustained playback acceptance.
+
+
+Verification for the startup repair:
+
+- `npx playwright test tests/browser/vidy-startup.spec.ts` before the fix: exit 1,
+  real video with zero exposed counters hit the false startup error.
+- `npx playwright test tests/browser/vidy-startup.spec.ts tests/browser/vidy-handoff.spec.ts tests/browser/audio-tracks.spec.ts`:
+  exit 0, 7 passed. Covers zero-counter real playback surviving the deadline
+  even after pausing, metadata without playback still timing out, handoff and
+  audio selection. Uses local muted video, not provider media.
+- `npm test`: exit 0, 260 passed.
+- `npm run check:types`, targeted ESLint with `--max-warnings 0`, targeted
+  Prettier check and `git diff --check`: exit 0.
+- `npm run build:direct`: exit 0; 1014 native integration checks and final
+  Tizen build 0 warnings/0 errors.
+
+Preserved previous signed package and manifest under artifacts/rollback, signed
+with bigscreen, verified signature and exact embedded-manifest equality for
+build `5cddeb48b24a96c5`. `node scripts/release.mjs install --signed
+<absolute signed package path> --device QE65S90FATXXH` exited 0 with successful
+installation. App was not launched. User should reopen Vidy and check playback
+beyond 30 seconds; this remains part of #15, not marked accepted.
+
+## Completed Vidy host-policy repair — 2026-11-14
+
+2026-11-14: build 5cddeb48b24a96c5 records Vidy CaptureRequested at
+23:05:35 UTC and CaptureRejected at 23:05:39 UTC (attempt 2, generation 4).
+No app claim or video dimensions were recorded for this attempt. Inspect a
+fresh muted capture for movie:687163 and reproduce the native rejection before
+changing validation. Distinct from the repaired zero-counter startup timeout.
+
+2026-11-14 scope update: user requested allowing all hosts rather than adding
+individual CDNs. Supersedes the per-host patch approach for this item. Accept
+HTTPS resources named by the captured Vidy playlist, retain /vd/ path rules,
+DNS-to-public-IP validation and pinned connections, redirect revalidation,
+opaque registered IDs and existing limits. Capture must likewise accept a fresh
+observed playlist from a new CDN. Test unknown CDN names and local-address
+blocking before rebuilding/installing. No arbitrary URL proxy endpoint.
+
+
+Implementation and verification for the host-policy repair:
+
+Fresh muted capture of Project Hail Mary (movie:687163) reproduced registration
+rejection: its 1566 init/media references use greenkite.top, unlike the earlier
+episode's emptytower.top. The user then requested allowing all hosts. Both
+VidyCapture and VidyHlsRelay now accept new HTTPS media hostnames instead of a
+fixed CDN list. They remain scoped to observed /vd/ playlists and their
+registered resources; no caller can supply an arbitrary URL to the HTTP relay.
+Native DNS answers are filtered to supported public IPs and pinned for the
+connection; literal local addresses are rejected during registration as well.
+Redirects repeat URI and connection checks. Existing expiry, size, concurrency,
+no-cookie, authorization and generation/claim rules remain. This supersedes
+the per-CDN approach of the 2026-11-13 repair; its historical record is retained.
+
+- `npm run test:native`: new arbitrary-CDN regression failed before the policy
+  change; final exit 0, 1025 integration and 37 policy/bounds checks. Tests cover
+  new playlist/fragment hosts, redirect to a new host, real localhost DNS
+  rejection, private literal/IPv6 rejection, credentials/HTTP/port rejection,
+  opaque claims and no arbitrary upstream URL parameter. Existing CS8602
+  warning remains in NetworkDeviceControls.cs:93 in the Direct test project.
+- `npx playwright test tests/browser/vidy-capture.spec.ts`: new-host capture
+  failed before the script fix (5 passed/1 failed). Final combined command
+  `npx playwright test tests/browser/vidy-capture.spec.ts tests/browser/vidy-handoff.spec.ts tests/browser/vidy-startup.spec.ts`
+  exited 0 with 10 passed.
+- `node /tmp/bigscreen-hailmary-fixed-production.mjs` with the final native
+  relay: exit 0; fresh actual capture, provider context closed, independent
+  muted decode 3832×2152, 53 frames at 2.013 s, seek advanced to 21.004 s,
+  seven HTTP 200 responses, no fatal hls.js errors. Captured valid English
+  WebVTT (126035 characters). These are desktop observations.
+- `npm run build:direct`: exit 0, 1025 integration checks; final Tizen build
+  0 warnings and 0 errors.
+- `npm run check:types`, targeted ESLint (`--max-warnings 0`), targeted Prettier
+  check and `git diff --check`: exit 0.
+
+Preserved the previous signed package/manifest, signed with bigscreen, checked
+signature and exact embedded-manifest equality for build `6d851860aaa5be82`.
+`node scripts/release.mjs install --signed <absolute signed package path>
+--device QE65S90FATXXH` exited 0 with successful installation. App was not
+launched. Temporary SDB forwarding was removed. Reopen the movie with Vidy;
+physical movie playback/subtitle acceptance remains in #15, pending user sign-off.
+
+
+2026-11-14 search-ranking verification also found diagnostics work still open:
+`npm test` exited 1 (266 passed, one failure: `uses current TV mode to distinguish
+a closed provider from web fallback`); `npm run check:types` and `npm run build`
+exited 1 with TS2554 in `tests/phone-diagnostics.test.ts:116–117` (three arguments
+passed to a function accepting one or two). These diagnostics files were not
+changed by the search-ranking task. Resolve within this existing diagnostics item.
+
+## Completed companion diagnostics — 2026-11-14
+
+TV and phone logs, categorized errors, live player details and resolution,
+metrics freshness, errors-only filtering and safe JSON export are implemented.
+`npm test` passed 267 tests; `npm run test:native` passed 1035 HTTP and 37 policy
+checks; combined phone browser run passed 60 tests, with the 2 diagnostics
+tests passing again after review fixes. Types, targeted ESLint/Prettier and
+`git diff --check` passed. `npm run build:direct` succeeded with final Tizen
+0 warnings/0 errors. See [exact commands and evidence](reviews/2026-11-14-companion-diagnostics.md).
+The intermediate red test/TS2554 recorded above is resolved. No TV contacted.
+
+## Completed early Skip intro — 2026-11-14
+
+Skip intro is now visible before the intro starts and remains available until
+its end. Early activation jumps directly to the validated end. Automatic focus
+occurs on intro entry, with manual navigation preserved. Scoped review found
+no actionable issues. `npm test` exited 0 (271 passed);
+`npx playwright test tests/browser/skip-intro.spec.ts` exited 0 (14 passed).
+Types, lint, targeted formatting, build and `git diff --check` exited 0.
+[Exact commands and results](superpowers/plans/2026-11-14-early-skip-intro.md).
+No TV installation or acceptance occurred; remaining acceptance stays in #23.
+
+### Continue Watching investigation — completed 2026-11-22
+
+Autonomous investigation complete: two controlled browser reproductions show
+unconfirmed resume seeks and retry initialization can lose the saved position;
+source inspection also found Vidy's timestamp is not parsed by native fallback
+resume enforcement. Runtime behavior unchanged. The targeted browser run exited 0
+with 24 ordinary passes and 2 documented expected failures; 18 unit tests, types,
+scoped lint/format and whitespace checks passed. Exact commands, limits and
+recommended fixes are in [the investigation record](reviews/2026-11-22-continue-watching-investigation.md).
+New implementation work is #29; physical acceptance remains #26.
+
+## Completed Turborepo integration — 2026-11-22
+
+Implemented the incremental single-package approach: pinned Turbo 2.11.13 with
+npm 11.17.0 metadata, cached checks and web/phone bundles with declared inputs
+and outputs, ignored local cache, GitHub Actions cache persistence and README
+command guidance. Native checks precede the sequential browser suites and always
+execute. Packaging, signing, deployment, release manifests and reminder jobs stay
+outside caching. Independent review found no actionable issues.
+
+Verification:
+- `npm install --save-dev --save-exact turbo@2.11.13`: exit 0; 2 packages added,
+  0 audit vulnerabilities; existing TypeScript peer-dependency warnings.
+- `npm ls turbo --depth=0`: exit 0, turbo@2.11.13.
+- `npm run check -- --dry=json`: exit 0; eight tasks, browser aggregator depends
+  on both bundles and uncached native checks; no release/device tasks.
+- `npm run check`: exit 0; eight successful tasks, 281 unit tests, 242 browser
+  tests, 60 Direct browser tests, 1084 native HTTP and 37 policy/bounds checks.
+  Nested TV and phone builds reported cache hits. Existing expected-failure
+  resume reproductions were retained; no physical-device check was performed.
+- `npx turbo run check:types lint check:format test build:web bundle:phone`:
+  subsequent exit 1 as concurrent work under #29 added `resume-seek.test.ts`
+  (5 failures, 281 passes). The changed input correctly missed cache. These
+  unrelated source/test edits were preserved; this is not a current all-green
+  claim for the moving shared checkout.
+- `npx turbo run build:web bundle:phone`: exit 0 in the checkout and again in
+  a temporary source snapshot used to avoid concurrent edits during cache probes.
+- `python3 /tmp/bigscreen-turbo-verify.py` in `/tmp/bigscreen-turbo-stable`:
+  exit 0. Verified task ordering, uncached native/browser tasks, release exclusion,
+  hits for types and both bundles; source/shared-protocol, public asset,
+  tsconfig, finalizer, native contract, `.env*` and `VITE_*` hash invalidation;
+  exact restoration of temporary inputs. Removed generated bundle directories
+  in the snapshot, ran `npx turbo run build:web bundle:phone --output-logs=hash-only`
+  (exit 0, three cache hits), and compared every restored file by SHA-256:
+  identical TV output (8 files) and phone output (4 files).
+- `npx prettier --check package.json package-lock.json turbo.json
+  .github/workflows/quality.yml`: exit 0, all matched files use Prettier style.
+  `git diff --check -- package.json package-lock.json turbo.json
+  .github/workflows/quality.yml .gitignore README.md docs/backlog.md`: exit 0.
+  CI workflow configuration was inspected locally; no hosted Actions run is claimed.
+
+## Codebase quality remediation
+
+Review and planning completed 2026-11-23 against `e167e51`. Implementation
+was authorized on 2026-11-23; slice A is complete (native 1091 + 37, Direct 61 passed); B complete (body-stage RED→GREEN; unit 284, Direct 61); C complete (8 unit, 17 browser regressions, Direct 61); D complete (unit 301, native 1100 + 37, Direct 61); E complete (311 unit, recovery browser 1, native 1100 + 37, Direct 62); F/G complete (321 unit, native 1101 + 37, show browser 7); H complete (322 unit, show browser 7, Direct 62; one query/read over 100 samples); I–K implemented; partial independent review findings addressed (full check 327 unit, browser 245, Direct 62; native 1101 + 37; build-only Tizen package succeeded).
+Physical pause/wake acceptance remains pending. The [review](reviews/2026-11-23-codebase-review.md) records evidence
+and limitations; the [fix plan](superpowers/plans/2026-11-23-code-quality-improvement.md)
+contains subordinate implementation steps, not a separate project backlog.
+Existing work #29 (resume), #20 (fatal playback overlay), #2 (TV performance),
+#10 (reminder deployment) and physical acceptance stays with its existing owner.
+
+Recommended priorities within this item:
+
+- **P1:** distinguish host sleep from phone revocation; retain HTTP deadlines
+  through body consumption; cancel stale cast/return preparation.
+- **P2:** bound live-stream lifetime/resources; decode phone/Direct responses;
+  define recoverable reminder batch conflicts and renew worker leases during
+  slow fetches; stabilize episode-history queries; extract native capture, app
+  handover and player subtitle orchestration; close check/fixture coverage gaps.
+- **P3:** consolidate build-only packaging and source-of-truth documentation;
+  consolidate feature CSS ownership with visual regression checks.
+
+Done when the plan's regressions and relevant package scripts pass, structural
+changes preserve protocol/storage compatibility, and verification evidence is
+recorded per slice. Native/device behavior is not accepted without explicit
+physical sign-off. Physical acceptance is tracked in backlog #1.
+
+Review evidence: types/lint/format passed; 281 unit and 1121 native checks
+passed; web and phone builds and the clean 60-test Direct suite passed.
+The browser suite had one unresolved
+subtitle-test failure (241 passed); its clean isolated rerun passed. Full command
+results, probe source and validation limits are in the linked review.
+
+2026-11-25 final verification and findings are recorded in the
+[implementation plan](superpowers/plans/2026-11-23-code-quality-improvement.md#final-verification-2026-11-25).
+
+The integration with local main preserved its Vidy resume parsing and IndexedDB
+retry fix. `CI=true npm run check` exited 0 with eight successful tasks,
+349 unit tests, 1,120 native HTTP checks, 37 native policy checks, 255 browser
+tests, and 62 Direct tests. `git diff --cached --check` exited 0.

@@ -21,8 +21,7 @@ public sealed class HostController : IDisposable
     private readonly Action<HostTrace> diagnostics;
     private readonly string clickScript;
     private readonly Func<long> clock;
-    private readonly DashRelay streamRelay;
-    private readonly VidyHlsRelay vidyRelay;
+    private readonly CapturedStreamSession captures;
     private readonly PlaybackDiagnosticSession playbackDiagnostics;
     private readonly PressLatch okPress = new();
     private readonly CursorIdle cursorIdle;
@@ -40,14 +39,6 @@ public sealed class HostController : IDisposable
     // The native cover is raised before the provider loads so no provider pixel
     // is ever visible ahead of it. It is separate from the page-owned overlay.
     private bool providerCoverShown;
-    // Captured subtitle text lives only in memory for the current provider
-    // session. It is cleared when a provider opens or the host disposes, never
-    // journaled, and only the trusted app document may claim it.
-    private readonly Dictionary<string, string> capturedSubtitles = new(StringComparer.Ordinal);
-    private int capturedSubtitleBytes;
-    // Subtitle text is embedded in a JS evaluation, not HTML, so escaping
-    // quotes and control characters is sufficient and labels stay readable.
-    private static readonly JsonSerializerOptions StreamJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private int resumeAttempts;
     private int pendingEvaluations, x, y;
     private bool active = true, videoPending, hardwareVideo, disposed;
@@ -69,8 +60,7 @@ public sealed class HostController : IDisposable
         this.clickScript = clickScript;
         this.diagnostics = diagnostics;
         this.clock = clock ?? (() => Environment.TickCount64);
-        this.streamRelay = streamRelay ?? new DashRelay();
-        this.vidyRelay = vidyRelay ?? new VidyHlsRelay();
+        captures = new CapturedStreamSession(streamRelay ?? new DashRelay(),vidyRelay ?? new VidyHlsRelay());
         this.playbackDiagnostics = new PlaybackDiagnosticSession(playbackDiagnostics);
         cursorIdle = new CursorIdle(this.clock);
         cursorMotion = new CursorMotion(this.clock);
@@ -303,99 +293,36 @@ public sealed class HostController : IDisposable
         }
         catch (JsonException) { }
     }
+    private void AcceptCapture(Func<(string Payload, PlaybackTransport Transport)?> capture)
+    {
+        try {
+            var result = capture();
+            if (result == null) return;
+            playbackDiagnostics.Capture(result.Value.Transport,generation);
+            ReturnToApp(ReturnUrl + "&streamReturn=1");
+            pendingStream = result.Value.Payload;
+            pendingStreamAt = clock();
+        } catch (ArgumentException) {
+            playbackDiagnostics.Mark(PlaybackStage.CaptureRejected,generation);
+            streamCaptureEnabled=false;
+            HideCover();
+            surface.Evaluate(StreamCapture.CoverScript + "(0)");
+        }
+    }
     private void ReportStreamCapture(string message)
     {
         if (!active || mode != HostMode.ProviderActive || !streamCaptureEnabled || documentUrl != providerUrl || new Uri(providerUrl!).Host != "vidsrc.buzz" || message.Length > 7_000_000) return;
-        try
-        {
-            using var parsed = JsonDocument.Parse(message);
-            var root = parsed.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("generation", out var gen) || gen.ValueKind != JsonValueKind.Number || !gen.TryGetInt64(out long observed) || observed != generation ||
-                !root.TryGetProperty("base", out var b) || b.ValueKind != JsonValueKind.String ||
-                !root.TryGetProperty("playlist", out var p) || p.ValueKind != JsonValueKind.String) return;
-            var playlist = p.GetString() ?? "";
-            var address = b.GetString() ?? "";
-            if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host != "vidsrc.buzz" || uri.Port != 443 || uri.UserInfo.Length != 0 || uri.AbsolutePath != "/_stream" ||
-                playlist.Length > 1_000_000 || !playlist.StartsWith("#EXTM3U") || !playlist.Contains("#EXTINF:") || !playlist.Contains("#EXT-X-ENDLIST") || Regex.IsMatch(playlist, @"#EXT-X-(KEY|MAP|BYTERANGE|MEDIA|STREAM-INF):")) return;
-            var variants = new List<JsonElement>();
-            if (root.TryGetProperty("variants", out var quality))
-            {
-                if (quality.ValueKind != JsonValueKind.Array || quality.GetArrayLength() > 8) return;
-                int total = 0;
-                foreach (var variant in quality.EnumerateArray())
-                {
-                    if (!ValidStreamVariant(variant, out int length) || (total += length) > 2_000_000) return;
-                    variants.Add(variant);
-                }
-            }
-            var payload = JsonSerializer.Serialize(new { launchId = streamLaunchId, playlist, @base = address, variants, subtitles = capturedSubtitles.Keys.OrderBy(x => x, StringComparer.Ordinal).ToArray() }, StreamJson);
-            playbackDiagnostics.Capture(PlaybackTransport.Hls, generation);
-            ReturnToApp(ReturnUrl + "&streamReturn=1");
-            pendingStream = payload;
-            pendingStreamAt = clock();
-        }
-        catch (JsonException) { }
+        AcceptCapture(() => captures.ReportStreamCapture(message,generation,streamLaunchId));
     }
     private void ReportVidyCapture(string message)
     {
         if (!active || mode != HostMode.ProviderActive || !streamCaptureEnabled || documentUrl != providerUrl || new Uri(providerUrl!).Host != "www.vidy.st" || message.Length > 1_100_000) return;
-        try
-        {
-            using var parsed = JsonDocument.Parse(message); var root = parsed.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("generation", out var gen) || gen.ValueKind != JsonValueKind.Number || !gen.TryGetInt64(out long observed) || observed != generation ||
-                !root.TryGetProperty("manifest", out var manifest) || manifest.ValueKind != JsonValueKind.String ||
-                !root.TryGetProperty("base", out var address) || address.ValueKind != JsonValueKind.String) return;
-            VidyHlsPlaylist[]? playlists=null;
-            if(root.TryGetProperty("playlists",out var bundle))
-            {
-                if(bundle.ValueKind!=JsonValueKind.Array||bundle.GetArrayLength()!=2)throw new ArgumentException("Invalid Vidy bundle");
-                var children=new List<VidyHlsPlaylist>();
-                foreach(var child in bundle.EnumerateArray())
-                {
-                    if(child.ValueKind!=JsonValueKind.Object||!child.TryGetProperty("base",out var childBase)||childBase.ValueKind!=JsonValueKind.String||!child.TryGetProperty("manifest",out var childManifest)||childManifest.ValueKind!=JsonValueKind.String)throw new ArgumentException("Invalid Vidy child");
-                    children.Add(new VidyHlsPlaylist(childBase.GetString()??"",childManifest.GetString()??""));
-                }
-                playlists=children.ToArray();
-            }
-            var registration = vidyRelay.Register(manifest.GetString() ?? "", address.GetString() ?? "", streamLaunchId ?? "",playlists);
-            var payload = JsonSerializer.Serialize(new { launchId = streamLaunchId, provider = "vidy", transport = playlists==null?"hls-fmp4":"hls", hls = new { url = "http://127.0.0.1:9376" + registration.Path }, subtitles = capturedSubtitles.Keys.OrderBy(x => x, StringComparer.Ordinal).ToArray() }, StreamJson);
-            playbackDiagnostics.Capture(playlists==null?PlaybackTransport.HlsFmp4:PlaybackTransport.Hls, generation);
-            ReturnToApp(ReturnUrl + "&streamReturn=1"); pendingStream = payload; pendingStreamAt = clock();
-        }
-        catch (JsonException) { }
-        catch (ArgumentException)
-        {
-            playbackDiagnostics.Mark(PlaybackStage.CaptureRejected, generation); streamCaptureEnabled = false; HideCover();
-            surface.Evaluate(StreamCapture.CoverScript + "(0)");
-        }
+        AcceptCapture(() => captures.ReportVidyCapture(message,generation,streamLaunchId));
     }
     private void ReportDashCapture(string message)
     {
         if (!active || mode != HostMode.ProviderActive || !streamCaptureEnabled || documentUrl != providerUrl || new Uri(providerUrl!).Host != "vidlink.pro" || message.Length > 1_100_000) return;
-        try
-        {
-            using var parsed = JsonDocument.Parse(message);
-            var root = parsed.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("generation", out var gen) || gen.ValueKind != JsonValueKind.Number || !gen.TryGetInt64(out long observed) || observed != generation ||
-                !root.TryGetProperty("manifest", out var manifest) || manifest.ValueKind != JsonValueKind.String ||
-                !root.TryGetProperty("base", out var address) || address.ValueKind != JsonValueKind.String) return;
-            var registration = streamRelay.Register(manifest.GetString() ?? "", address.GetString() ?? "", streamLaunchId ?? "");
-            var payload = JsonSerializer.Serialize(new { launchId = streamLaunchId, transport = "dash", provider = "vidlink", dash = new { url = "http://127.0.0.1:9376" + registration.Path, codecs = registration.Codecs }, subtitles = capturedSubtitles.Keys.OrderBy(x => x, StringComparer.Ordinal).ToArray() }, StreamJson);
-            playbackDiagnostics.Capture(PlaybackTransport.Dash, generation);
-            ReturnToApp(ReturnUrl + "&streamReturn=1");
-            pendingStream = payload;
-            pendingStreamAt = clock();
-        }
-        catch (JsonException) { }
-        catch (ArgumentException)
-        {
-            // An unsupported MPD stays in the provider immediately, rather than
-            // leaving the loading cover up until the capture deadline expires.
-            playbackDiagnostics.Mark(PlaybackStage.CaptureRejected, generation);
-            streamCaptureEnabled = false;
-            HideCover();
-            surface.Evaluate(StreamCapture.CoverScript + "(0)");
-        }
+        AcceptCapture(() => captures.ReportDashCapture(message,generation,streamLaunchId));
     }
     private void ReleaseStream(string message)
     {
@@ -406,65 +333,18 @@ public sealed class HostController : IDisposable
             if (parsed.RootElement.ValueKind == JsonValueKind.Object && parsed.RootElement.TryGetProperty("launchId", out var launch) && launch.ValueKind == JsonValueKind.String && launch.GetString() == streamLaunchId)
             {
                 playbackDiagnostics.Release(generation);
-                streamRelay.Clear();
-        vidyRelay.Clear();
-                capturedSubtitles.Clear();
-                capturedSubtitleBytes = 0;
+                captures.Clear();
             }
         }
         catch (JsonException) { }
     }
-    private static bool ValidStreamVariant(JsonElement value, out int length)
-    {
-        length = 0;
-        if (value.ValueKind != JsonValueKind.Object ||
-            !value.TryGetProperty("playlist", out var p) || p.ValueKind != JsonValueKind.String ||
-            !value.TryGetProperty("base", out var b) || b.ValueKind != JsonValueKind.String ||
-            !value.TryGetProperty("codecs", out var c) || c.ValueKind != JsonValueKind.String) return false;
-        string text = p.GetString() ?? "", address = b.GetString() ?? "", codecs = c.GetString() ?? "";
-        length = text.Length;
-        if (length > 1_000_000 || !text.StartsWith("#EXTM3U") || !text.Contains("#EXTINF:") || !text.Contains("#EXT-X-ENDLIST") || Regex.IsMatch(text, @"#EXT-X-(KEY|MAP|BYTERANGE|MEDIA|STREAM-INF):") ||
-            address.Length > 4096 || !Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host != "vidsrc.buzz" || uri.Port != 443 || uri.UserInfo.Length != 0 || uri.AbsolutePath != "/_stream" ||
-            !Regex.IsMatch(codecs, @"\A[a-zA-Z0-9., -]{1,120}\z")) return false;
-        foreach (var field in new[] { "width", "height", "bandwidth" })
-            if (!value.TryGetProperty(field, out var n) || n.ValueKind != JsonValueKind.Number || !n.TryGetInt32(out int number) || number < 1 || number > (field == "bandwidth" ? 100_000_000 : 8192)) return false;
-        if (value.TryGetProperty("videoRange", out var range) && (range.ValueKind != JsonValueKind.String || !(range.GetString() is "SDR" or "PQ" or "HLG"))) return false;
-        return true;
-    }
+
     private void ReportStreamSubtitle(string message)
     {
         if (!active || mode != HostMode.ProviderActive || !streamCaptureEnabled || documentUrl != providerUrl || message.Length > 1_100_000) return;
-        try
-        {
-            using var parsed = JsonDocument.Parse(message);
-            var root = parsed.RootElement;
-            if (root.ValueKind != JsonValueKind.Object ||
-                !root.TryGetProperty("generation", out var gen) || gen.ValueKind != JsonValueKind.Number || !gen.TryGetInt64(out long observed) || observed != generation ||
-                !root.TryGetProperty("label", out var labelValue) || labelValue.ValueKind != JsonValueKind.String ||
-                !root.TryGetProperty("text", out var textValue) || textValue.ValueKind != JsonValueKind.String) return;
-            var label = ValidSubtitleLabel(labelValue.GetString());
-            var text = textValue.GetString();
-            if (label == null || text == null || text.Length > 262144 || !text.StartsWith("WEBVTT", StringComparison.Ordinal)) return;
-            if (capturedSubtitles.ContainsKey(label) || capturedSubtitles.Count >= 64 || capturedSubtitleBytes + text.Length > 4_194_304) return;
-            capturedSubtitles[label] = text;
-            capturedSubtitleBytes += text.Length;
-        }
-        catch (JsonException) { }
+        captures.ReportStreamSubtitle(message,generation,streamLaunchId);
     }
-    private static string? ValidSubtitleLabel(string? value)
-    {
-        if (value == null) return null;
-        var label = value.Trim();
-        int points = 0;
-        foreach (var rune in label.EnumerateRunes())
-        {
-            if (Rune.IsControl(rune)) return null;
-            points++;
-        }
-        if (points < 1 || points > 64) return null;
-        if (string.Equals(label, "Off", StringComparison.OrdinalIgnoreCase) || string.Equals(label, "Upload", StringComparison.OrdinalIgnoreCase)) return null;
-        return label;
-    }
+
     private void ClaimSubtitle(string message)
     {
         if (ProviderMode || !active || !IsAppDocument(documentUrl)) return;
@@ -476,8 +356,8 @@ public sealed class HostController : IDisposable
                 !root.TryGetProperty("launchId", out var launchValue) || launchValue.ValueKind != JsonValueKind.String ||
                 !root.TryGetProperty("label", out var labelValue) || labelValue.ValueKind != JsonValueKind.String) return;
             if ((launchValue.GetString() ?? "") != streamLaunchId) return;
-            if (!capturedSubtitles.TryGetValue(labelValue.GetString() ?? "", out var text)) return;
-            var detail = JsonSerializer.Serialize(new { label = labelValue.GetString(), text }, StreamJson);
+            var detail = captures.Subtitle(labelValue.GetString() ?? "");
+            if (detail == null) return;
             surface.Evaluate("window.dispatchEvent(new CustomEvent('cinesphere-subtitle',{detail:" + detail + "}))");
         }
         catch (JsonException) { }
@@ -714,10 +594,7 @@ public sealed class HostController : IDisposable
             return;
         if (!CursorPolicy.Allowed(url))
             return;
-        streamRelay.Clear();
-        vidyRelay.Clear();
-        capturedSubtitles.Clear();
-        capturedSubtitleBytes = 0;
+        captures.Clear();
         var providerUri = new Uri(url);
         var timestampParameter = providerUri.Host == "www.vidy.st" ? "progress" : "startAt";
         var timestamp = Regex.Match(providerUri.Query, @"(?:^|[?&])" + timestampParameter + @"=([0-9]+)(?:&|$)");
@@ -944,15 +821,13 @@ public sealed class HostController : IDisposable
             return;
         Trace(HostStage.Terminate);
         disposed = true;
-        streamRelay.Clear();
-        vidyRelay.Clear();
+        captures.Clear();
         generation++;
         pendingEvaluations = 0;
         videoPending = false;
         active = false;
         HideCover();
-        capturedSubtitles.Clear();
-        capturedSubtitleBytes = 0;
+
         foreach (var ticket in deferred)
             ticket.Dispose();
         deferred.Clear();

@@ -18,10 +18,12 @@ const season = z.object({
 });
 export async function fetchShowSchedule(
   seriesId: number,
-  get: (path: string) => Promise<unknown>,
+  get: (path: string, signal?: AbortSignal) => Promise<unknown>,
+  signal?: AbortSignal,
 ): Promise<ShowSchedule> {
   id.parse(seriesId);
-  const details = series.parse(await get(`/tv/${seriesId}`));
+  signal?.throwIfAborted();
+  const details = series.parse(await get(`/tv/${seriesId}`, signal));
   const numbers = [
     ...new Set(
       details.seasons.map((s) => s.season_number).filter((n) => n > 0),
@@ -31,9 +33,10 @@ export async function fetchShowSchedule(
   await Promise.all(
     [0, 1].map(async () => {
       while (numbers.length) {
+        signal?.throwIfAborted();
         const number = numbers.shift()!;
         const data = season.parse(
-          await get(`/tv/${seriesId}/season/${number}`),
+          await get(`/tv/${seriesId}/season/${number}`, signal),
         );
         episodes.push(
           ...data.episodes.map((e) => ({
@@ -46,6 +49,7 @@ export async function fetchShowSchedule(
       }
     }),
   );
+  signal?.throwIfAborted();
   episodes.sort((a, b) => a.season - b.season || a.number - b.number);
   return {
     seriesId,

@@ -41,3 +41,25 @@ it("rejects partial or mismatched responses rather than committing a baseline", 
     ),
   ).rejects.toThrow();
 });
+it("stops both season workers without starting more seasons after cancellation", async () => {
+  const controller = new AbortController();
+  const paths: string[] = [];
+  await expect(
+    fetchShowSchedule(
+      10,
+      async (path, signal) => {
+        paths.push(path);
+        if (path === "/tv/10")
+          return {
+            seasons: [1, 2, 3, 4].map((season_number) => ({ season_number })),
+          };
+        controller.abort(Error("lease lost"));
+        signal?.throwIfAborted();
+        return { episodes: [] };
+      },
+      controller.signal,
+    ),
+  ).rejects.toThrow("lease lost");
+  expect(paths).not.toContain("/tv/10/season/3");
+  expect(paths).not.toContain("/tv/10/season/4");
+});

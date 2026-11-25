@@ -43,15 +43,8 @@ export async function handleReminderRequest(
         })
         .strict()
         .parse(await body());
-      for (const item of value.follows)
-        repo.follow(
-          token,
-          item.seriesId,
-          item.following,
-          item.remindersEnabled,
-          item.clientRevision,
-        );
-      return json({ items: repo.inbox(token) });
+      const outcomes = repo.sync(token, value.follows);
+      return json({ items: repo.inbox(token), outcomes });
     }
 
     if (path === "/v1/inbox" && request.method === "GET")

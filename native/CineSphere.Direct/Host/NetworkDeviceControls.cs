@@ -23,7 +23,10 @@ public sealed class NetworkDeviceControls : IDeviceControls
     private readonly string tokenPath;
     private readonly string serviceHost;
     public string RemoteStatus { get; private set; } = "idle";
-    public string? LastError { get; private set; }
+    public string? LastError
+    {
+        get; private set;
+    }
     private DeviceVolume? cached;
     private DateTime readAt;
     public NetworkDeviceControls(string dataDirectory, HttpClient? client = null, Action<string>? sendKey = null)
@@ -45,13 +48,15 @@ public sealed class NetworkDeviceControls : IDeviceControls
         request.Headers.Add("SOAPACTION", "\"" + service + "#" + action + "\"");
         request.Content = new StringContent("<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:" + action + " xmlns:u=\"" + service + "\"><InstanceID>0</InstanceID><Channel>Master</Channel>" + args + "</u:" + action + "></s:Body></s:Envelope>", Encoding.UTF8, "text/xml");
         using var response = http.SendAsync(request).GetAwaiter().GetResult();
-        if (!response.IsSuccessStatusCode) throw new IOException(serviceHost + " " + (int)response.StatusCode + " " + response.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+        if (!response.IsSuccessStatusCode)
+            throw new IOException(serviceHost + " " + (int)response.StatusCode + " " + response.Content.ReadAsStringAsync().GetAwaiter().GetResult());
         var document = XDocument.Parse(response.Content.ReadAsStringAsync().GetAwaiter().GetResult());
         return result.Length == 0 ? "" : document.Descendants().First(e => e.Name.LocalName == result).Value;
     }
     public DeviceVolume? Volume()
     {
-        if ((DateTime.UtcNow - readAt).TotalSeconds < 2) return cached;
+        if ((DateTime.UtcNow - readAt).TotalSeconds < 2)
+            return cached;
         readAt = DateTime.UtcNow;
         try
         {
@@ -74,31 +79,38 @@ public sealed class NetworkDeviceControls : IDeviceControls
                 remoteKey(action == "up" ? "KEY_VOLUP" : action == "down" ? "KEY_VOLDOWN" : "KEY_MUTE");
                 return;
             }
-            if (action == "mute") Soap("SetMute", "<DesiredMute>" + (current.Muted ? "0" : "1") + "</DesiredMute>");
-            else Soap("SetVolume", "<DesiredVolume>" + Math.Clamp(current.Level + (action == "up" ? 1 : -1), 0, 100) + "</DesiredVolume>");
+            if (action == "mute")
+                Soap("SetMute", "<DesiredMute>" + (current.Muted ? "0" : "1") + "</DesiredMute>");
+            else
+                Soap("SetVolume", "<DesiredVolume>" + Math.Clamp(current.Level + (action == "up" ? 1 : -1), 0, 100) + "</DesiredVolume>");
             readAt = default;
         }
         catch (Exception ex) { throw new DeviceControlException("Changing TV volume failed: " + ex.Message); }
     }
     private Task<ClientWebSocket>? authorization;
-    public void BeginAuthorization()
+    public Task<ClientWebSocket> BeginAuthorization()
     {
         if (authorization == null || authorization.IsFaulted || authorization.IsCanceled)
             authorization = AuthorizeRemote();
+        return authorization;
     }
     public void PowerOff() => remoteKey("KEY_POWEROFF");
     private void SendRemoteKey(string key)
     {
-        BeginAuthorization();
-        if (!authorization.IsCompleted && File.Exists(tokenPath))
+        var pendingAuthorization = BeginAuthorization();
+        if (!pendingAuthorization.IsCompleted && File.Exists(tokenPath))
         {
-            try { authorization.Wait(500); } catch { /* Report the authorization failure below. */ }
+            try
+            {
+                pendingAuthorization.Wait(500);
+            }
+            catch { /* Report the authorization failure below. */ }
         }
-        if (!authorization.IsCompleted)
+        if (!pendingAuthorization.IsCompleted)
             throw new DeviceControlException("Allow CineSphere Direct in the TV remote-access prompt, then retry the control.");
         try
         {
-            using var socket = authorization.GetAwaiter().GetResult();
+            using var socket = pendingAuthorization.GetAwaiter().GetResult();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             var command = Encoding.UTF8.GetBytes("{\"method\":\"ms.remote.control\",\"params\":{\"Cmd\":\"Click\",\"DataOfCmd\":\"" + key + "\",\"Option\":\"false\",\"TypeOfRemote\":\"SendRemoteKey\"}}");
             socket.SendAsync(new ArraySegment<byte>(command), WebSocketMessageType.Text, true, timeout.Token).GetAwaiter().GetResult();
@@ -116,9 +128,11 @@ public sealed class NetworkDeviceControls : IDeviceControls
         string pinPath = tokenPath + ".certificate";
         socket.Options.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
         {
-            if (certificate == null) return false;
+            if (certificate == null)
+                return false;
             string fingerprint = Convert.ToHexString(SHA256.HashData(certificate.GetRawCertData()));
-            if (File.Exists(pinPath)) return File.ReadAllText(pinPath) == fingerprint;
+            if (File.Exists(pinPath))
+                return File.ReadAllText(pinPath) == fingerprint;
             File.WriteAllText(pinPath, fingerprint);
             return true;
         };
@@ -136,15 +150,25 @@ public sealed class NetworkDeviceControls : IDeviceControls
                 do
                 {
                     frame = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), timeout.Token);
-                    if (frame.MessageType == WebSocketMessageType.Close) throw new IOException("Remote connection closed");
+                    if (frame.MessageType == WebSocketMessageType.Close)
+                        throw new IOException("Remote connection closed");
                     message.Write(buffer, 0, frame.Count);
-                    if (message.Length > 65536) throw new IOException("Remote message too large");
+                    if (message.Length > 65536)
+                        throw new IOException("Remote message too large");
                 } while (!frame.EndOfMessage);
                 using var json = JsonDocument.Parse(message.ToArray());
-                if (!json.RootElement.TryGetProperty("event", out var evt)) continue;
-                if (evt.GetString() == "ms.channel.unauthorized") { if (File.Exists(tokenPath)) File.Delete(tokenPath); throw new IOException("Remote authorization refused"); }
-                if (evt.GetString() != "ms.channel.connect") continue;
-                if (json.RootElement.TryGetProperty("data", out var data) && data.TryGetProperty("token", out var issued)) File.WriteAllText(tokenPath, issued.ToString());
+                if (!json.RootElement.TryGetProperty("event", out var evt))
+                    continue;
+                if (evt.GetString() == "ms.channel.unauthorized")
+                {
+                    if (File.Exists(tokenPath))
+                        File.Delete(tokenPath);
+                    throw new IOException("Remote authorization refused");
+                }
+                if (evt.GetString() != "ms.channel.connect")
+                    continue;
+                if (json.RootElement.TryGetProperty("data", out var data) && data.TryGetProperty("token", out var issued))
+                    File.WriteAllText(tokenPath, issued.ToString());
                 RemoteStatus = "authorized";
                 return socket;
             }

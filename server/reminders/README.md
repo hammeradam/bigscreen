@@ -57,3 +57,23 @@ Checks: `npm test -- tests/show-service.test.ts tests/show-api.test.ts
 `npm run check:types`. Native credential proxy: `npm run test:native`.
 Deployment, real TMDB credential verification and physical TV/phone sign-off
 remain required before release.
+
+The additive `/v1/sync` response includes `outcomes` for each submitted follow:
+`seriesId`, `status` (`applied`, `ignored`, or `conflict`), effective `following`,
+`remindersEnabled`, and `clientRevision`. One transaction applies the entire
+validated batch; stale/equal-conflicting entries do not block unrelated entries.
+Duplicate entries are evaluated in submitted order. Storage errors roll back
+all changes. PUT retains its 409 behavior. Older clients ignore outcomes; newer
+clients accept old responses without outcomes, but old servers still return
+409 for stale batches. Upgrade the service to enable conflict reconciliation.
+The TV retains local choices until the user adopts server settings or explicitly
+changes a show's setting; retries alone never increment revisions.
+
+While checking, the worker renews the five-minute lease every minute and before
+starting/applying each show. Each show has a four-minute budget, including retries
+and season requests. Losing ownership cancels the active fetch and stops further
+shows; the abandoned show counts as failed. A busy lease returns `skipped: true`
+with zero checks/failures. A show timeout counts as failed and permits subsequent
+shows only while the worker still owns the lease. Renewal and request timers are
+cleared on exit; release is scoped to the owner so it cannot delete a successor's
+lease. No provider or deployment acceptance is implied by the local tests.

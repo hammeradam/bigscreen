@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { ReminderRepository } from "../server/reminders/repository";
 import { runReminderCheck } from "../server/reminders/worker";
 const repos: ReminderRepository[] = [];
@@ -178,4 +178,58 @@ it("uses household calendar days across time zones and DST", async () => {
   );
   expect(repo.inbox(east)).toHaveLength(1);
   expect(repo.inbox(west)).toHaveLength(0);
+});
+
+it("renews during a slow fetch and aborts on lost ownership", async () => {
+  vi.useFakeTimers();
+  const repo = setup();
+  const token = repo.enroll("UTC");
+  repo.follow(token, 10, true, true, 1);
+  repo.follow(token, 11, true, true, 1);
+  let signal: AbortSignal | undefined;
+  let calls = 0;
+  const start = Date.now();
+  const run = runReminderCheck(
+    repo,
+    async (_id, active) => {
+      calls++;
+      signal = active;
+      return new Promise((_, reject) =>
+        active.addEventListener("abort", () => reject(active.reason), {
+          once: true,
+        }),
+      );
+    },
+    new Date(start),
+  );
+  try {
+    await vi.advanceTimersByTimeAsync(180000);
+    expect(
+      Number(repo.db.prepare("SELECT expires FROM leases").get()!.expires),
+    ).toBeGreaterThan(start + 300000);
+    repo.db.prepare("UPDATE leases SET owner='replacement'").run();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(signal?.aborted).toBe(true);
+    expect((await run).failed).toBe(1);
+    expect(calls).toBe(1);
+    expect(repo.db.prepare("SELECT owner FROM leases").get()!.owner).toBe(
+      "replacement",
+    );
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("bounds a show fetch even when the fetch port ignores cancellation", async () => {
+  vi.useFakeTimers();
+  const repo = setup();
+  repo.follow(repo.enroll("UTC"), 10, true, true, 1);
+  const run = runReminderCheck(repo, async () => new Promise(() => {}));
+  try {
+    await vi.advanceTimersByTimeAsync(240000);
+    expect(await run).toMatchObject({ failed: 1, checked: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });

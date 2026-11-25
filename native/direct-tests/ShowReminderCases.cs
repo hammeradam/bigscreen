@@ -12,7 +12,7 @@ static class ShowReminderCases
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Requests.Add(request);
-            var body = request.RequestUri!.AbsolutePath == "/v1/households" ? "{\"token\":\"" + new string('a',64) + "\"}" : "{\"items\":[]}";
+            var body = request.RequestUri!.AbsolutePath == "/v1/households" ? "{\"token\":\"" + new string('a',64) + "\"}" : "{\"items\":[],\"outcomes\":[{\"seriesId\":10,\"status\":\"conflict\",\"clientRevision\":3}]}";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8,"application/json") });
         }
     }
@@ -35,7 +35,8 @@ static class ShowReminderCases
             {
                 var connected=await service.Route("/tv/reminders/connect",JsonSerializer.SerializeToElement(new {origin="https://reminders.example",timezone="UTC"}));
                 check(!JsonSerializer.Serialize(connected).Contains(new string('a',64)),"household credential never enters WebView response");
-                await service.Route("/tv/reminders/sync",JsonSerializer.SerializeToElement(new {follows=Array.Empty<object>()}));
+                var synced = JsonSerializer.SerializeToElement(await service.Route("/tv/reminders/sync",JsonSerializer.SerializeToElement(new {follows=Array.Empty<object>()})));
+                check(synced.GetProperty("outcomes")[0].GetProperty("status").GetString()=="conflict","native proxy preserves additive per-item sync outcomes");
                 check(handler.Requests[1].Headers.Authorization?.Parameter==new string('a',64),"native proxy injects stored credential");
                 check(File.Exists(Path.Combine(directory,"show-reminders.json")),"credential persists privately across host restart");
             }

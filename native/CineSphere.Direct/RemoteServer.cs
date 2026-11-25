@@ -41,6 +41,8 @@ public sealed class RemoteServer : IDisposable, IHostRemote
     private static readonly TimeSpan AddressRefreshInterval = TimeSpan.FromSeconds(30);
     private bool disposed;
     private int activeRequests;
+    private readonly Dictionary<string, int> streams = new();
+    private int streamCount;
     private DateTimeOffset addressesRefreshedAt = DateTimeOffset.MinValue;
     private Task? acceptTask;
 
@@ -115,20 +117,8 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             return false;
         }
     }
-    private async Task<object> CatalogRoute(HttpListenerRequest request)
+    private object LibrarySnapshot()
     {
-        string? authorization = request.Headers["Authorization"];
-        if (!session.IsPaired(authorization))
-            throw new RemoteRequestError(401);
-        if (session.ExpireIfStale(authorization))
-            throw new RemoteRequestError(401);
-        if (!session.Active)
-            throw new RemoteRequestError(503, new { error = "sleeping" });
-        session.Touch(authorization);
-        if (request.HttpMethod != "GET")
-            throw new RemoteRequestError(405);
-        if (request.Url!.AbsolutePath == "/api/catalog/library")
-        {
             lock (gate)
             {
                 var result = library.HasValue ? JsonNode.Parse(library.Value.GetRawText())! : JsonNode.Parse("{\"saved\":[],\"continuing\":[]}")!;
@@ -145,55 +135,6 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                 }
                 return result;
             }
-        }
-        var auth = session.CatalogAuth;
-        if (auth == null || auth.Token.Length == 0 || catalog == null)
-            throw new RemoteRequestError(409, new { error = "catalog" });
-        string path = request.Url!.AbsolutePath;
-        var query = request.QueryString;
-        try
-        {
-            if (path == "/api/catalog/trending")
-                return new { results = await catalog.TrendingAsync(auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false) };
-            if (path == "/api/catalog/search")
-            {
-                string text = (query["q"] ?? "").Trim();
-                if (text.Length is < 1 or > 80)
-                    throw new RemoteRequestError(400);
-                return new { results = await catalog.SearchAsync(text, auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false) };
-            }
-            if (path == "/api/catalog/title")
-            {
-                string type = query["type"] ?? "";
-                if (type is not ("movie" or "tv") || !long.TryParse(query["id"], out long id) || id is < 1 or > 1_000_000_000)
-                    throw new RemoteRequestError(400);
-                var details = await catalog.TitleAsync(type, id, auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false)
-                    ?? throw new RemoteRequestError(404);
-                return new
-                {
-                    summary = details.Summary,
-                    overview = details.Overview,
-                    genres = details.Genres,
-                    runtime = details.Runtime,
-                    seasons = details.Seasons,
-                    following = type == "tv" && IsFollowing(id),
-                    progress = ProgressFor(type, id)
-                };
-            }
-            if (path == "/api/catalog/season")
-            {
-                string type = query["type"] ?? "";
-                if (type is not ("movie" or "tv") || !long.TryParse(query["id"], out long id) || id is < 1 or > 1_000_000_000
-                    || !int.TryParse(query["season"], out int season) || season is < 1 or > 1000)
-                    throw new RemoteRequestError(400);
-                var episodes = await catalog.SeasonAsync(type, id, season, auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false);
-                return new { episodes };
-            }
-            throw new RemoteRequestError(404);
-        }
-        catch (RemoteRequestError) { throw; }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception) { throw new RemoteRequestError(502, new { error = "catalog-unavailable" }); }
     }
     private Dictionary<string, object> ProgressFor(string type, long id)
     {
@@ -233,24 +174,32 @@ public sealed class RemoteServer : IDisposable, IHostRemote
         // Authenticate before writing headers, so a rejected stream still gets a
         // normal JSON error response from the outer handler.
         string token = session.OpenStream(context.Request.Headers["Authorization"]);
+        lock (gate)
+        {
+            streams.TryGetValue(token, out int count);
+            if (count >= 2 || streamCount >= 16) throw new RemoteRequestError(429);
+            streams[token] = count + 1;
+            streamCount++;
+        }
         var response = context.Response;
-        response.StatusCode = 200;
-        response.ContentType = "text/event-stream; charset=utf-8";
-        response.Headers["Cache-Control"] = "no-cache, no-store";
-        response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers["Referrer-Policy"] = "no-referrer";
-        response.SendChunked = true;
-        response.KeepAlive = true;
-        string last = "";
+        bool abort = false;
         try
         {
-            await WriteEvent(response, "retry", "1000", shutdown.Token).ConfigureAwait(false);
+            response.StatusCode = 200;
+            response.ContentType = "text/event-stream; charset=utf-8";
+            response.Headers["Cache-Control"] = "no-cache, no-store";
+            response.Headers["X-Content-Type-Options"] = "nosniff";
+            response.Headers["Referrer-Policy"] = "no-referrer";
+            response.SendChunked = true;
+            response.KeepAlive = true;
+            string last = "";
+            await WriteEvent(response.OutputStream, "retry", "1000", shutdown.Token).ConfigureAwait(false);
             while (!shutdown.IsCancellationRequested)
             {
-                var (snapshot, version) = session.StreamSnapshot(token);
+                var (snapshot, version, availability) = session.StreamSnapshot(token);
                 if (snapshot == null)
                 {
-                    await WriteEvent(response, "revoked", "{}", shutdown.Token).ConfigureAwait(false);
+                    await WriteEvent(response.OutputStream, availability == StreamAvailability.Sleeping ? "sleeping" : "revoked", "{}", shutdown.Token).ConfigureAwait(false);
                     break;
                 }
                 string json = JsonSerializer.Serialize(snapshot, RemoteProtocol.JsonOptions);
@@ -259,32 +208,56 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                     last = json;
                     // Writes wait for the phone, so a slow client applies
                     // backpressure instead of queuing stale snapshots.
-                    await WriteEvent(response, "state", json, shutdown.Token).ConfigureAwait(false);
+                    await WriteEvent(response.OutputStream, "state", json, shutdown.Token).ConfigureAwait(false);
                 }
                 bool changed;
                 try
                 {
                     changed = await session.WaitForChangeAsync(version, 15000, shutdown.Token).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException) { break; }
+                catch (OperationCanceledException) { abort = true; break; }
                 if (!changed)
-                    await WriteEvent(response, "ping", "{}", shutdown.Token).ConfigureAwait(false);
+                    await WriteEvent(response.OutputStream, "ping", "{}", shutdown.Token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { abort = true; }
         catch (HttpListenerException) { }
         catch (IOException) { }
         catch (ObjectDisposedException) { }
         finally
         {
-            try { response.Close(); } catch { }
+            lock (gate)
+            {
+                streamCount--;
+                if (streams[token] == 1) streams.Remove(token);
+                else streams[token]--;
+            }
+            try
+            {
+                if (abort) response.Abort();
+                else response.Close();
+            }
+            catch { }
         }
     }
-    private static async Task WriteEvent(HttpListenerResponse response, string name, string data, CancellationToken token)
+    internal static async Task WriteEvent(Stream output, string name, string data, CancellationToken token)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
         byte[] payload = Encoding.UTF8.GetBytes($"event: {name}\ndata: {data}\n\n");
-        await response.OutputStream.WriteAsync(payload, 0, payload.Length, token).ConfigureAwait(false);
-        await response.OutputStream.FlushAsync(token).ConfigureAwait(false);
+        // Some HttpListener implementations perform synchronous work inside WriteAsync.
+        var writeToken = deadline.Token;
+        var write = Task.Run(async () =>
+        {
+            await output.WriteAsync(payload, 0, payload.Length, writeToken).ConfigureAwait(false);
+            await output.FlushAsync(writeToken).ConfigureAwait(false);
+        }, deadline.Token);
+        try { await write.WaitAsync(deadline.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException)
+        {
+            _ = write.ContinueWith(task => { _ = task.Exception; }, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+            throw;
+        }
     }
     private static IPAddress[] DiscoverAddresses() => NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up)
         .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
@@ -401,7 +374,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                 object result = tv && path.StartsWith("/tv/reminders/", StringComparison.Ordinal)
                     ? await showReminders.Route(path, body).ConfigureAwait(false)
                     : path.StartsWith("/api/catalog/", StringComparison.Ordinal)
-                    ? await CatalogRoute(request).ConfigureAwait(false)
+                    ? await new CatalogRoutes(session,catalog,shutdown.Token,LibrarySnapshot,IsFollowing,ProgressFor).Route(request).ConfigureAwait(false)
                     : path == "/tv/provider-progress" && request.HttpMethod == "GET"
                         ? providerProgress.Snapshot()
                     : path == "/tv/diagnostics"

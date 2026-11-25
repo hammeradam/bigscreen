@@ -51,8 +51,59 @@ internal static class StreamCases
         }
         catch (TimeoutException) { return false; }
     }
+    private sealed class StalledOutput : MemoryStream
+    {
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken token) => Task.Delay(TimeSpan.FromSeconds(10), CancellationToken.None);
+    }
+    private static async Task SlowWrite(Action<bool, string> check)
+    {
+        using var output = new StalledOutput();
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        bool cancelled = false;
+        try { await CineSphere.Direct.RemoteServer.WriteEvent(output, "ping", "{}", CancellationToken.None); }
+        catch (OperationCanceledException) { cancelled = true; }
+        check(cancelled && elapsed.Elapsed < TimeSpan.FromSeconds(8), "stalled event output is bounded by the write deadline");
+    }
+    private static async Task Admission(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        string token = await fixture.Pair(check);
+        var responses = new List<HttpResponseMessage>();
+        try
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "/api/events");
+                request.Headers.Authorization = new("Bearer", token);
+                var response = await fixture.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                responses.Add(response);
+                check(i < 2 ? response.IsSuccessStatusCode : response.StatusCode == HttpStatusCode.TooManyRequests, "stream admission bounds duplicate phone connections");
+            }
+            check((await fixture.Send("/tv/status", tv: true)).IsSuccessStatusCode, "stream saturation leaves TV controls available");
+        }
+        finally { fixture.Server.SetActive(false); foreach (var response in responses) response.Dispose(); }
+    }
+    private static async Task SleepAndWake(Action<bool, string> check)
+    {
+        using var fixture = new DirectFixture();
+        string token = await fixture.Pair(check);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/events");
+        request.Headers.Authorization = new("Bearer", token);
+        using var response = await fixture.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+        await NextState(reader);
+        fixture.Server.SetActive(false);
+        var terminal = await ReadEvent(reader);
+        check(terminal.Name == "sleeping", "host suspension sends sleeping, not revocation");
+        check((await fixture.Send("/api/state", token: token)).StatusCode == HttpStatusCode.ServiceUnavailable, "sleep keeps the remembered bearer");
+        fixture.Server.SetActive(true);
+        check((await fixture.Send("/api/state", token: token)).IsSuccessStatusCode, "wake accepts the same streamed bearer");
+    }
     public static async Task Run(Action<bool, string> check)
     {
+        await SlowWrite(check);
+        await Admission(check);
+        await SleepAndWake(check);
         using var fixture = new DirectFixture();
         var token = await fixture.Pair(check, "First phone");
         var otherToken = await fixture.Pair(check, "Second phone");

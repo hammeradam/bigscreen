@@ -186,3 +186,25 @@ it.each([200, 503])(
     expect(vi.getTimerCount()).toBe(0);
   },
 );
+
+it.each([200, 204])(
+  "cleans up body deadlines after status %s success",
+  async (status) => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(status === 204 ? null : '{"ok":true}', { status }),
+    );
+    expect(await directRequest("/tv/status")).toEqual(
+      status === 204 ? undefined : { ok: true },
+    );
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
+it("reports malformed successful JSON and releases its deadline", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", async () => new Response("not-json"));
+  await expect(directRequest("/tv/status")).rejects.toBeInstanceOf(SyntaxError);
+  expect(vi.getTimerCount()).toBe(0);
+});

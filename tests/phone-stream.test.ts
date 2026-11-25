@@ -1,16 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createStream, parseEvent, readEvents } from "../src/phone/core/stream";
 import { PhoneRequestError } from "../src/phone/core/transport";
 import type { LinkState } from "../src/phone/core/polling";
 import type { DirectStatus } from "../src/platform/directProtocol";
 
-const status = { mode: "app", hostRevision: 3 } as DirectStatus;
+const status = {
+  mode: "app",
+  hostRevision: 3,
+  pairing: null,
+  pending: null,
+  paired: false,
+} as DirectStatus;
 
 function channel() {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
+  let closed = false;
   const body = new ReadableStream<Uint8Array>({
     start(value) {
       controller = value;
+    },
+    cancel() {
+      closed = true;
     },
   });
   const encoder = new TextEncoder();
@@ -22,7 +32,10 @@ function channel() {
       );
     },
     close() {
-      controller.close();
+      if (!closed) {
+        closed = true;
+        controller.close();
+      }
     },
   };
 }
@@ -229,3 +242,90 @@ it.each([
     f.stream.stop();
   },
 );
+
+it("bounds incomplete frames and cancels their body", async () => {
+  let cancelled = false;
+  const response = new Response(
+    new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode("x".repeat(1024 * 1024 + 1)));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    }),
+  );
+  await expect(readEvents(response, () => {})).rejects.toThrow();
+  expect(cancelled).toBe(true);
+});
+it("recovers a stalled open and a silent established stream", async () => {
+  vi.useFakeTimers();
+  try {
+    let aborted = false;
+    let unavailable = 0;
+    const failures: number[] = [];
+    const owner = createStream({
+      open: (signal) =>
+        new Promise((_resolve, reject) =>
+          signal.addEventListener("abort", () => {
+            aborted = true;
+            reject(Error("aborted"));
+          }),
+        ),
+      onState: () => {},
+      onFailure: (failure) => failures.push(failure.status),
+      onLink: () => {},
+      onUnavailable: () => unavailable++,
+      isActive: () => true,
+      isHidden: () => false,
+    });
+    owner.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(aborted).toBe(true);
+    expect(unavailable).toBe(1);
+    owner.stop();
+    let cancelled = false;
+    const live = createStream({
+      open: async () =>
+        new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+        ),
+      onState: () => {},
+      onFailure: (failure) => failures.push(failure.status),
+      onLink: () => {},
+      onUnavailable: () => {},
+      isActive: () => true,
+      isHidden: () => false,
+    });
+    live.start();
+    await vi.advanceTimersByTimeAsync(45000);
+    expect(cancelled).toBe(true);
+    expect(failures).toEqual([0]);
+    live.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("retains valid state when a malformed frame arrives and reports recovery", async () => {
+  const body = channel();
+  const f = fixture(async () => body.response);
+  f.stream.start();
+  body.push(`event: state\ndata: ${JSON.stringify(status)}\n\n`);
+  await f.settle();
+  body.push('event: state\ndata: {"mode":"app","playback":"bad"}\n\n');
+  await f.settle();
+  expect(f.states).toEqual([status]);
+  expect(f.failures).toEqual([
+    expect.objectContaining({
+      status: 0,
+      message: expect.stringContaining("incompatible"),
+    }),
+  ]);
+  f.stream.stop();
+});

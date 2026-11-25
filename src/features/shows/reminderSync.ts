@@ -21,28 +21,63 @@ export async function reminderRequest(
     clearTimeout(timer);
   }
 }
+export class ReminderConflictError extends Error {
+  constructor() {
+    super(
+      "Show reminders changed on another device. Use the server settings or change the show's reminder setting to keep your choice.",
+    );
+  }
+}
+const outcomeSchema = z.object({
+  seriesId: z.number().int().positive(),
+  status: z.enum(["applied", "ignored", "conflict"]),
+  following: z.boolean(),
+  remindersEnabled: z.boolean(),
+  clientRevision: z.number().int().positive(),
+});
 let syncing:
   Promise<Awaited<ReturnType<typeof storage.reminderInbox>>> | undefined;
 export function syncShowReminders(fetcher: typeof fetch = fetch) {
   if (syncing) return syncing;
   syncing = (async () => {
     const follows = await storage.showFollows();
-    let data: { items: ReminderInbox["items"] } = { items: [] };
+    let data: {
+      items: ReminderInbox["items"];
+      outcomes?: z.infer<typeof outcomeSchema>[];
+    } = { items: [] };
+    let conflict = false;
     for (let offset = 0; offset < Math.max(1, follows.length); offset += 200) {
-      data = z.object({ items: z.array(reminderItemSchema) }).parse(
-        await reminderRequest(
-          "sync",
+      data = z
+        .object({
+          items: z.array(reminderItemSchema),
+          outcomes: z.array(outcomeSchema).optional(),
+        })
+        .parse(
+          await reminderRequest(
+            "sync",
+            {
+              follows: follows.slice(offset, offset + 200).map((f) => ({
+                seriesId: f.seriesId,
+                following: f.following,
+                remindersEnabled: f.remindersEnabled,
+                clientRevision: f.revision,
+              })),
+            },
+            fetcher,
+          ),
+        );
+      for (const outcome of data.outcomes ?? []) {
+        if (outcome.status === "applied") continue;
+        const recorded = await storage.recordReminderConflict(
+          outcome.seriesId,
           {
-            follows: follows.slice(offset, offset + 200).map((f) => ({
-              seriesId: f.seriesId,
-              following: f.following,
-              remindersEnabled: f.remindersEnabled,
-              clientRevision: f.revision,
-            })),
+            revision: outcome.clientRevision,
+            following: outcome.following,
+            remindersEnabled: outcome.remindersEnabled,
           },
-          fetcher,
-        ),
-      );
+        );
+        conflict ||= recorded;
+      }
     }
     const acknowledgements = await storage.reminderAcknowledgements();
     for (let offset = 0; offset < acknowledgements.length; offset += 200)
@@ -57,6 +92,7 @@ export function syncShowReminders(fetcher: typeof fetch = fetch) {
     });
     await storage.setReminderInbox(inbox);
     await storage.updateReminderAcknowledgements(acknowledgements, true);
+    if (conflict) throw new ReminderConflictError();
     return inbox;
   })().finally(() => {
     syncing = undefined;

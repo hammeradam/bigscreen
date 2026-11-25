@@ -1,3 +1,10 @@
+import { useNativeHandover } from "./app/useNativeHandover";
+import {
+  episodeHistoryQuery as historyQuery,
+  episodeHistoryKey,
+  subscribeEpisodeHistory,
+} from "./features/shows/historyQueries";
+import { useExternalPlaybackIntent } from "./app/useExternalPlaybackIntent";
 import {
   useStreamReturn,
   skipStreamOnce,
@@ -32,18 +39,13 @@ import { Button, Loading, Modal } from "./components/UI";
 import { Brand } from "./components/Brand";
 import { directRequest } from "./platform/directTransport";
 import { isDirectHost } from "./platform/runtime";
-import type { RemoteCommand } from "./platform/directProtocol";
 import { postNativeMessage } from "./platform/nativeBridge";
 import { setPhoneNotice } from "./features/phone/controller";
 import {
   nativeNowPlaying,
   publishNowPlaying,
 } from "./features/phone/nowPlaying";
-import {
-  catalogTokenMessage,
-  libraryMessage,
-  progressMessage,
-} from "./features/phone/handover";
+import { libraryMessage } from "./features/phone/handover";
 import { usePhoneRemoteActions } from "./features/phone/PhoneRemoteProvider";
 import { PhoneConnectButton } from "./features/phone/PhoneConnectButton";
 import { Onboarding } from "./features/onboarding/Onboarding";
@@ -92,14 +94,14 @@ export default function App() {
   const library = useLibrary();
   const { saved, progress, load, updateProgress, rememberExternalStart } =
     library;
-  const episodeHistoryQuery = useQuery({
-    queryKey: [
-      "library",
-      "episode-history",
-      progress.map((p) => `${p.key}:${p.updatedAt}:${p.watched}`).join("|"),
-    ],
-    queryFn: () => storage.episodeHistory(),
-  });
+  const episodeHistoryQuery = useQuery(historyQuery());
+  useEffect(
+    () =>
+      subscribeEpisodeHistory(() => {
+        void queryClient.invalidateQueries({ queryKey: episodeHistoryKey });
+      }),
+    [queryClient],
+  );
   const { preferences, setPreferences, catalogScope, setCatalogScope, ready } =
     useAppBootstrap(load, report);
   const navigationPorts = useRef<NavigationPorts>();
@@ -198,69 +200,31 @@ export default function App() {
     preferences.language,
     catalogScope,
   );
-  const handleCast = useCallback(
-    async (command: RemoteCommand) => {
-      if (!command.action || !command.titleType || !command.titleId) return;
-      const stub = { type: command.titleType, id: command.titleId } as Media;
-      try {
-        const media = await queryClient.fetchQuery(detailsQuery(client, stub));
-        if (command.action === "open") {
-          navigate({
-            page: "details",
-            media,
-            initialSeason: command.season ?? undefined,
-          });
-          return;
-        }
-        if (command.titleType === "tv") {
-          if (!command.season || !command.episode)
-            throw new Error("Choose an episode before casting.");
-          const episodes = await queryClient.fetchQuery(
-            seasonQuery(client, media, command.season),
-          );
-          const episode = episodes.find(
-            (item) => item.number === command.episode,
-          );
-          if (!episode) throw new Error("That episode is not available.");
-          await controller.requestPlay(
-            { media: { ...media, type: "tv" }, episode },
-            typeof command.restart === "boolean"
-              ? (progress.find((p) => p.key === playbackKey(media, episode))
-                  ?.provider ?? "native")
-              : (progress.find((p) => p.key === playbackKey(media, episode))
-                  ?.provider ?? preferences.playbackProvider),
-            false,
-            command.restart,
-          );
-        } else {
-          await controller.requestPlay(
-            { media: { ...media, type: "movie" } },
-            typeof command.restart === "boolean"
-              ? (progress.find((p) => p.key === playbackKey(media))?.provider ??
-                  "native")
-              : (progress.find((p) => p.key === playbackKey(media))?.provider ??
-                  preferences.playbackProvider),
-            false,
-            command.restart,
-          );
-        }
-      } catch (error) {
-        setPhoneNotice(
-          error instanceof Error
-            ? error.message
-            : "The TV could not open that title.",
-        );
-      }
-    },
-    [
-      client,
-      controller,
-      navigate,
-      preferences.playbackProvider,
-      queryClient,
-      progress,
-    ],
-  );
+  const externalIntent = useExternalPlaybackIntent({
+    details: (target) =>
+      queryClient.fetchQuery(detailsQuery(client, target as Media)),
+    episodes: (media, season) =>
+      queryClient.fetchQuery(seasonQuery(client, media, season)),
+    navigationGeneration,
+    playbackState: () => controller.store.state,
+    context: () => client,
+    open: (media, season) =>
+      navigate({ page: "details", media, initialSeason: season }),
+    play: (media, episode, command, provider) =>
+      controller.requestPlay(
+        toPlayableTarget(media, episode),
+        provider ??
+          progress.find((p) => p.key === playbackKey(media, episode))
+            ?.provider ??
+          (typeof command.restart === "boolean"
+            ? "native"
+            : preferences.playbackProvider),
+        false,
+        command.restart,
+      ),
+    report: setPhoneNotice,
+  });
+  const handleCast = externalIntent.resolve;
   const startedCast = useRef(false);
   useEffect(() => {
     if (!ready || !client.live || !initial.cast || startedCast.current) return;
@@ -307,33 +271,14 @@ export default function App() {
       await queryClient.invalidateQueries({ queryKey: ["show-reminders"] });
     },
   });
-  useEffect(() => {
-    postNativeMessage(
-      catalogTokenMessage(preferences.token, preferences.language),
-    );
-  }, [preferences.token, preferences.language]);
-  useEffect(() => {
-    postNativeMessage(progressMessage(progress, episodeHistoryQuery.data));
-  }, [progress, episodeHistoryQuery.data]);
-  useEffect(() => {
-    const publish = () => {
-      postNativeMessage(libraryMessage(saved, progress, followsQuery.data));
-      postNativeMessage(progressMessage(progress, episodeHistoryQuery.data));
-      postNativeMessage(
-        catalogTokenMessage(preferences.token, preferences.language),
-      );
-    };
-    publish();
-    window.addEventListener("cinesphere-native-ready", publish);
-    return () => window.removeEventListener("cinesphere-native-ready", publish);
-  }, [
+  useNativeHandover({
     saved,
     progress,
-    preferences.token,
-    preferences.language,
-    followsQuery.data,
-    episodeHistoryQuery.data,
-  ]);
+    follows: followsQuery.data,
+    history: episodeHistoryQuery.data,
+    token: preferences.token,
+    language: preferences.language,
+  });
   const onProviderStart = useCallback(
     async (
       media: Media,
@@ -380,50 +325,36 @@ export default function App() {
     const target = initial.next;
     if (!ready || !client.live || !target || startedNext.current) return;
     startedNext.current = true;
-    void (async () => {
-      let media: Media | undefined;
-      try {
-        media = await queryClient.fetchQuery(
-          detailsQuery(client, { type: "tv", id: target.id } as Media),
-        );
-        const episodes = await queryClient.fetchQuery(
-          seasonQuery(client, media, target.season),
-        );
-        const episode = episodes.find((item) => item.number === target.episode);
-        if (!episode) throw new Error("That episode is not available.");
-        await controller.requestPlay(
-          { media: { ...media, type: "tv" }, episode },
-          "vidsrc",
-        );
-        report("");
-      } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "The TV could not open that title.";
-        setPhoneNotice(message);
-        // Surface the failure on the TV too: without this the phone's accepted
-        // Next silently leaves the TV on the restored screen.
-        report(message);
-        if (media) {
-          navigate({ page: "details", media, initialSeason: target.season });
-          return;
-        }
-        // The one-shot target is consumed by the initial render, so re-run the
-        // effect once instead of leaving Next permanently dead.
-        if (nextAttempt < 1) {
-          startedNext.current = false;
-          setNextAttempt((attempt) => attempt + 1);
-        }
-      }
-    })();
+    void externalIntent.resolve(
+      {
+        id: 0,
+        type: "cast",
+        action: "play",
+        titleType: "tv",
+        titleId: target.id,
+        season: target.season,
+        episode: target.episode,
+      },
+      {
+        provider: "vidsrc",
+        onSuccess: () => report(""),
+        onError: (message, media) => {
+          report(message);
+          if (media)
+            navigate({ page: "details", media, initialSeason: target.season });
+          else if (nextAttempt < 1) {
+            startedNext.current = false;
+            setNextAttempt((attempt) => attempt + 1);
+          }
+        },
+      },
+    );
   }, [
     client,
-    controller,
+    externalIntent,
     initial.next,
     navigate,
     nextAttempt,
-    queryClient,
     ready,
     report,
   ]);

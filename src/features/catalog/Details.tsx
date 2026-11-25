@@ -1,4 +1,4 @@
-import { storage } from "../../lib/storage";
+import { episodeHistoryQuery } from "../shows/historyQueries";
 import { ShowSeasonActions } from "../shows/ShowSeasonActions";
 import { ShowTracking } from "../shows/ShowTracking";
 import { useEffect, useState } from "react";
@@ -50,12 +50,7 @@ export function Details({
   onSeasonChange?: (season: number) => void;
 }) {
   const historyResult = useQuery({
-    queryKey: [
-      "library",
-      "episode-history",
-      progress.map((p) => `${p.key}:${p.updatedAt}:${p.watched}`).join("|"),
-    ],
-    queryFn: () => storage.episodeHistory(),
+    ...episodeHistoryQuery(),
     enabled: media.type === "tv",
   });
   const detailResult = useQuery(detailsQuery(client, media));
@@ -164,11 +159,7 @@ export function Details({
               {isSaved ? "In My List" : "My List"}
             </Button>
             {details.type === "tv" && (
-              <ShowTracking
-                media={details}
-                client={client}
-                progress={progress}
-              />
+              <ShowTracking media={details} client={client} />
             )}
             {details.type === "movie" && (
               <Button

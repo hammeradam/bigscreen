@@ -1,4 +1,4 @@
-import { stageSubtitle, stageSubtitleText } from "./stageSubtitle";
+import { useSubtitleSession } from "./useSubtitleSession";
 import { AudioMenu } from "./AudioMenu";
 import { introAt, introToSkip } from "../../lib/introSegments";
 import { focusById } from "../../lib/remote";
@@ -8,7 +8,6 @@ import { observeStreamDiagnostics } from "../../lib/playbackDiagnostics";
 import { postNativeMessage } from "../../platform/nativeBridge";
 import { useStreamPlayback } from "./useStreamPlayback";
 import { useEffect, useRef, useState } from "react";
-import { useLatest } from "../../app/useLatest";
 import type {
   Episode,
   Media,
@@ -16,14 +15,9 @@ import type {
   Progress,
   Source,
 } from "../../types";
-import { mediaKey, playbackKey } from "../../types";
-import { storage } from "../../lib/storage";
-import type { SubtitleDownload } from "../../lib/openSubtitles";
-import { restoreSavedSubtitle } from "./restoreSavedSubtitle";
 import { useVideoPlayback } from "./useVideoPlayback";
 import { usePlayerChrome } from "./usePlayerChrome";
 import { useNextEpisode } from "./useNextEpisode";
-import { useTitleSubtitles } from "./useTitleSubtitles";
 import { PlayerControls } from "./PlayerControls";
 import { PlayerModals } from "./PlayerModals";
 export function Player({
@@ -112,8 +106,6 @@ export function Player({
   const focusedCredits = useRef<number>();
   const [skipFocused, setSkipFocused] = useState(false);
   const [subtitleMenuOpen, setSubtitleMenuOpen] = useState(false);
-  const subtitleRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => subtitleRequest.current?.abort(), []);
   const [audioMenuOpen, setAudioMenuOpen] = useState(false);
   useEffect(() => {
     if (stream.audioTracks.length < 2 || playback.error || playback.ended)
@@ -157,104 +149,22 @@ export function Player({
     autoplay: preferences.autoplay,
     onNext,
   });
-  const capturedSubtitle = useTitleSubtitles(
+  const {
+    capturedSubtitle,
+    subtitles,
+    chooseSubtitle,
+    loadSubtitle,
+    open: openSubtitles,
+    close: closeSubtitles,
+  } = useSubtitleSession({
     media,
     episode,
     source,
-    preferences.subtitles,
+    preferences,
     report,
-  );
-  const savedKey = playbackKey(media, episode);
-  const latestMedia = useLatest(media);
-  const latestEpisode = useLatest(episode);
-  const latestReport = useLatest(report);
-  const latestLoad = useLatest(capturedSubtitle.load);
-  const savedRestore = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    savedRestore.current = controller;
-    void (async () => {
-      try {
-        const [saved, preference] = await Promise.all([
-          storage.savedSubtitle(savedKey),
-          storage.subtitlePreference(mediaKey(latestMedia.current)),
-        ]);
-        if (controller.signal.aborted || !saved) return;
-        if (!(preference?.enabled ?? preferences.subtitles)) return;
-        const restored = await restoreSavedSubtitle(
-          saved,
-          latestMedia.current,
-          latestEpisode.current,
-          controller.signal,
-        );
-        if (controller.signal.aborted) return;
-        if (restored.status === "missing") {
-          await storage.clearSavedSubtitle(savedKey).catch(() => {});
-          if (!controller.signal.aborted)
-            latestReport.current(
-              "Your saved OpenSubtitles subtitle is no longer available. Choose another in Subtitles.",
-            );
-          return;
-        }
-        const video = playback.video.current;
-        if (!video) return;
-        await stageSubtitleText(video, restored.text, controller.signal);
-        if (
-          controller.signal.aborted ||
-          !video.isConnected ||
-          playback.video.current !== video
-        )
-          return;
-        latestLoad.current(restored.label, restored.text);
-      } catch {
-        if (!controller.signal.aborted)
-          latestReport.current(
-            "Your saved OpenSubtitles subtitle could not be restored.",
-          );
-      }
-    })();
-    return () => {
-      controller.abort();
-      if (savedRestore.current === controller) savedRestore.current = null;
-    };
-  }, [
-    savedKey,
-    preferences.subtitles,
-    playback.video,
-    latestMedia,
-    latestEpisode,
-    latestReport,
-    latestLoad,
-  ]);
-  const subtitles = capturedSubtitle.enabled;
-  useEffect(() => {
-    const tracks = playback.video.current?.textTracks;
-    if (tracks)
-      for (let i = 0; i < tracks.length; i++)
-        tracks[i].mode = subtitles ? "showing" : "hidden";
-  }, [subtitles, playback.video]);
-  const chooseSubtitle = async (label: string | null) => {
-    savedRestore.current?.abort();
-    subtitleRequest.current?.abort();
-    const controller = new AbortController();
-    subtitleRequest.current = controller;
-    const video = playback.video.current;
-    try {
-      if (label === "Attached subtitles" && source.subtitleUrl && video) {
-        await stageSubtitle(video, source.subtitleUrl, controller.signal);
-        if (
-          controller.signal.aborted ||
-          !video.isConnected ||
-          playback.video.current !== video
-        )
-          return;
-      }
-      capturedSubtitle.choose(label);
-      setSubtitleMenuOpen(false);
-    } catch (error) {
-      if (!controller.signal.aborted) report((error as Error).message);
-    }
-  };
+    video: playback.video,
+    setSubtitleMenuOpen,
+  });
   const retry = () => {
     playback.resetResume();
     playback.setError("");
@@ -378,8 +288,7 @@ export function Player({
         }}
         toggle={playback.toggle}
         onOpenSubtitles={() => {
-          savedRestore.current?.abort();
-          setSubtitleMenuOpen(true);
+          openSubtitles();
         }}
         audioLabel={
           stream.audioTracks.length > 1
@@ -420,29 +329,11 @@ export function Player({
           ...(source.subtitleLabels ?? []),
           ...(source.subtitleUrl ? ["Attached subtitles"] : []),
         ]}
-        onLoadSubtitle={async (download: SubtitleDownload, signal) => {
-          const video = playback.video.current;
-          if (!video) return;
-          await stageSubtitleText(video, download.text, signal);
-          if (
-            signal.aborted ||
-            !video.isConnected ||
-            playback.video.current !== video
-          )
-            return;
-          capturedSubtitle.load(download.label, download.text, {
-            fileId: download.fileId,
-            language: download.language,
-          });
-          setSubtitleMenuOpen(false);
-        }}
+        onLoadSubtitle={loadSubtitle}
         subtitleSelection={capturedSubtitle.selected}
         subtitleMenuOpen={subtitleMenuOpen}
         onChooseSubtitle={chooseSubtitle}
-        onCloseSubtitles={() => {
-          subtitleRequest.current?.abort();
-          setSubtitleMenuOpen(false);
-        }}
+        onCloseSubtitles={closeSubtitles}
         back={back}
         edit={edit}
         retry={retry}
