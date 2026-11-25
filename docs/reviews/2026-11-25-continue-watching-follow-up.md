@@ -46,7 +46,20 @@ forward attempt reported target not found, and a subsequent `sdb devices`
 showed no attached devices. No installed build identity or physical playback
 result was obtained. The TV was neither deployed to nor launched.
 
-Backlog #29 tracks integration and the outstanding confirmation case. Backlog
+At the time of investigation, backlog #29 tracked integration and the remaining
+confirmation case. The integration moved the remaining case to #30. Backlog
 #26 tracks installed-build identification and physical acceptance. This
 investigation changed documentation only. `git diff --check` and
 `git diff --cached --check` passed on the documentation changes.
+
+## November 25 integration verification
+
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run check`
+  exited 0 on the combined resume and phone framing changes. All eight tasks
+  passed, including 308 unit, 252 web browser, and 60 Direct browser tests.
+  All eight Vidy resume browser cases passed as ordinary tests.
+- After incorporating the Vidy overlapping-download change,
+  `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run test:native`
+  exited 0 with 1,103 integration and 37 policy checks. The existing CS8602
+  warning remains.
+- `git diff --check main` and `git diff --cached --check` exited 0.
