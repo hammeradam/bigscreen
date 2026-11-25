@@ -100,6 +100,34 @@ internal static class HostCases
         check(resumed.Remote.Playbacks.Count == 1, "start-over does not save the provider's old position while seeking to zero");
         resumed.Host.ReportMessage(Sample(0));
         check(resumed.Remote.Playbacks.Last().Time == 0, "start-over is confirmed by an observed zero position");
+        foreach (var provider in new[] { (Host: "www.vidy.st", Path: "/movie/1", Parameter: "progress"), (Host: "vidlink.pro", Path: "/movie/1", Parameter: "startAt") })
+        {
+            var url = $"https://{provider.Host}{provider.Path}?{provider.Parameter}=125";
+            resumed.Host.OpenProvider(url);
+            resumed.Host.PageLoaded(url);
+            resumed.Remote.Playbacks.Clear();
+            resumed.Surface.Evaluated.Clear();
+            resumed.Host.ReportMessage(Sample(0));
+            check(resumed.Remote.Playbacks.Count == 0 && resumed.Surface.Evaluated.Any(script => script.Contains("currentTime") && script.Contains("125")), $"{provider.Host} resume seeks before accepting startup progress");
+            resumed.Host.ReportMessage(Sample(125));
+            check(resumed.Remote.Playbacks.Count == 1 && resumed.Remote.Playbacks[0].Time == 125, $"{provider.Host} resume requires an observed target position");
+            resumed.Host.OpenProvider($"https://{provider.Host}{provider.Path}?{provider.Parameter}=0");
+            resumed.Host.PageLoaded($"https://{provider.Host}{provider.Path}?{provider.Parameter}=0");
+            resumed.Remote.Playbacks.Clear();
+            resumed.Host.ReportMessage(Sample(40));
+            check(resumed.Remote.Playbacks.Count == 0, $"{provider.Host} start-over rejects old position");
+            resumed.Host.ReportMessage(Sample(0));
+            check(resumed.Remote.Playbacks.Count == 1 && resumed.Remote.Playbacks[0].Time == 0, $"{provider.Host} start-over confirms zero");
+        }
+        foreach (var query in new[] { "progress=-1", "progress=abc", "progress=86401", "progress=12.5", "startAt=125" })
+        {
+            var url = "https://www.vidy.st/movie/1?" + query;
+            resumed.Host.OpenProvider(url);
+            resumed.Host.PageLoaded(url);
+            resumed.Remote.Playbacks.Clear();
+            resumed.Host.ReportMessage(Sample(0));
+            check(resumed.Remote.Playbacks.Count == 1, $"Vidy ignores unsupported timestamp {query}");
+        }
         resumed.Host.Dispose();
 
         var g = new Fixture();
@@ -154,6 +182,8 @@ internal static class HostCases
         public void Load(string url) => log.Add("load:" + url);
         public void EnableHardwareVideo() => log.Add("hardware");
         public void ShowPointer(bool visible) => log.Add("pointer:" + visible);
+        public string? CoverArtwork;
+        public void SetProviderCoverArtwork(string? url) => CoverArtwork = url;
         public void ShowProviderCover() => log.Add("cover:on");
         public void HideProviderCover() => log.Add("cover:off");
         public void SetPointerOpacity(float value) { PointerOpacity = value; log.Add("opacity:" + value); }
@@ -203,7 +233,14 @@ internal static class HostCases
         public void ReportProviderPage(string value) => Pages.Add(value);
         public void ReportProviderPlayback(HostPlayback value) => Playbacks.Add(value);
         public void SetProviderContext(HostProviderContext value) => Contexts.Add(value);
-        public void ActivateProviderContext(string launchId) => Activations.Add(launchId);
+        private int activatedContextCount;
+        public HostProviderContext? ActivateProviderContext(string launchId)
+        {
+            Activations.Add(launchId);
+            var context = Contexts.Count > activatedContextCount ? Contexts.LastOrDefault() : null;
+            activatedContextCount = Contexts.Count;
+            return context?.LaunchId == launchId ? context : null;
+        }
         public void SetCatalogAuth(HostCatalogAuth? value) => CatalogAuth = value;
         public void SetLibrary(System.Text.Json.JsonElement value) { }
         public void SetProgress(IReadOnlyList<HostProgressEntry> value) => Progress = value;

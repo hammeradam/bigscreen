@@ -1,3 +1,5 @@
+const unreadableVerification =
+  "TMDB returned an unreadable verification response. Please try again shortly.";
 /** Validate credentials directly: cached metadata must never validate a token. */
 export async function validateToken(
   value: string,
@@ -34,7 +36,15 @@ export async function validateToken(
       throw new Error(
         "TMDB couldn’t verify the connection. Please try again shortly.",
       );
-    if ((await response.json()).success !== true)
+    const verification: unknown = await response.json();
+    if (
+      !verification ||
+      typeof verification !== "object" ||
+      !("success" in verification) ||
+      typeof verification.success !== "boolean"
+    )
+      throw new Error(unreadableVerification);
+    if (!verification.success)
       throw new Error(
         "TMDB couldn’t verify this token. Check the token and try again.",
       );
@@ -43,6 +53,7 @@ export async function validateToken(
       throw new Error(
         "Couldn’t reach TMDB. Check your internet connection and try again.",
       );
+    if (error instanceof SyntaxError) throw new Error(unreadableVerification);
     throw error;
   } finally {
     window.clearTimeout(timer);

@@ -20,7 +20,7 @@ function snapshot(count = 1) {
     client,
     persisted: {
       timestamp: 1000,
-      buster: "catalog-v1",
+      buster: "catalog-v2",
       clientState: dehydrate(client),
     },
   };
@@ -46,7 +46,7 @@ it("drops oversized metadata and excludes durable library records", () => {
   client.setQueryData(["library", "saved"], [catalog[0]]);
   const persisted = {
     timestamp: 1000,
-    buster: "catalog-v1",
+    buster: "catalog-v2",
     clientState: dehydrate(client),
   };
   expect(

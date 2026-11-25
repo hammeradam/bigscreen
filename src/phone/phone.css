@@ -889,3 +889,82 @@ small {
 #scan-status[data-state="not-found"] {
   color: var(--phone-danger);
 }
+
+.diagnostics {
+  margin: 20px 0;
+  min-width: 0;
+}
+.diagnostics-status,
+.diagnostics-hint {
+  color: var(--phone-secondary);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.diagnostics-player {
+  padding: 16px;
+  background: var(--phone-panel);
+  border: 1px solid var(--phone-line);
+  border-radius: var(--phone-radius);
+}
+.diagnostics-player dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 12px;
+  font-size: 0.85rem;
+}
+.diagnostics-player dt {
+  color: var(--phone-secondary);
+}
+.diagnostics-player dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.diagnostics-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0;
+}
+.diagnostics-tools label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
+.diagnostics-tools input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--phone-accent);
+}
+.diagnostics-log {
+  list-style: none;
+  padding: 0;
+  max-height: 60vh;
+  overflow: auto;
+}
+.diagnostics-log li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--phone-line);
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+.diagnostics-log li > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--phone-secondary);
+  font-size: 0.75rem;
+}
+.diagnostics-log li.is-error strong {
+  color: var(--phone-danger);
+}
+.diagnostics-log p {
+  margin: 4px 0 0;
+  color: var(--phone-secondary);
+}

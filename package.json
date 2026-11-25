@@ -8,13 +8,13 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build && node scripts/finalize-build.mjs",
+    "build": "turbo run build:web",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:browser": "playwright test",
     "build:direct": "sh scripts/build-direct.sh",
     "build:tv": "sh scripts/build-tv.sh",
-    "build:phone": "vite build --config vite.phone.config.ts",
+    "build:phone": "turbo run bundle:phone",
     "release:manifest": "node scripts/release.mjs manifest --out native/CineSphere.Direct/res/app/build-manifest.json",
     "release:check": "node scripts/release.mjs check-signed",
     "release:verify": "node scripts/release.mjs verify",
@@ -23,9 +23,12 @@
     "check:format": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx,mjs,html}\" \"scripts/*.mjs\" \"*.{json,ts,mjs}\" \".github/**/*.yml\"",
     "lint": "eslint . --max-warnings 0",
     "test:native": "node scripts/check-native.mjs",
-    "check": "npm run check:types && npm run lint && npm run check:format && npm test && npm run build && npm run test:browser && npm run test:direct && npm run test:native",
+    "check": "turbo run check:types lint check:format test check:browsers",
     "reminders:serve": "node server/reminders/main.ts",
-    "reminders:check": "node server/reminders/main.ts --check"
+    "reminders:check": "node server/reminders/main.ts --check",
+    "build:web": "vite build && node scripts/finalize-build.mjs",
+    "bundle:phone": "vite build --config vite.phone.config.ts",
+    "check:browsers": "npm run test:browser && npm run test:direct"
   },
   "keywords": [],
   "author": "",
@@ -59,6 +62,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "fake-indexeddb": "^6.2.6",
     "prettier": "^3.9.10",
+    "turbo": "2.11.13",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
     "vitest": "^5.0.5"
@@ -66,5 +70,6 @@
   "private": true,
   "overrides": {
     "minimatch": "11.0.3"
-  }
+  },
+  "packageManager": "npm@11.17.0"
 }

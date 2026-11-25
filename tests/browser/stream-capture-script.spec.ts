@@ -8,13 +8,20 @@ function scriptSource(name: string) {
     "native/CineSphere.Direct/Host/StreamCapture.cs",
     "utf8",
   );
-  const marker = `public const string ${name} = @"`;
+  const marker = `public const string ${name === "CoverScript" ? "CoverScriptTemplate" : name} = @"`;
   const start = source.indexOf(marker);
   if (start < 0) throw new Error(`missing ${name}`);
   const from = start + marker.length;
   const end = source.indexOf('";', from);
   if (end < 0) throw new Error(`unterminated ${name}`);
-  return source.slice(from, end).replace(/""/g, '"');
+  const script = source.slice(from, end).replace(/""/g, '"');
+  if (name !== "CoverScript") return script;
+  const data = readFileSync(
+    "native/CineSphere.Direct/Host/LoadingShapeData.cs",
+    "utf8",
+  );
+  const json = data.split('Json = @"')[1]!.split('";')[0]!.replace(/""/g, '"');
+  return script.replace("__MATERIAL_LOADING_DATA__", json);
 }
 
 const last = <T>(items: T[]) => items[items.length - 1];
@@ -326,7 +333,7 @@ test("a hanging subtitle fetch cannot block the handoff", async ({ page }) => {
   expect(subtitles.map((m) => m.label)).toEqual(["Português (BR)"]);
 });
 
-test("the cover hides and mutes the provider until it is removed", async ({
+test("the cover morphs while hiding and muting the provider until removed", async ({
   page,
 }) => {
   await page.route("https://vidsrc.buzz/cover", (route) =>
@@ -339,6 +346,14 @@ test("the cover hides and mutes the provider until it is removed", async ({
   const cover = scriptSource("CoverScript");
   await page.evaluate((script) => (0, eval)(script + "(95000)"), cover);
   await expect(page.locator("#cinesphere-stream-cover")).toBeVisible();
+  const path = page.locator("#cinesphere-stream-cover path");
+  await expect(path).toHaveAttribute("fill", "white");
+  await expect(path).toHaveAttribute("stroke", "none");
+  const initialPath = await path.getAttribute("d");
+  await expect.poll(() => path.getAttribute("d")).not.toBe(initialPath);
+  await page.evaluate((script) => (0, eval)(script + "(94000)"), cover);
+  await expect(page.locator("#cinesphere-stream-cover svg")).toHaveCount(1);
+
   expect(
     await page.locator("video").evaluate((v: HTMLVideoElement) => v.muted),
   ).toBe(true);
@@ -347,4 +362,78 @@ test("the cover hides and mutes the provider until it is removed", async ({
   expect(
     await page.locator("video").evaluate((v: HTMLVideoElement) => v.muted),
   ).toBe(false);
+});
+
+test("the provider cover keeps a static shape with reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("https://vidsrc.buzz/cover", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<body><video></video></body>",
+    }),
+  );
+  await page.goto("https://vidsrc.buzz/cover");
+  await page.evaluate(
+    (script) => (0, eval)(script + "(95000)"),
+    scriptSource("CoverScript"),
+  );
+  const path = page.locator("#cinesphere-stream-cover path");
+  const initialPath = await path.getAttribute("d");
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  await expect(path).toHaveAttribute("d", initialPath!);
+});
+
+test("loading artwork stays behind the loader, changes with the title and fails cleanly", async ({
+  page,
+}) => {
+  await page.route("https://vidsrc.buzz/art-cover", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<body></body>",
+    }),
+  );
+  await page.route("https://image.tmdb.org/t/p/**", (route) =>
+    route.request().url().endsWith("missing.jpg")
+      ? route.abort()
+      : route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="white"/></svg>',
+        }),
+  );
+  await page.goto("https://vidsrc.buzz/art-cover");
+  const script = scriptSource("CoverScript");
+  const show = (url: string | null) =>
+    page.evaluate(
+      ({ script, url }) =>
+        (0, eval)(script + "(95000," + JSON.stringify(url) + ")"),
+      { script, url },
+    );
+  await show("https://image.tmdb.org/t/p/w1280/first.jpg");
+  const cover = page.locator("#cinesphere-stream-cover");
+  await expect(cover.locator("img")).toHaveCSS("opacity", "0.6");
+  await expect(cover.locator("img")).toHaveCSS("object-fit", "cover");
+  await expect(cover.locator("svg")).toBeVisible();
+  await expect(cover.locator("div")).toHaveCSS(
+    "background-image",
+    /linear-gradient/,
+  );
+  await show("https://image.tmdb.org/t/p/w1280/second.jpg");
+  await expect(cover.locator("img")).toHaveCount(1);
+  await expect(cover.locator("img")).toHaveAttribute("src", /second.jpg$/);
+  await expect(cover.locator("svg")).toHaveCount(1);
+  await show("https://image.tmdb.org/t/p/w1280/missing.jpg");
+  await expect(cover.locator("img")).toHaveCount(0);
+  await expect(cover).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await expect(cover.locator("svg")).toBeVisible();
+  await show("https://untrusted.example/image.jpg");
+  await expect(cover.locator("img")).toHaveCount(0);
+  await show(null);
+  await expect(cover.locator("svg")).toBeVisible();
 });

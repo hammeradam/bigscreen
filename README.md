@@ -22,6 +22,7 @@ Open http://127.0.0.1:5173. Use arrow keys, Enter and Escape, or click. The inte
 - External web-player modes: Cinezo and VidSrc open a movie/episode page without a stream URL prompt. Both share loading/slow-load status, Reload, Use native player and Watch fullscreen. In Direct, VidSrc opens full-screen in cursor mode, so the TV remote and paired phone can move the pointer, click, and control a top-level video; Cinezo remains a display-only frame. In the retained WGT rollback build both are display-only: CineSphere retains remote focus, Back/OK reveals controls, and the next Back returns to Details. Hiding the app removes the iframe and returning requires manual reload. Third-party players manage their own playback and ads; availability and timestamp sync remain unverified. These providers may require interaction or ignore autoplay preferences.
 
 - Native HTML video playback from a user-supplied HTTPS source. Choose Native player in Settings, or Use native player from the external-player toolbar. The first Play opens the source editor for an HTTPS video URL and optional WebVTT subtitle URL. Subsequent Play and Continue Watching launch a saved valid source directly; Continue Watching uses native playback regardless of the preferred provider. Edit source in the player, or Playback options on Details when native progress exists, opens the editor with Start over. Missing or invalid saved sources open the editor. Supports pause, mute, subtitles, ten-second seek, resume, start over, playback errors and replay.
+- OpenSubtitles in Direct native playback: Subtitles → Find on OpenSubtitles is available alongside supplied tracks, including when none are supplied. Choose a language, search the current movie/episode and select a result. Add your API key and optional account under OpenSubtitles setup. Credentials remain in native private storage; downloaded tracks last for the playback session. See [setup and verification](docs/reviews/2026-11-14-opensubtitles.md).
 - Continue Watching includes Manage, per-entry Remove and Undo for the latest removal. Removal clears that entry’s resume progress while retaining saved video sources; changes persist on this device.
 - Series details restore the last season, continue unfinished episodes, and find the next unwatched episode across seasons. Empty or unavailable episode lists cannot start playback. External players continue an episode without promising timestamp resume.
 - Mark movies watched or unwatched in Details. Episode cards show playback progress without a separate watched button. Continue Watching management also supports Mark as watched with Undo. Completion uses a threshold of up to 15 seconds or 5% for short videos.
@@ -184,7 +185,25 @@ npx playwright install chromium
 npm run check
 ```
 
-`check` runs TypeScript, React Hooks/Query lint, formatting, unit tests, the production build, browser suites sequentially, and both native test executables. It does not sign, install, or contact a TV. Native checks and Direct browser tests use `DOTNET_BIN` when set, then the local `.local/dotnet6/dotnet` SDK if present, otherwise `dotnet` on PATH. CI installs .NET SDK 6.0.428 directly. Individual commands are `check:types`, `lint`, `check:format`, `test`, `test:browser`, `test:direct`, and `test:native`. Release-only commands (`build:tv`, `release:manifest`, `release:check`, `release:verify`) are never part of `check`.
+`check` uses Turborepo to run independent TypeScript, React Hooks/Query lint, formatting, unit tests and web builds concurrently. Native checks finish before the browser suites, which run sequentially to avoid sharing test-output directories or racing .NET builds. It does not sign, install, or contact a TV. Native checks and Direct browser tests use `DOTNET_BIN` when set, then the local `.local/dotnet6/dotnet` SDK if present, otherwise `dotnet` on PATH. CI installs .NET SDK 6.0.428 directly. Individual commands are `check:types`, `lint`, `check:format`, `test`, `test:browser`, `test:direct`, and `test:native`. Release-only commands (`build:tv`, `release:manifest`, `release:check`, `release:verify`) are never part of `check`.
+
+Turborepo is integrated as a single-package workspace; npm and the source layout
+stay the same. `npm run build` caches the checked TV bundle in `dist/`, and
+`npm run build:phone` caches the phone bundle in `dist-phone/`. Repeated builds
+inside the browser and Direct workflows reuse these outputs. Missing output
+files are restored from the cache. The raw `build:web` and `bundle:phone` scripts
+are implementation tasks; use the public build commands above.
+
+Checks and bundles use the local `.turbo/cache`, which CI also saves using GitHub
+Actions cache. No Turbo account or remote cache is required. Native checks and
+browser suites always execute during `check`; native packaging, signing,
+deployment, release manifests and reminder jobs stay outside Turbo caching.
+`DOTNET_BIN`, `CINESPHERE_PHONE_DIR` and Playwright configuration overrides pass
+through to the uncached checks. `VITE_*` variables and `.env*` files invalidate
+bundle caches. Use `npx turbo run check:types lint check:format test build:web
+bundle:phone --force` to rerun cached tasks, or append `-- --dry=json` to
+`npm run check` to inspect its task graph without executing it.
+See [Turbo's single-package guide](https://turborepo.dev/docs/guides/single-package-workspaces).
 
 Unit checks cover directional navigation, media URL validation and IndexedDB persistence. Browser checks cover remote navigation, list persistence after reload, search, modal containment, settings, mocked authenticated TMDB access, episodes and playback/progress using a local CC0 MP4 fixture. The browser suite uses isolated storage and no real TMDB credentials. It also verifies the production IIFE and cancellation of the next-episode countdown.
 

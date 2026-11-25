@@ -19,6 +19,8 @@ internal sealed class DirectApp : NUIApplication
     private TextLabel banner = null!;
     private View cover = null!;
     private TextLabel coverLabel = null!;
+    private MorphingVideoLoader? coverLoader;
+    private LoadingArtwork? coverArtwork;
     private RemoteServer? server;
     private CrashJournal? journal;
     private HostController? host;
@@ -57,7 +59,14 @@ internal sealed class DirectApp : NUIApplication
         // also covers the hardware video hole until the app takes over.
         coverLabel = new TextLabel { Text = "Loading video…", TextColor = Color.White, PointSize = 28, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Size2D = new Size2D(size.Width, size.Height) };
         cover = new View { Size2D = new Size2D(size.Width, size.Height), BackgroundColor = Color.Black, Sensitive = false, Focusable = false };
+        coverArtwork = new LoadingArtwork();
+        coverArtwork.Resize(size.Width, size.Height);
+        cover.Add(coverArtwork.View);
         cover.Add(coverLabel);
+        coverLabel.Position2D = new Position2D(0, 30);
+        coverLoader = new MorphingVideoLoader();
+        coverLoader.Place(size.Width, size.Height);
+        cover.Add(coverLoader.View);
         window.Add(cover);
         cover.SiblingOrder = 1;
         cover.Hide();
@@ -102,7 +111,7 @@ internal sealed class DirectApp : NUIApplication
             pointer.Hide();
             banner.SiblingOrder = 2;
             pointer.SiblingOrder = 3;
-            var adapter = new SurfaceAdapter(window, web, pointer, banner, cover, coverLabel, Exit, message => host?.ReportMessage(message));
+            var adapter = new SurfaceAdapter(window, web, pointer, banner, cover, coverLabel, coverLoader, coverArtwork, Exit, message => host?.ReportMessage(message));
             scheduler = new NuiScheduler(ex => journal.Record("scheduler-error:" + ex.GetType().Name));
             host = new HostController(adapter, adapter, server, scheduler, clickScript, journal.Record, streamRelay: server.StreamRelay, vidyRelay: server.VidyRelay, playbackDiagnostics: journal.RecordPlayback);
             web.PageLoadFinished += (_, e) => host?.PageLoaded(e.PageUrl);
@@ -148,17 +157,21 @@ internal sealed class DirectApp : NUIApplication
     protected override void OnPause()
     {
         base.OnPause();
+        coverLoader?.Suspend();
         host?.Pause();
     }
     protected override void OnResume()
     {
         base.OnResume();
         host?.Resume();
+        coverLoader?.Resume();
     }
     protected override void OnTerminate()
     {
         journal?.Record("terminate");
         host?.Dispose();
+        coverLoader?.Dispose();
+        coverArtwork?.Dispose();
         scheduler?.Dispose();
         pump?.Stop();
         pump?.Dispose();
@@ -176,9 +189,11 @@ internal sealed class DirectApp : NUIApplication
         private readonly TextLabel banner;
         private readonly View cover;
         private readonly TextLabel coverLabel;
+        private readonly MorphingVideoLoader coverLoader;
+        private readonly LoadingArtwork coverArtwork;
         private readonly Action exit;
         private readonly Action<string> onMessage;
-        public SurfaceAdapter(Window window, WebView web, View pointer, TextLabel banner, View cover, TextLabel coverLabel, Action exit, Action<string> onMessage)
+        public SurfaceAdapter(Window window, WebView web, View pointer, TextLabel banner, View cover, TextLabel coverLabel, MorphingVideoLoader coverLoader, LoadingArtwork coverArtwork, Action exit, Action<string> onMessage)
         {
             this.window = window;
             this.web = web;
@@ -186,6 +201,8 @@ internal sealed class DirectApp : NUIApplication
             this.banner = banner;
             this.cover = cover;
             this.coverLabel = coverLabel;
+            this.coverLoader = coverLoader;
+            this.coverArtwork = coverArtwork;
             this.exit = exit;
             this.onMessage = onMessage;
             // Registered once, before the first load. Tizen.NUI roots this
@@ -204,6 +221,8 @@ internal sealed class DirectApp : NUIApplication
             cover.Position2D = new Position2D(0, 0);
             cover.Size2D = new Size2D(Width, Height);
             coverLabel.Size2D = new Size2D(Width, Height);
+            coverLoader.Place(Width, Height);
+            coverArtwork.Resize(Width, Height);
         }
         public void Show() => web.Show();
         public void FocusApp()
@@ -228,8 +247,9 @@ internal sealed class DirectApp : NUIApplication
                 pointer.Hide();
         }
         public void SetPointerOpacity(float value) => pointer.Opacity = value;
-        public void ShowProviderCover() { cover.RaiseToTop(); cover.Show(); }
-        public void HideProviderCover() => cover.Hide();
+        public void SetProviderCoverArtwork(string? url) => coverArtwork.Set(url);
+        public void ShowProviderCover() { cover.RaiseToTop(); cover.Show(); coverLoader.Show(); }
+        public void HideProviderCover() { coverLoader.Hide(); cover.Hide(); }
         public void PlacePointer(int x, int y)
         {
             pointer.Position2D = new Position2D(x - 10, y - 10);

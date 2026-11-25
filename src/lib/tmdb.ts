@@ -129,19 +129,40 @@ export class CatalogClient {
     };
   }
   async search(query: string, options: CatalogRequest = {}): Promise<Media[]> {
-    const data = await this.get(
-      "/search/multi",
-      (value) => catalogPageSchema.parse(value),
-      {
-        query,
-        include_adult: "false",
-      },
-      options,
+    // Whole-word matches can fill the first page ahead of popular prefixes.
+    // Keep the candidate pool bounded while searching movies and TV separately.
+    const groups = await Promise.all(
+      (["movie", "tv"] as const).map(async (type) => {
+        const load = (page: number) =>
+          this.get(
+            `/search/${type}`,
+            (value) => catalogPageSchema.parse(value),
+            { query, include_adult: "false", page: String(page) },
+            options,
+          );
+        const first = await load(1);
+        const pages = Math.min(first.total_pages ?? 1, 5);
+        const rest = await Promise.all(
+          Array.from({ length: Math.max(0, pages - 1) }, (_, i) => load(i + 2)),
+        );
+        return [first, ...rest].flatMap((page) =>
+          page.results.map((raw) => ({ ...raw, media_type: type })),
+        );
+      }),
     );
-    return data.results
-      .filter((r) => r.media_type === "movie" || r.media_type === "tv")
-      .map((r) => normalizeDecoded(r));
+    const seen = new Set<string>();
+    return groups
+      .flat()
+      .filter((raw) => {
+        const key = `${raw.media_type}:${raw.id}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
+      .map((raw) => normalizeDecoded(raw));
   }
+
   async genres(
     type: MediaType,
     options: CatalogRequest = {},

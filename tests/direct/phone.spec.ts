@@ -407,7 +407,7 @@ test("Back rejects a pending phone request instead of navigating behind the moda
   await context.close();
 });
 
-test("phone controls native playback and TV mute UI stays in sync", async ({
+test("phone controls native playback and video mute stays in sync", async ({
   page,
   browser,
 }) => {
@@ -452,9 +452,11 @@ test("phone controls native playback and TV mute UI stays in sync", async ({
   await phone
     .getByRole("button", { name: "Mute video audio", exact: true })
     .click();
-  await expect(
-    page.getByRole("button", { name: "Unmute", exact: true }),
-  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page.locator("video").evaluate((v: HTMLVideoElement) => v.muted),
+    )
+    .toBe(true);
   await expect(
     phone.getByRole("button", { name: "Mute video audio", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");

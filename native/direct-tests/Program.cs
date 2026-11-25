@@ -37,8 +37,14 @@ async Task<HttpResponseMessage> Send(string path, object? body = null, string? t
 async Task<JsonElement> Json(HttpResponseMessage response) { Check(response.IsSuccessStatusCode, "HTTP success: " + await response.Content.ReadAsStringAsync()); return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone(); }
 try
 {
+    LoadingShapeCases.Run(Check);
     await PlaybackDiagnosticsCases.Run(Check);
     await ShowReminderCases.Run(Check);
+    await OpenSubtitlesCases.Run(Check);
+    Check((int)(await Send("/tv/opensubtitles/status")).StatusCode == 403, "OpenSubtitles status requires trusted TV header");
+    Check((await Json(await Send("/tv/opensubtitles/status", tv:true))).GetProperty("configured").GetBoolean() == false, "OpenSubtitles TV route exposes setup status only");
+    Check((int)(await Send("/tv/opensubtitles/disconnect", tv:true)).StatusCode == 405, "OpenSubtitles refuses GET mutations");
+    Check((int)(await Send("/tv/opensubtitles/configure", new { apiKey="key" }, tv:true, origin:"https://provider.example")).StatusCode == 403, "OpenSubtitles refuses provider-origin credential changes");
     await DashRelayCases.Run(Check);
     await VidyHlsRelayCases.Run(Check);
     VidLinkCaptureCases.Run(Check);
@@ -168,6 +174,18 @@ try
     await Json(await Send("/tv/approve", new { id = pair.id }, tv: true));
     var approved = await Json(await Send("/api/pair/" + pair.id, token: pair.pending)); var token = approved.GetProperty("token").GetString()!;
     await Json(await Send("/tv/state", new { title = "Settings", fields = new[] { new { id = "secret", label = "API key", type = "password", value = "never disclose" } } }, tv: true));
+    Check((await Send("/api/diagnostics")).StatusCode == HttpStatusCode.Unauthorized, "diagnostics require phone authentication");
+    Check((await Send("/api/diagnostics", token: token)).StatusCode == HttpStatusCode.OK, "paired phone can read diagnostics");
+    using (var phoneJournal = new CrashJournal(Path.Combine(directory, "phone-journal"), () => new { ready = true }))
+    {
+        phoneJournal.Record("unhandled: private-token");
+        server.Diagnostics = phoneJournal;
+        var phoneDiagnostics = await Json(await Send("/api/diagnostics", token: token));
+        Check(phoneDiagnostics.GetProperty("current").GetProperty("events").GetArrayLength() > 0, "phone API exposes journal events");
+        Check(phoneDiagnostics.ToString().Contains("UnhandledException") && !phoneDiagnostics.ToString().Contains("private-token"), "phone API sanitizes native exceptions");
+        server.Diagnostics = null;
+    }
+    Check((await Send("/api/diagnostics", new { }, token)).StatusCode == HttpStatusCode.MethodNotAllowed, "diagnostics are read only");
     var state = await Json(await Send("/api/state", token: token)); Check(!state.ToString().Contains("never disclose"), "state never includes field values");
     Check((await Send("/api/command", new { type = "unknown" }, token)).StatusCode == HttpStatusCode.BadRequest, "unknown commands rejected");
     Check((await Send("/api/command", new { type = "pointer", dx = 1, dy = 1 }, token)).StatusCode == HttpStatusCode.BadRequest, "app rejects native pointer");
@@ -188,6 +206,7 @@ try
     Check((await Send("/api/command", new { type = "text", fieldId = "secret", text = "wrong mode" }, token)).StatusCode == HttpStatusCode.BadRequest, "provider rejects text");
     await Json(await Send("/api/command", new { type = "click" }, token)); server.SetActive(false);
     Check(!server.TryDequeueNative(out _), "hide clears native queue"); Check((await Send("/api/state", token: token)).StatusCode == HttpStatusCode.ServiceUnavailable, "hide keeps the session and answers 503");
+    Check((await Send("/api/diagnostics", token: token)).StatusCode == HttpStatusCode.ServiceUnavailable, "sleeping host does not serve phone diagnostics");
     server.SetActive(true); var expired = await Pair(); now = now.AddMinutes(3);
     Check((await Send("/tv/approve", new { id = expired.id }, tv: true)).StatusCode == HttpStatusCode.Conflict, "expired request rejected");
     Check((await Send("/api/command", new { type = "text", text = new string('a', 70000) }, token)).StatusCode == HttpStatusCode.RequestEntityTooLarge, "body bounded before auth");
@@ -205,6 +224,7 @@ try
     foreach (var item in fullQueue.EnumerateArray()) { Check(item.GetProperty("id").GetInt64() > previous, "IDs monotonic"); previous = item.GetProperty("id").GetInt64(); }
     await Json(await Send("/api/disconnect", new { }, finalToken));
     Check((await Send("/api/state", token: finalToken)).StatusCode == HttpStatusCode.Unauthorized, "phone disconnect revokes bearer");
+    Check((await Send("/api/diagnostics", token: finalToken)).StatusCode == HttpStatusCode.Unauthorized, "revoked phone cannot read diagnostics");
     for (int i = 0; i < 19; i++) await Send("/api/pair", new { code = "wrong", name = "Phone" });
     Check((await Send("/api/pair", new { code = "wrong", name = "Phone" })).StatusCode == HttpStatusCode.TooManyRequests, "pair attempts rate limited");
     Console.WriteLine($"PASS {checks} direct HTTP integration checks");

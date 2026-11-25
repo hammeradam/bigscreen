@@ -11,6 +11,7 @@ export function useCapturedSubtitles(
   selected: string | null;
   vttUrl: string | null;
   claim: (label: string | null) => void;
+  load: (label: string, text: string) => void;
 } {
   const [selected, setSelected] = useState<string | null>(null);
   const [vttUrl, setVttUrl] = useState<string | null>(null);
@@ -81,5 +82,13 @@ export function useCapturedSubtitles(
     },
     [replaceUrl, source.streamId, source.captureProvider],
   );
-  return { selected, vttUrl, claim };
+  const load = (label: string, text: string) => {
+    if (!text.startsWith("WEBVTT"))
+      throw new Error("That subtitle could not be loaded.");
+    window.clearTimeout(timer.current);
+    pending.current = null;
+    replaceUrl(URL.createObjectURL(new Blob([text], { type: "text/vtt" })));
+    setSelected(label);
+  };
+  return { selected, vttUrl, claim, load };
 }

@@ -139,3 +139,95 @@ it("rejects an old-scope snapshot that completes after a credential change", asy
   await storage.setCatalogSnapshot(old, { stale: true }, 60000);
   expect(await storage.cache("catalog-query-client")).toBeUndefined();
 });
+
+it("persists title subtitle choices independently of global preferences and other titles", async () => {
+  const movie = catalog[0];
+  const series = { ...movie, type: "tv" as const };
+  const global = await storage.preferences();
+  expect(await storage.subtitlePreference("movie:987654321")).toBeUndefined();
+  await storage.setSubtitlePreference(mediaKey(movie), {
+    version: 1,
+    enabled: true,
+    label: "English",
+  });
+  await storage.setSubtitlePreference(mediaKey(series), {
+    version: 1,
+    enabled: false,
+    label: null,
+  });
+  expect(await storage.subtitlePreference(mediaKey(movie))).toEqual({
+    version: 1,
+    enabled: true,
+    label: "English",
+  });
+  expect(await storage.subtitlePreference(mediaKey(series))).toEqual({
+    version: 1,
+    enabled: false,
+    label: null,
+  });
+  expect(await storage.preferences()).toEqual(global);
+  await storage.setSubtitlePreference(mediaKey(movie), {
+    version: 1,
+    enabled: true,
+    label: null,
+  });
+  expect((await storage.subtitlePreference(mediaKey(movie)))?.enabled).toBe(
+    true,
+  );
+});
+it("ignores malformed subtitle settings and rejects episode-scoped preference keys", async () => {
+  await rawWrite("settings", "subtitle-preference:movie:12345", {
+    version: 1,
+    enabled: "yes",
+    label: 3,
+  });
+  expect(await storage.subtitlePreference("movie:12345")).toBeUndefined();
+  await expect(
+    storage.setSubtitlePreference("tv:12345:1:2", {
+      version: 1,
+      enabled: true,
+      label: "English",
+    }),
+  ).rejects.toThrow();
+});
+it("stores and clears one saved OpenSubtitles track per playback key", async () => {
+  const record = {
+    version: 1 as const,
+    provider: "opensubtitles" as const,
+    fileId: 42,
+    language: "en",
+    label: "OpenSubtitles · en · Dune WEB",
+    savedAt: 1,
+  };
+  await storage.setSavedSubtitle("movie:693134", record);
+  await storage.setSavedSubtitle("tv:693134:1:2", {
+    ...record,
+    fileId: 43,
+  });
+  expect(await storage.savedSubtitle("movie:693134")).toEqual(record);
+  expect((await storage.savedSubtitle("tv:693134:1:2"))?.fileId).toBe(43);
+  expect(await storage.savedSubtitle("movie:1")).toBeUndefined();
+  await storage.clearSavedSubtitle("movie:693134");
+  expect(await storage.savedSubtitle("movie:693134")).toBeUndefined();
+  expect((await storage.savedSubtitle("tv:693134:1:2"))?.fileId).toBe(43);
+  await rawWrite("settings", "saved-subtitle:movie:2", {
+    ...record,
+    fileId: "42",
+  });
+  expect(await storage.savedSubtitle("movie:2")).toBeUndefined();
+});
+it("accepts a season-zero episode key and rejects a bad key as a rejection", async () => {
+  const record = {
+    version: 1 as const,
+    provider: "opensubtitles" as const,
+    fileId: 42,
+    language: "en",
+    label: "OpenSubtitles · en · Special",
+    savedAt: 1,
+  };
+  await storage.setSavedSubtitle("tv:693134:0:1", record);
+  expect((await storage.savedSubtitle("tv:693134:0:1"))?.fileId).toBe(42);
+  await storage.clearSavedSubtitle("tv:693134:0:1");
+  await expect(storage.clearSavedSubtitle("movie:0")).rejects.toThrow();
+  await expect(storage.setSavedSubtitle("movie:0", record)).rejects.toThrow();
+});

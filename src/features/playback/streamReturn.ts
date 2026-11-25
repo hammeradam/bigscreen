@@ -80,7 +80,9 @@ export function useStreamReturn(
           throw new Error("Invalid episode handoff.");
         const provider = saved.provider ?? "vidsrc";
         const isDash = payload.transport === "dash";
-        const isVidy = payload.transport === "hls-fmp4";
+        const isVidy =
+          payload.transport === "hls-fmp4" ||
+          (payload.transport === "hls" && payload.provider === "vidy");
         if (
           (isDash &&
             (provider !== "vidlink" || payload.provider !== "vidlink")) ||

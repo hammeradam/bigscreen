@@ -7,7 +7,7 @@ import { z } from "zod";
 import { storage } from "../lib/storage";
 import { mediaSchema, episodeSchema } from "./schemas";
 export const catalogPersistenceAge = 60 * 60 * 1000;
-export const catalogPersistenceBuster = "catalog-v1";
+export const catalogPersistenceBuster = "catalog-v2";
 const prefix = [
   z.literal("catalog"),
   z.string().min(1),

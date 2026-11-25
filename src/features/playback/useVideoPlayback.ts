@@ -4,6 +4,7 @@ import { playbackKey } from "../../types";
 import { useLatest } from "../../app/useLatest";
 import { storage } from "../../lib/storage";
 import { resumePosition } from "../../lib/media";
+import { confirmResumeSeek } from "./resumeSeek";
 import { focusById } from "../../lib/remote";
 export function useVideoPlayback({
   media,
@@ -24,10 +25,16 @@ export function useVideoPlayback({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const latest = useRef<Progress | undefined>(undefined);
+  const initialized = useRef(false);
+  // The query prop changes as progress is published. An attempt must retain
+  // its intended position until the engine has actually reached it.
+  const resumeEntry = useRef(initialProgress);
+  const resumeRestart = useRef(restart);
+  const retryTarget = useRef<number>();
+  const cancelResume = useRef<() => void>();
   const lastSave = useRef(0);
   const callbacks = useLatest({ onProgress, report });
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
   const [time, setTime] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const updateBuffered = () => {
@@ -43,7 +50,7 @@ export function useVideoPlayback({
   const [ended, setEnded] = useState(false);
   const key = playbackKey(media, episode);
   const persist = useCallback(() => {
-    if (!latest.current) return;
+    if (!initialized.current || !latest.current) return;
     const value = latest.current;
     void storage
       .setProgress(value)
@@ -54,6 +61,16 @@ export function useVideoPlayback({
         ),
       );
   }, [callbacks]);
+  const resetResume = useCallback(() => {
+    cancelResume.current?.();
+    cancelResume.current = undefined;
+    initialized.current = false;
+    if (latest.current) {
+      retryTarget.current = latest.current.seconds;
+    }
+    latest.current = undefined;
+    lastSave.current = 0;
+  }, []);
   const seek = useCallback((delta: number) => {
     const v = video.current;
     if (v && Number.isFinite(v.duration))
@@ -84,12 +101,10 @@ export function useVideoPlayback({
       }
     };
     const mediaKeys = (e: KeyboardEvent) => {
-      if ([10252, 415, 19, 412, 417].includes(e.keyCode)) {
+      if ([10252, 415, 19].includes(e.keyCode)) {
         e.preventDefault();
         if (e.repeat) return;
-        if (e.keyCode === 412) seek(-10);
-        else if (e.keyCode === 417) seek(10);
-        else if (e.keyCode === 415)
+        if (e.keyCode === 415)
           void v.play().catch(() => setError("Playback could not start."));
         else if (e.keyCode === 19) v.pause();
         else toggle();
@@ -98,12 +113,13 @@ export function useVideoPlayback({
     document.addEventListener("visibilitychange", hide);
     document.addEventListener("keydown", mediaKeys);
     return () => {
+      cancelResume.current?.();
       v.pause();
       persist();
       document.removeEventListener("visibilitychange", hide);
       document.removeEventListener("keydown", mediaKeys);
     };
-  }, [persist, seek, toggle]);
+  }, [persist, toggle]);
   const loaded = useCallback(() => {
     const v = video.current!;
     if (!Number.isFinite(v.duration)) {
@@ -113,7 +129,26 @@ export function useVideoPlayback({
       return;
     }
     setDuration(v.duration);
-    v.currentTime = resumePosition(initialProgress, v.duration, restart);
+    // Repeated metadata must not rewind a confirmed attempt (notably Start over).
+    if (initialized.current || cancelResume.current) return;
+    const target =
+      retryTarget.current === undefined
+        ? resumePosition(resumeEntry.current, v.duration, resumeRestart.current)
+        : // Retry must not apply first-launch watched/restart policy near the end.
+          Math.max(0, Math.min(retryTarget.current, v.duration - 0.1));
+    cancelResume.current = confirmResumeSeek(
+      v,
+      target,
+      () => {
+        initialized.current = true;
+        setTime(v.currentTime);
+      },
+      () => {
+        v.pause();
+        setBuffering(false);
+        setError("The saved position could not be restored. Try again.");
+      },
+    );
     if (document.hidden) {
       setBuffering(false);
       return;
@@ -122,15 +157,13 @@ export function useVideoPlayback({
       setBuffering(false);
       focusById("player-toggle");
     });
-  }, [initialProgress, restart]);
+  }, []);
   const videoProps = {
     onLoadedMetadata: loaded,
+    onEmptied: resetResume,
     onProgress: updateBuffered,
     onCanPlay: () => setBuffering(false),
     onWaiting: () => setBuffering(true),
-    onVolumeChange: () => {
-      setMuted(video.current?.muted || false);
-    },
     onPlaying: () => {
       setPlaying(true);
       setBuffering(false);
@@ -154,7 +187,10 @@ export function useVideoPlayback({
       updateBuffered();
       const v = video.current!;
       setTime(v.currentTime);
-      if (!Number.isFinite(v.duration) || !v.duration) return;
+      // HLS can expose duration and emit timeupdate before loadedmetadata.
+      // Do not replace the saved resume point with its startup position.
+      if (!initialized.current || !Number.isFinite(v.duration) || !v.duration)
+        return;
       latest.current = {
         key,
         media,
@@ -176,7 +212,6 @@ export function useVideoPlayback({
     video,
     videoProps,
     playing,
-    muted,
     time,
     duration,
     buffered,
@@ -185,9 +220,9 @@ export function useVideoPlayback({
     ended,
     setError,
     setBuffering,
-    setMuted,
     setEnded,
     seek,
     toggle,
+    resetResume,
   };
 }

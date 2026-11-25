@@ -61,6 +61,10 @@ static class DashRelayCases
             var manifest = await Get(item.Path); var body = await manifest.Content.ReadAsStringAsync();
             check(manifest.IsSuccessStatusCode && body.Contains("/tv/stream/") && !body.Contains("init-a") && !body.Contains("https://"),"DASH rewrites inherited templates without remote locations");
             check((await Get(item.Path.Replace("manifest.mpd","unknown"))).StatusCode == HttpStatusCode.NotFound,"DASH rejects unregistered resource");
+            string audioSets = string.Join("", new[]{"en","hu"}.Select(lang => "<AdaptationSet contentType='audio' lang='"+lang+"' codecs='mp4a.40.2'><Role schemeIdUri='urn:mpeg:dash:role:2011' value='main'/><SegmentTemplate timescale='1' duration='4' initialization='init-$RepresentationID$.m4s' media='audio-$RepresentationID$-$Number$.m4s'/><Representation id='"+lang+"' bandwidth='32000'/></AdaptationSet>"));
+            var multiAudio = server.StreamRelay.Register(Xml.Replace("</Period>",audioSets+"</Period>"),Base,"multi-audio");
+            var multiBody = await (await Get(multiAudio.Path)).Content.ReadAsStringAsync();
+            check(multiBody.Contains("lang=\"en\"") && multiBody.Contains("lang=\"hu\"") && Regex.Matches(multiBody,"<AdaptationSet").Count==3 && Regex.Matches(multiBody,"<Role").Count==2,"DASH relay preserves multiple audio languages and roles");
             var media = Regex.Match(body,"media=\"([^\"]+)\"").Groups[1].Value.Replace("$Number$","1");
             fetch.Response = (request,_) =>
             {

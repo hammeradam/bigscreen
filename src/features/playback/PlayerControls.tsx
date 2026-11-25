@@ -7,26 +7,29 @@ import {
   RotateCcw,
   RotateCw,
   Captions,
-  Volume2,
-  VolumeX,
+  Headphones,
   Settings2,
+  SkipForward,
 } from "lucide-react";
 import type { Episode, Media, Source } from "../../types";
 import { clock } from "../../lib/media";
 import { Button } from "../../components/UI";
+import { focusById, focusableElements } from "../../lib/remote";
 export function PlayerControls({
   media,
   episode,
+  next,
+  onNext,
   source,
   playing,
-  muted,
   time,
   duration,
   buffered,
   buffering,
   error,
   subtitles,
-  capturedSubtitles,
+  subtitleSelection,
+  subtitleMenuOpen,
   back,
   edit,
   seek,
@@ -34,22 +37,25 @@ export function PlayerControls({
   getSeekTime,
   onSeekActivity,
   toggle,
-  onToggleSubtitles,
   onOpenSubtitles,
-  onToggleMute,
+  audioLabel,
+  audioMenuOpen,
+  onOpenAudio,
 }: {
   media: Media;
   episode?: Episode;
+  next?: Episode;
+  onNext: () => void;
   source: Source;
   playing: boolean;
-  muted: boolean;
   time: number;
   duration: number;
   buffered: number;
   buffering: boolean;
   error: string;
   subtitles: boolean;
-  capturedSubtitles?: string[];
+  subtitleSelection: string | null;
+  subtitleMenuOpen: boolean;
   back: () => void;
   edit: () => void;
   seek: (delta: number) => void;
@@ -57,9 +63,10 @@ export function PlayerControls({
   getSeekTime: () => number;
   onSeekActivity: () => void;
   toggle: () => void;
-  onToggleSubtitles: () => void;
   onOpenSubtitles: () => void;
-  onToggleMute: () => void;
+  audioLabel?: string;
+  audioMenuOpen: boolean;
+  onOpenAudio: () => void;
 }) {
   const [flash, setFlash] = useState(0);
   const [flashRevision, setFlashRevision] = useState(0);
@@ -90,6 +97,7 @@ export function PlayerControls({
         <Button
           id="player-back"
           className="icon-button"
+          onBlur={hold.stop}
           onClick={back}
           aria-label="Back to details"
         >
@@ -106,6 +114,7 @@ export function PlayerControls({
         <Button
           id="player-source"
           className="icon-button"
+          onBlur={hold.stop}
           onClick={edit}
           aria-label={
             source.playlist || source.dash || source.hls
@@ -144,6 +153,7 @@ export function PlayerControls({
         <Button
           id="player-toggle"
           className="play-circle"
+          onBlur={hold.stop}
           onClick={toggle}
           aria-label={playing ? "Pause" : "Play"}
         >
@@ -186,6 +196,14 @@ export function PlayerControls({
           aria-valuetext={`${clock(shownTime)} of ${clock(duration)}`}
           onBlur={hold.stop}
           onKeyDown={(event) => {
+            if (event.keyCode === 40) {
+              event.preventDefault();
+              event.stopPropagation();
+              const actions =
+                event.currentTarget.parentElement?.querySelector(".actions");
+              if (actions) focusableElements(actions)[0]?.focus();
+              return;
+            }
             if (event.keyCode !== 37 && event.keyCode !== 39) return;
             hold.start(event, event.keyCode === 37 ? -1 : 1);
           }}
@@ -220,30 +238,61 @@ export function PlayerControls({
           </div>
           <span>{clock(duration)}</span>
         </div>
-        <div className="actions">
+        <div
+          className="actions"
+          onKeyDown={(event) => {
+            const code = event.keyCode;
+            if (![37, 38, 39].includes(code)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (code === 38) {
+              focusById("player-timeline");
+              return;
+            }
+            const controls = focusableElements(event.currentTarget);
+            const index = controls.indexOf(
+              document.activeElement as HTMLElement,
+            );
+            if (index >= 0) controls[index + (code === 37 ? -1 : 1)]?.focus();
+          }}
+        >
           <Button
             id="player-subtitles"
-            className={subtitles ? "selected" : ""}
-            aria-pressed={subtitles}
-            aria-haspopup={capturedSubtitles?.length ? "dialog" : undefined}
-            disabled={!source.subtitleUrl && !capturedSubtitles?.length}
-            onClick={
-              capturedSubtitles?.length ? onOpenSubtitles : onToggleSubtitles
-            }
+            className={`icon-button player-captions ${subtitles ? "is-active" : ""}`}
+            aria-label={`Subtitles, ${subtitles ? subtitleSelection || "on" : "off"}`}
+
+            aria-expanded={subtitleMenuOpen}
+            onBlur={hold.stop}
+            aria-haspopup="dialog"
+
+            onClick={onOpenSubtitles}
           >
-            <Captions />
-            Subtitles {subtitles ? "on" : "off"}
+            <Captions aria-hidden="true" />
           </Button>
-          <Button id="player-mute" aria-pressed={muted} onClick={onToggleMute}>
-            {muted ? <VolumeX /> : <Volume2 />}
-            {muted ? "Unmute" : "Mute"}
-          </Button>
-          <span
-            className="player-remaining"
-            aria-label={`${clock(Math.max(0, duration - time))} remaining`}
-          >
-            −{clock(Math.max(0, duration - time))}
-          </span>
+          {audioLabel && (
+            <Button
+              id="player-audio"
+              className="icon-button"
+              aria-label={`Audio, ${audioLabel}`}
+              aria-haspopup="dialog"
+              aria-expanded={audioMenuOpen}
+              onClick={onOpenAudio}
+              onBlur={hold.stop}
+            >
+              <Headphones aria-hidden="true" />
+            </Button>
+          )}
+          {episode && next && (
+            <Button
+              id="player-next-episode"
+              className="player-next-episode"
+              onClick={onNext}
+              onBlur={hold.stop}
+            >
+              <SkipForward aria-hidden="true" />
+              <span>Next episode</span>
+            </Button>
+          )}
         </div>
       </div>
     </>

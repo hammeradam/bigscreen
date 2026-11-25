@@ -4,8 +4,8 @@ namespace CineSphere.Direct.Host;
 
 public enum PlaybackProvider { VidSrc, VidLink, Cinezo, Vidy }
 public enum PlaybackTransport { Web, Hls, Dash, HlsFmp4 }
-public enum PlaybackStage { CaptureRequested, WebOpen, Captured, Claimed, Loading, PlayingNoVideo, VideoPresent, VideoFramesPresented, VideoDecoded, Paused, Ended, Error, Released, CaptureRejected, CaptureTimeout, ProviderError, HandoffExpired }
-public enum PlaybackFailure { UnsupportedCodec, StartupTimeout, MediaError, StreamError }
+public enum PlaybackStage { CaptureRequested, WebOpen, Captured, Claimed, Loading, PlayingNoVideo, VideoPresent, VideoFramesPresented, VideoDecoded, Paused, Ended, Error, Released, CaptureRejected, CaptureTimeout, ProviderError, HandoffExpired, Buffering, Seeking, CaptureRetry }
+public enum PlaybackFailure { UnsupportedCodec, StartupTimeout, MediaError, StreamError, NetworkError, CaptureQualityUnavailable, CaptureSourceUnproven, CaptureFormatUnsupported, CaptureFetchFailed }
 // Every text value is an enum supplied by native code. Never retain the input
 // message, page text, source URL, error message or private launch identifier.
 public sealed record PlaybackDiagnostic(DateTimeOffset At, long Attempt, long Generation, PlaybackProvider Provider, PlaybackTransport Transport, PlaybackStage Stage, double? Position = null, double? Duration = null, int? Width = null, int? Height = null, int? DecodedFrames = null, PlaybackFailure? Failure = null, int? PresentedFrames = null, DateTimeOffset? MetricsAt = null)
@@ -32,6 +32,18 @@ internal sealed class PlaybackDiagnosticSession
     public void Claim(long generation) { claimed=true;Mark(PlaybackStage.Claimed,generation); }
     public void Release(long generation) { if(!claimed)return;Mark(PlaybackStage.Released,generation);claimed=false; }
     public void Mark(PlaybackStage stage,long generation) { if(attempt>0)record(new(DateTimeOffset.UtcNow,attempt,generation,provider,transport,stage)); }
+    public void ObserveCapture(string message,long generation)
+    {
+        if(claimed||provider!=PlaybackProvider.Vidy||attempt==0||message.Length>2048)return;
+        try
+        {
+            using var document=JsonDocument.Parse(message);var root=document.RootElement;
+            if(root.ValueKind!=JsonValueKind.Object||!root.TryGetProperty("generation",out var gen)||gen.ValueKind!=JsonValueKind.Number||!gen.TryGetInt64(out long observed)||observed!=generation||!Text(root,"errorCode",out var code))return;
+            PlaybackFailure? failure=code switch {"capture-quality"=>PlaybackFailure.CaptureQualityUnavailable,"capture-source"=>PlaybackFailure.CaptureSourceUnproven,"capture-format"=>PlaybackFailure.CaptureFormatUnsupported,"capture-network"=>PlaybackFailure.CaptureFetchFailed,_=>null};
+            if(failure.HasValue)record(new(DateTimeOffset.UtcNow,attempt,generation,provider,transport,PlaybackStage.CaptureRetry,Failure:failure));
+        }
+        catch(JsonException) { }
+    }
     public void Observe(string message,long generation)
     {
         if(!claimed||launchId==null||message.Length>2048)return;
@@ -50,6 +62,8 @@ internal sealed class PlaybackDiagnosticSession
             switch(state)
             {
                 case "loading":stage=PlaybackStage.Loading;break;
+                case "buffering":stage=PlaybackStage.Buffering;break;
+                case "seeking":stage=PlaybackStage.Seeking;break;
                 case "playing":stage=width>0&&height>0 ? frames>0?PlaybackStage.VideoDecoded:presented>0?PlaybackStage.VideoFramesPresented:frames==null&&presented==null?PlaybackStage.VideoPresent:PlaybackStage.PlayingNoVideo : PlaybackStage.PlayingNoVideo;break;
                 case "paused":stage=PlaybackStage.Paused;break;
                 case "ended":stage=PlaybackStage.Ended;break;
@@ -60,7 +74,7 @@ internal sealed class PlaybackDiagnosticSession
             if(state=="error")
             {
                 if(!Text(root,"errorCode",out var code))return;
-                failure=code switch {"unsupported-codec"=>PlaybackFailure.UnsupportedCodec,"startup-timeout"=>PlaybackFailure.StartupTimeout,"media-error"=>PlaybackFailure.MediaError,"stream-error"=>PlaybackFailure.StreamError,_=>null};
+                failure=code switch {"unsupported-codec"=>PlaybackFailure.UnsupportedCodec,"startup-timeout"=>PlaybackFailure.StartupTimeout,"media-error"=>PlaybackFailure.MediaError,"stream-error"=>PlaybackFailure.StreamError,"network-error"=>PlaybackFailure.NetworkError,_=>null};
                 if(failure==null)return;
             }
             record(new(DateTimeOffset.UtcNow,attempt,generation,provider,transport,stage,Math.Round(time,3),Math.Round(duration,3),width,height,frames,failure,presented));

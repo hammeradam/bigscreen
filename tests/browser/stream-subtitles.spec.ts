@@ -101,7 +101,9 @@ test("captured subtitles start off and switch on demand", async ({ page }) => {
 
   const subtitlesButton = page.locator('[data-focus="player-subtitles"]');
   await expect(subtitlesButton).toBeEnabled();
-  await expect(subtitlesButton).toContainText("Subtitles off");
+  await expect(subtitlesButton).toHaveAccessibleName("Subtitles, off");
+  await expect(subtitlesButton).toHaveText("");
+  await expect(subtitlesButton).toHaveAttribute("aria-expanded", "false");
   expect(
     await page.evaluate(
       () => document.querySelector("video")!.textTracks.length,
@@ -111,6 +113,28 @@ test("captured subtitles start off and switch on demand", async ({ page }) => {
   await subtitlesButton.click();
   const dialog = page.getByRole("dialog", { name: "Subtitles" });
   await expect(dialog).toBeVisible();
+  await expect(subtitlesButton).toHaveAttribute("aria-expanded", "true");
+  await page.locator("video").evaluate((v: HTMLVideoElement) => v.pause());
+  const beforeMediaKey = await page
+    .locator("video")
+    .evaluate((v: HTMLVideoElement) => v.currentTime);
+  await page.evaluate(() => {
+    for (const type of ["keydown", "keyup"]) {
+      const event = new KeyboardEvent(type, {
+        keyCode: 417,
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.assign(event, { cinesphereHold: true });
+      document.activeElement!.dispatchEvent(event);
+    }
+  });
+  expect(
+    await page
+      .locator("video")
+      .evaluate((v: HTMLVideoElement) => v.currentTime),
+  ).toBe(beforeMediaKey);
+
   await expect(dialog.getByRole("button", { name: "Off" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "English" })).toBeVisible();
   await expect(
@@ -146,6 +170,8 @@ test("captured subtitles start off and switch on demand", async ({ page }) => {
     )
     .toEqual({ label: "English", cues: ["Hello from VidSrc"] });
 
+  await expect(subtitlesButton).toHaveAccessibleName("Subtitles, English");
+  await expect(subtitlesButton).toHaveAttribute("aria-expanded", "false");
   const englishUrl = await page.evaluate(() =>
     document.querySelector("video track")!.getAttribute("src")!,
   );
@@ -193,7 +219,7 @@ test("captured subtitles start off and switch on demand", async ({ page }) => {
       () => document.querySelector("video")!.textTracks.length,
     ),
   ).toBe(0);
-  await expect(subtitlesButton).toHaveAttribute("aria-pressed", "false");
+  await expect(subtitlesButton).toHaveAccessibleName("Subtitles, off");
   await expect
     .poll(() =>
       page.evaluate(

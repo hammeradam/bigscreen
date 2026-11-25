@@ -1,4 +1,14 @@
 import {
+  subtitlePreferenceSchema,
+  subtitleTitleKeySchema,
+  type SubtitlePreference,
+} from "../lib/subtitlePreferences";
+import {
+  savedSubtitleSchema,
+  savedSubtitleStorageKey,
+  type SavedSubtitle,
+} from "../lib/savedSubtitle";
+import {
   reminderInboxSchema,
   type ReminderInbox,
 } from "../features/shows/reminderSchemas";
@@ -30,7 +40,7 @@ type Store = (typeof stores)[number];
 let connection: Promise<IDBDatabase> | undefined;
 function open(): Promise<IDBDatabase> {
   if (!connection)
-    connection = new Promise((resolve, reject) => {
+    connection = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open("cinesphere", 1);
       request.onupgradeneeded = () => {
         for (const store of stores)
@@ -45,15 +55,17 @@ function open(): Promise<IDBDatabase> {
         resolve(request.result);
       };
       request.onerror = () => {
-        connection = undefined;
         reject(request.error || new Error("Could not open IndexedDB."));
       };
       request.onblocked = () => {
-        connection = undefined;
         reject(
           new Error("Close other CineSphere tabs to update local storage."),
         );
       };
+    }).catch((error: unknown) => {
+      // Promise executors also capture synchronous failures from indexedDB.open.
+      connection = undefined;
+      throw error;
     });
   return connection;
 }
@@ -445,6 +457,35 @@ async function restoreSeasonWatched(value: z.infer<typeof seasonUndoSchema>) {
   });
 }
 export const repositories = {
+  subtitlePreference: async (key: string) => {
+    const parsed = subtitlePreferenceSchema.safeParse(
+      await read<unknown>(
+        "settings",
+        `subtitle-preference:${subtitleTitleKeySchema.parse(key)}`,
+      ),
+    );
+    return parsed.success ? parsed.data : undefined;
+  },
+  setSubtitlePreference: async (key: string, value: SubtitlePreference) =>
+    write(
+      "settings",
+      `subtitle-preference:${subtitleTitleKeySchema.parse(key)}`,
+      subtitlePreferenceSchema.parse(value),
+    ),
+  savedSubtitle: async (key: string) => {
+    const parsed = savedSubtitleSchema.safeParse(
+      await read<unknown>("settings", savedSubtitleStorageKey(key)),
+    );
+    return parsed.success ? parsed.data : undefined;
+  },
+  setSavedSubtitle: async (key: string, value: SavedSubtitle) =>
+    write(
+      "settings",
+      savedSubtitleStorageKey(key),
+      savedSubtitleSchema.parse(value),
+    ),
+  clearSavedSubtitle: async (key: string) =>
+    write("settings", savedSubtitleStorageKey(key), null, true),
   setSeasonWatched,
   restoreSeasonWatched,
   reminderAcknowledgements,

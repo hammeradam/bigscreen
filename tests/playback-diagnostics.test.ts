@@ -80,3 +80,53 @@ it("uses controlled failure categories and does not invent a frame count", () =>
   expect(JSON.stringify(send.mock.calls)).not.toContain("private.invalid");
   stop();
 });
+
+it("records stalls and both ends of seeks immediately, without treating a stalled download as a playback stall", () => {
+  vi.useFakeTimers();
+  const element = Object.assign(new EventTarget(), {
+    currentTime: 20,
+    duration: 100,
+    videoWidth: 1280,
+    videoHeight: 720,
+    readyState: 4,
+    paused: false,
+    seeking: false,
+    ended: false,
+    error: null,
+  });
+  const send = vi.fn();
+  const stop = observeStreamDiagnostics(
+    element as unknown as HTMLVideoElement,
+    "launch",
+    () => "",
+    send,
+  );
+  // Network stalled does not mean playback stopped when data remains buffered.
+  element.dispatchEvent(new Event("stalled"));
+  expect(send.mock.lastCall?.[0].state).toBe("playing");
+  element.readyState = 2;
+  element.dispatchEvent(new Event("waiting"));
+  expect(send.mock.lastCall?.[0]).toMatchObject({
+    state: "buffering",
+    time: 20,
+  });
+  vi.advanceTimersByTime(5000);
+  expect(send.mock.lastCall?.[0].state).toBe("buffering");
+  element.readyState = 1;
+  element.seeking = true;
+  element.currentTime = 24;
+  element.dispatchEvent(new Event("seeking"));
+  expect(send.mock.lastCall?.[0]).toMatchObject({ state: "seeking", time: 24 });
+  element.readyState = 2;
+  element.seeking = false;
+  element.dispatchEvent(new Event("seeked"));
+  expect(send.mock.lastCall?.[0].state).toBe("buffering");
+  element.readyState = 4;
+  element.dispatchEvent(new Event("playing"));
+  expect(send.mock.lastCall?.[0].state).toBe("playing");
+  stop();
+  const calls = send.mock.calls.length;
+  for (const name of ["waiting", "stalled", "seeking", "seeked"])
+    element.dispatchEvent(new Event(name));
+  expect(send).toHaveBeenCalledTimes(calls);
+});

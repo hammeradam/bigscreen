@@ -1,0 +1,69 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "cacheDir": ".turbo/cache",
+  "globalDependencies": [".env*"],
+  "globalEnv": ["CI", "NODE_ENV", "TZ", "LANG", "LC_ALL"],
+  "tasks": {
+    "check:types": {
+      "inputs": [
+        "src/**",
+        "tests/**",
+        "server/**",
+        "scripts/*.d.mts",
+        "*.ts",
+        "tsconfig*.json"
+      ]
+    },
+    "lint": {},
+    "check:format": {},
+    "test": {
+      "inputs": [
+        "src/**",
+        "tests/**",
+        "server/**",
+        "scripts/**",
+        "native/**/*.cs",
+        "*.ts",
+        "tsconfig*.json"
+      ]
+    },
+    "build:web": {
+      "dependsOn": ["check:types"],
+      "inputs": [
+        "src/**",
+        "public/**",
+        "index.html",
+        "vite.config.ts",
+        "scripts/finalize-build.mjs"
+      ],
+      "env": ["VITE_*"],
+      "outputs": ["dist/**"]
+    },
+    "bundle:phone": {
+      "inputs": [
+        "src/**",
+        "public/**",
+        "vite.phone.config.ts",
+        "tsconfig*.json"
+      ],
+      "env": ["VITE_*"],
+      "outputs": ["dist-phone/**"]
+    },
+    "test:native": {
+      "cache": false,
+      "passThroughEnv": ["DOTNET_BIN", "DOTNET_*", "NUGET_*"]
+    },
+    "check:browsers": {
+      "dependsOn": ["build:web", "bundle:phone", "test:native"],
+      "cache": false,
+      "passThroughEnv": [
+        "DOTNET_BIN",
+        "DOTNET_*",
+        "NUGET_*",
+        "CINESPHERE_PHONE_DIR",
+        "PLAYWRIGHT_*",
+        "VITE_*"
+      ]
+    }
+  }
+}

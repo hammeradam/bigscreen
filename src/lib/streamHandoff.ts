@@ -201,3 +201,16 @@ export function hasStreamPicture(video: {
     (video.webkitDecodedFrameCount ?? 0) > 0
   );
 }
+
+export function vidyStreamErrorMessage(type: string, status?: number): string {
+  if (type === "networkError") {
+    const http =
+      Number.isInteger(status) && status! >= 100 && status! <= 599
+        ? ` (HTTP ${status})`
+        : "";
+    return `Vidy stream request failed${http}. Retry or open Vidy.`;
+  }
+  if (type === "mediaError")
+    return "Vidy could not process the stream's audio or video. Retry or open Vidy.";
+  return "This stream could not be played. Retry or open Vidy.";
+}

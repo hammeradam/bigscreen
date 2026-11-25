@@ -80,6 +80,63 @@ public sealed class CrashJournal : IDisposable
             return new { previous, current = Current(), writeError };
     }
 
+    // Phone diagnostics deliberately exclude samples, process details and raw
+    // exception strings from the local crash journal (including the prior run).
+    public object PhoneSnapshot()
+    {
+        lock (gate)
+            return new { previous = previous.HasValue ? PhoneRun(previous.Value) : null,
+                current = PhoneRun(JsonSerializer.SerializeToElement(Current())),
+                writeError = writeError == null ? null : "JournalWriteError" };
+    }
+    private static JsonElement Property(JsonElement value, string name) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var item) ? item : default;
+    private static object PhoneRun(JsonElement run)
+    {
+        var playback = Property(run, "playback");
+        return new { events = PhoneEntries(Property(run, "events"), false),
+            playback = new { latest = PhoneEntry(Property(playback, "latest"), true),
+                history = PhoneEntries(Property(playback, "history"), true) } };
+    }
+    private static object[] PhoneEntries(JsonElement entries, bool playback) =>
+        entries.ValueKind == JsonValueKind.Array
+            ? entries.EnumerateArray().TakeLast(Limit).Select(entry => PhoneEntry(entry, playback)).Where(entry => entry != null).Cast<object>().ToArray()
+            : Array.Empty<object>();
+    private static object? PhoneEntry(JsonElement entry, bool playback)
+    {
+        var stageValue = Property(entry, "stage");
+        if(stageValue.ValueKind != JsonValueKind.String) return null;
+        var stage = stageValue.GetString() ?? "";
+        if (playback)
+        {
+            if(!Enum.TryParse<PlaybackStage>(stage, out var parsed) || !Enum.IsDefined(typeof(PlaybackStage), parsed)) return null;
+        }
+        else if(stage.StartsWith("unhandled:", StringComparison.Ordinal)) stage = "UnhandledException";
+        else if(stage.StartsWith("scheduler-error:", StringComparison.Ordinal)) stage = "SchedulerError";
+        else if(stage != "startup" && stage != "process-exit" && stage != "terminate" &&
+            (!Enum.TryParse<HostStage>(stage, out var host) || !Enum.IsDefined(typeof(HostStage), host))) return null;
+        var result = new Dictionary<string, object?> { ["stage"] = stage };
+        foreach(var key in new[]{"at", "metricsAt"})
+        {
+            var value = Property(entry, key);
+            if(value.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(value.GetString(), out var at)) result[key] = at;
+        }
+        if(!playback) return result;
+        foreach(var key in new[]{"attempt", "generation", "position", "duration", "width", "height", "decodedFrames", "presentedFrames"})
+        {
+            var value = Property(entry, key);
+            if(value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) && double.IsFinite(number) && number >= 0) result[key] = number;
+        }
+        foreach(var pair in new[]{("provider", new[]{"vidsrc", "vidlink", "cinezo", "vidy"}),
+            ("transport", new[]{"web", "hls", "dash", "hls-fmp4"}),
+            ("failure", new[]{"UnsupportedCodec", "StartupTimeout", "MediaError", "StreamError", "NetworkError", "CaptureQualityUnavailable", "CaptureSourceUnproven", "CaptureFormatUnsupported", "CaptureFetchFailed"})})
+        {
+            var value = Property(entry, pair.Item1);
+            if(value.ValueKind == JsonValueKind.String && pair.Item2.Contains(value.GetString())) result[pair.Item1] = value.GetString();
+        }
+        return result;
+    }
+
     // gate is held by callers. The file contains only this run, so previous
     // snapshots never nest and the disk footprint stays bounded across launches.
     private object Current() => new { startedAt, events = events.ToArray(), samples = samples.ToArray(), playback = new { latest = latestPlayback?.Snapshot(), history = playbackHistory.Select(value=>value.Snapshot()).ToArray() } };

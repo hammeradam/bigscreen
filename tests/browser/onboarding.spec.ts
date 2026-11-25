@@ -113,3 +113,40 @@ test("network failures retain the token for retry and Back cancels pending valid
     page.getByRole("heading", { name: "Your cinema starts here" }),
   ).toBeVisible();
 });
+
+test("unreadable token verification keeps the entered token and allows retry", async ({
+  page,
+}) => {
+  let malformed = true;
+  await page.route("https://api.themoviedb.org/3/**", (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/authentication"))
+      return malformed
+        ? route.fulfill({
+            contentType: "application/json",
+            body: "invalid JSON",
+          })
+        : route.fulfill({ json: { success: true } });
+    return route.fulfill({ json: { results: [], total_pages: 1 } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Get started" }).click();
+  const field = page.getByLabel("TMDB Read Access Token", { exact: true });
+  await field.fill("valid-token");
+  const connect = page.getByRole("button", {
+    name: "Connect & start browsing",
+  });
+  await connect.click();
+  await expect(page.getByRole("alert")).toContainText("verification response");
+  await expect(page.getByRole("alert")).toContainText("try again");
+  await expect(field).toHaveValue("valid-token");
+  malformed = false;
+  await connect.click();
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toBeVisible();
+  const stored = await page.evaluate(async () => {
+    const { storage } = await import("/src/lib/" + "storage.ts");
+    return (await storage.preferences()).token;
+  });
+  expect(stored).toBe("valid-token");
+});

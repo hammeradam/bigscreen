@@ -9,18 +9,25 @@ export function observeStreamDiagnostics(
 ) {
   const bounded = (value: number, max: number) =>
     Number.isFinite(value) && value >= 0 && value <= max ? value : 0;
-  const sample = () => {
+  let waiting = false;
+  const sample = (event?: Event) => {
+    if (event?.type === "waiting") waiting = true;
+    if (event?.type === "playing" || event?.type === "ended") waiting = false;
     const failure = error();
     const state =
       failure || video.error
         ? "error"
         : video.ended
           ? "ended"
-          : video.readyState < 2
-            ? "loading"
-            : video.paused
-              ? "paused"
-              : "playing";
+          : video.seeking
+            ? "seeking"
+            : video.readyState < 2
+              ? "loading"
+              : video.paused
+                ? "paused"
+                : waiting || video.readyState < 3
+                  ? "buffering"
+                  : "playing";
     const counter = (value: number | undefined): number | null =>
       Number.isSafeInteger(value) && value! >= 0 && value! <= 2147483647
         ? value!
@@ -43,9 +50,11 @@ export function observeStreamDiagnostics(
       ? "unsupported-codec"
       : /did not start|timed out/.test(failure)
         ? "startup-timeout"
-        : video.error
-          ? "media-error"
-          : "stream-error";
+        : /Vidy stream request failed/.test(failure)
+          ? "network-error"
+          : video.error || /could not process/.test(failure)
+            ? "media-error"
+            : "stream-error";
     send({
       kind: "stream-telemetry",
       launchId,
@@ -59,7 +68,18 @@ export function observeStreamDiagnostics(
       ...(state === "error" ? { errorCode } : {}),
     });
   };
-  const events = ["playing", "pause", "loadeddata", "resize", "ended", "error"];
+  const events = [
+    "playing",
+    "pause",
+    "loadeddata",
+    "resize",
+    "ended",
+    "error",
+    "waiting",
+    "stalled",
+    "seeking",
+    "seeked",
+  ];
   for (const event of events) video.addEventListener(event, sample);
   const timer = setInterval(sample, 5000);
   sample();

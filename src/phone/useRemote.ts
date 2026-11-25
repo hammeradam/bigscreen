@@ -1,3 +1,4 @@
+import { phoneLog } from "./core/diagnostics";
 import { useEffect, useRef, useState } from "react";
 import type { DirectStatus } from "../platform/directProtocol";
 import {
@@ -85,6 +86,13 @@ function createController(
   let snapshot = initialSnapshot();
   let challenge = initialChallenge;
   const commit = (patch: Partial<RemoteSnapshot>) => {
+    if (patch.connected !== undefined && patch.connected !== snapshot.connected)
+      phoneLog.record(
+        patch.connected ? "connected" : "disconnected",
+        patch.connected ? "info" : "error",
+      );
+    if (patch.error && patch.error !== snapshot.error)
+      phoneLog.record("control-error", "error");
     snapshot = { ...snapshot, ...patch };
     update(snapshot);
   };

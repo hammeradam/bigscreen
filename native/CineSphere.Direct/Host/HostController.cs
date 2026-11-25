@@ -183,6 +183,11 @@ public sealed class HostController : IDisposable
     {
         if (disposed)
             return;
+        if(message.Contains("\"kind\":\"vidy-capture-diagnostic\""))
+        {
+            if(active&&mode==HostMode.ProviderActive&&streamCaptureEnabled&&documentUrl==providerUrl&&new Uri(providerUrl!).Host=="www.vidy.st")playbackDiagnostics.ObserveCapture(message,generation);
+            return;
+        }
         if (message.Contains("\"kind\":\"stream-telemetry\"")) { if (!ProviderMode && active && IsAppDocument(documentUrl)) playbackDiagnostics.Observe(message, generation); return; }
         if (message.Contains("\"kind\":\"stream-subtitle\"")) { ReportStreamSubtitle(message); return; }
         if (message.Contains("\"kind\":\"subtitle-claim\"")) { ClaimSubtitle(message); return; }
@@ -287,7 +292,14 @@ public sealed class HostController : IDisposable
         {
             using var document = JsonDocument.Parse(message);
             if (RemoteProtocol.TryProviderContext(document.RootElement, out var context))
+            {
                 remote.SetProviderContext(context);
+                if (providerCoverShown && context.LaunchId == streamLaunchId)
+                {
+                    coverArtwork = context.Artwork ?? context.NowPlaying.Poster;
+                    chrome.SetProviderCoverArtwork(coverArtwork);
+                }
+            }
         }
         catch (JsonException) { }
     }
@@ -333,9 +345,21 @@ public sealed class HostController : IDisposable
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("generation", out var gen) || gen.ValueKind != JsonValueKind.Number || !gen.TryGetInt64(out long observed) || observed != generation ||
                 !root.TryGetProperty("manifest", out var manifest) || manifest.ValueKind != JsonValueKind.String ||
                 !root.TryGetProperty("base", out var address) || address.ValueKind != JsonValueKind.String) return;
-            var registration = vidyRelay.Register(manifest.GetString() ?? "", address.GetString() ?? "", streamLaunchId ?? "");
-            var payload = JsonSerializer.Serialize(new { launchId = streamLaunchId, provider = "vidy", transport = "hls-fmp4", hls = new { url = "http://127.0.0.1:9376" + registration.Path }, subtitles = capturedSubtitles.Keys.OrderBy(x => x, StringComparer.Ordinal).ToArray() }, StreamJson);
-            playbackDiagnostics.Capture(PlaybackTransport.HlsFmp4, generation);
+            VidyHlsPlaylist[]? playlists=null;
+            if(root.TryGetProperty("playlists",out var bundle))
+            {
+                if(bundle.ValueKind!=JsonValueKind.Array||bundle.GetArrayLength()!=2)throw new ArgumentException("Invalid Vidy bundle");
+                var children=new List<VidyHlsPlaylist>();
+                foreach(var child in bundle.EnumerateArray())
+                {
+                    if(child.ValueKind!=JsonValueKind.Object||!child.TryGetProperty("base",out var childBase)||childBase.ValueKind!=JsonValueKind.String||!child.TryGetProperty("manifest",out var childManifest)||childManifest.ValueKind!=JsonValueKind.String)throw new ArgumentException("Invalid Vidy child");
+                    children.Add(new VidyHlsPlaylist(childBase.GetString()??"",childManifest.GetString()??""));
+                }
+                playlists=children.ToArray();
+            }
+            var registration = vidyRelay.Register(manifest.GetString() ?? "", address.GetString() ?? "", streamLaunchId ?? "",playlists);
+            var payload = JsonSerializer.Serialize(new { launchId = streamLaunchId, provider = "vidy", transport = playlists==null?"hls-fmp4":"hls", hls = new { url = "http://127.0.0.1:9376" + registration.Path }, subtitles = capturedSubtitles.Keys.OrderBy(x => x, StringComparer.Ordinal).ToArray() }, StreamJson);
+            playbackDiagnostics.Capture(playlists==null?PlaybackTransport.HlsFmp4:PlaybackTransport.Hls, generation);
             ReturnToApp(ReturnUrl + "&streamReturn=1"); pendingStream = payload; pendingStreamAt = clock();
         }
         catch (JsonException) { }
@@ -592,6 +616,7 @@ public sealed class HostController : IDisposable
             return;
         Evaluate("JSON.stringify({title:document.title,text:(document.body?document.body.innerText:'').slice(0,180),width:innerWidth,height:innerHeight,frames:frames.length,video:(()=>{const v=document.querySelector('video');return v?{paused:v.paused,time:v.currentTime,ready:v.readyState,error:v.error?{code:v.error.code,message:v.error.message}:null}:null})()})");
     }
+    private string? coverArtwork;
     private void ShowCover()
     {
         if (providerCoverShown)
@@ -605,6 +630,8 @@ public sealed class HostController : IDisposable
             return;
         providerCoverShown = false;
         chrome.HideProviderCover();
+        coverArtwork = null;
+        chrome.SetProviderCoverArtwork(null);
     }
     private void ApplyCover()
     {
@@ -616,7 +643,7 @@ public sealed class HostController : IDisposable
             streamCoverExpired = true;
             playbackDiagnostics.Mark(PlaybackStage.CaptureTimeout, generation);
         }
-        surface.Evaluate(StreamCapture.CoverScript + "(" + remaining + ")");
+        surface.Evaluate(StreamCapture.CoverScript + "(" + remaining + (remaining > 0 && coverArtwork != null ? "," + JsonSerializer.Serialize(coverArtwork) : "") + ")");
     }
     public void Drain()
     {
@@ -691,12 +718,16 @@ public sealed class HostController : IDisposable
         vidyRelay.Clear();
         capturedSubtitles.Clear();
         capturedSubtitleBytes = 0;
-        // Only the context published for this exact launch may caption the
-        // provider that is actually opening.
-        var timestamp = Regex.Match(new Uri(url).Query, @"(?:^|[?&])startAt=(\d+)(?:&|$)");
+        var providerUri = new Uri(url);
+        var timestampParameter = providerUri.Host == "www.vidy.st" ? "progress" : "startAt";
+        var timestamp = Regex.Match(providerUri.Query, @"(?:^|[?&])" + timestampParameter + @"=([0-9]+)(?:&|$)");
         pendingResume = timestamp.Success && double.TryParse(timestamp.Groups[1].Value, out var position) && position <= 86400 ? position : null;
         resumeAttempts = 0;
-        remote.ActivateProviderContext(launchId ?? "");
+        // Only the context published for this exact launch may caption the
+        // provider that is actually opening.
+        var context = remote.ActivateProviderContext(launchId ?? "");
+        coverArtwork = context?.Artwork ?? context?.NowPlaying.Poster;
+        chrome.SetProviderCoverArtwork(coverArtwork);
         Advance(HostMode.ProviderLoading, url);
         streamLaunchId = launchId;
         streamCaptureEnabled = !string.IsNullOrEmpty(launchId) && (new Uri(url).Host is "vidsrc.buzz" or "vidlink.pro" or "www.vidy.st") && Regex.IsMatch(new Uri(url).Query, @"(?:^|[?&])nativeStream=1(?:&|$)");
