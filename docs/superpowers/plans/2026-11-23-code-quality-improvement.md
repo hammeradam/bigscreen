@@ -292,7 +292,7 @@ this is operation-count evidence, not a physical TV timing claim.
 Do this after the relevant correctness slices. No file-size quota is a success
 criterion. Each extraction is a separate commit with its own focused checks.
 
-- [ ] **App:** extract `src/app/useNativeHandover.ts` from catalog/library/progress
+- [x] **App:** extract `src/app/useNativeHandover.ts` from catalog/library/progress
       publication effects, consuming immutable snapshots and native-ready events.
       Keep C's intent owner and navigation store authoritative. Test publication on
       startup/reconnect, current catalog scope and no stale progress overwrite.
@@ -315,6 +315,8 @@ criterion. Each extraction is a separate commit with its own focused checks.
 - [ ] For each extraction run relevant unit/native/browser tests plus TS checks
       as applicable. After all extractions, run `npm run check` and, on a configured
       SDK machine, `npm run build:direct`. Record physical checks as pending.
+
+**I/App evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
 
 ## J. Close verification gaps and establish a trustworthy baseline — P2, R9
 

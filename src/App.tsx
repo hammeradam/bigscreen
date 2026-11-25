@@ -1,3 +1,4 @@
+import { useNativeHandover } from "./app/useNativeHandover";
 import {
   episodeHistoryQuery as historyQuery,
   episodeHistoryKey,
@@ -44,11 +45,7 @@ import {
   nativeNowPlaying,
   publishNowPlaying,
 } from "./features/phone/nowPlaying";
-import {
-  catalogTokenMessage,
-  libraryMessage,
-  progressMessage,
-} from "./features/phone/handover";
+import { libraryMessage } from "./features/phone/handover";
 import { usePhoneRemoteActions } from "./features/phone/PhoneRemoteProvider";
 import { PhoneConnectButton } from "./features/phone/PhoneConnectButton";
 import { Onboarding } from "./features/onboarding/Onboarding";
@@ -274,33 +271,14 @@ export default function App() {
       await queryClient.invalidateQueries({ queryKey: ["show-reminders"] });
     },
   });
-  useEffect(() => {
-    postNativeMessage(
-      catalogTokenMessage(preferences.token, preferences.language),
-    );
-  }, [preferences.token, preferences.language]);
-  useEffect(() => {
-    postNativeMessage(progressMessage(progress, episodeHistoryQuery.data));
-  }, [progress, episodeHistoryQuery.data]);
-  useEffect(() => {
-    const publish = () => {
-      postNativeMessage(libraryMessage(saved, progress, followsQuery.data));
-      postNativeMessage(progressMessage(progress, episodeHistoryQuery.data));
-      postNativeMessage(
-        catalogTokenMessage(preferences.token, preferences.language),
-      );
-    };
-    publish();
-    window.addEventListener("cinesphere-native-ready", publish);
-    return () => window.removeEventListener("cinesphere-native-ready", publish);
-  }, [
+  useNativeHandover({
     saved,
     progress,
-    preferences.token,
-    preferences.language,
-    followsQuery.data,
-    episodeHistoryQuery.data,
-  ]);
+    follows: followsQuery.data,
+    history: episodeHistoryQuery.data,
+    token: preferences.token,
+    language: preferences.language,
+  });
   const onProviderStart = useCallback(
     async (
       media: Media,
