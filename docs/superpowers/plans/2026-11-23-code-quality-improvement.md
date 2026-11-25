@@ -304,7 +304,7 @@ criterion. Each extraction is a separate commit with its own focused checks.
       injected transport/storage/clock/visibility ports. `useRemote.ts` becomes the
       React subscription/lifecycle adapter. Preserve queue, seek and gesture modules;
       exercise disconnect/stop/visibility during pending pair/seek operations.
-- [ ] **Native:** extract `Host/CapturedStreamSession.cs` for captured manifests,
+- [x] **Native:** extract `Host/CapturedStreamSession.cs` for captured manifests,
       subtitle claims, relay registration/release and cover readiness. HostController
       retains navigation generation and NUI scheduling; collaborator operations carry
       the generation/launch identity. Test superseded captures and release on every
@@ -321,6 +321,8 @@ criterion. Each extraction is a separate commit with its own focused checks.
 **I/Player evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
 
 **I/Phone evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
+
+**I/Native evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
 
 ## J. Close verification gaps and establish a trustworthy baseline — P2, R9
 

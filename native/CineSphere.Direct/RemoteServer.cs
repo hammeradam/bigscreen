@@ -117,20 +117,8 @@ public sealed class RemoteServer : IDisposable, IHostRemote
             return false;
         }
     }
-    private async Task<object> CatalogRoute(HttpListenerRequest request)
+    private object LibrarySnapshot()
     {
-        string? authorization = request.Headers["Authorization"];
-        if (!session.IsPaired(authorization))
-            throw new RemoteRequestError(401);
-        if (session.ExpireIfStale(authorization))
-            throw new RemoteRequestError(401);
-        if (!session.Active)
-            throw new RemoteRequestError(503, new { error = "sleeping" });
-        session.Touch(authorization);
-        if (request.HttpMethod != "GET")
-            throw new RemoteRequestError(405);
-        if (request.Url!.AbsolutePath == "/api/catalog/library")
-        {
             lock (gate)
             {
                 var result = library.HasValue ? JsonNode.Parse(library.Value.GetRawText())! : JsonNode.Parse("{\"saved\":[],\"continuing\":[]}")!;
@@ -147,55 +135,6 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                 }
                 return result;
             }
-        }
-        var auth = session.CatalogAuth;
-        if (auth == null || auth.Token.Length == 0 || catalog == null)
-            throw new RemoteRequestError(409, new { error = "catalog" });
-        string path = request.Url!.AbsolutePath;
-        var query = request.QueryString;
-        try
-        {
-            if (path == "/api/catalog/trending")
-                return new { results = await catalog.TrendingAsync(auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false) };
-            if (path == "/api/catalog/search")
-            {
-                string text = (query["q"] ?? "").Trim();
-                if (text.Length is < 1 or > 80)
-                    throw new RemoteRequestError(400);
-                return new { results = await catalog.SearchAsync(text, auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false) };
-            }
-            if (path == "/api/catalog/title")
-            {
-                string type = query["type"] ?? "";
-                if (type is not ("movie" or "tv") || !long.TryParse(query["id"], out long id) || id is < 1 or > 1_000_000_000)
-                    throw new RemoteRequestError(400);
-                var details = await catalog.TitleAsync(type, id, auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false)
-                    ?? throw new RemoteRequestError(404);
-                return new
-                {
-                    summary = details.Summary,
-                    overview = details.Overview,
-                    genres = details.Genres,
-                    runtime = details.Runtime,
-                    seasons = details.Seasons,
-                    following = type == "tv" && IsFollowing(id),
-                    progress = ProgressFor(type, id)
-                };
-            }
-            if (path == "/api/catalog/season")
-            {
-                string type = query["type"] ?? "";
-                if (type is not ("movie" or "tv") || !long.TryParse(query["id"], out long id) || id is < 1 or > 1_000_000_000
-                    || !int.TryParse(query["season"], out int season) || season is < 1 or > 1000)
-                    throw new RemoteRequestError(400);
-                var episodes = await catalog.SeasonAsync(type, id, season, auth.Token, auth.Language, shutdown.Token).ConfigureAwait(false);
-                return new { episodes };
-            }
-            throw new RemoteRequestError(404);
-        }
-        catch (RemoteRequestError) { throw; }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception) { throw new RemoteRequestError(502, new { error = "catalog-unavailable" }); }
     }
     private Dictionary<string, object> ProgressFor(string type, long id)
     {
@@ -418,7 +357,7 @@ public sealed class RemoteServer : IDisposable, IHostRemote
                 object result = tv && path.StartsWith("/tv/reminders/", StringComparison.Ordinal)
                     ? await showReminders.Route(path, body).ConfigureAwait(false)
                     : path.StartsWith("/api/catalog/", StringComparison.Ordinal)
-                    ? await CatalogRoute(request).ConfigureAwait(false)
+                    ? await new CatalogRoutes(session,catalog,shutdown.Token,LibrarySnapshot,IsFollowing,ProgressFor).Route(request).ConfigureAwait(false)
                     : path == "/tv/provider-progress" && request.HttpMethod == "GET"
                         ? providerProgress.Snapshot()
                     : path == "/tv/diagnostics"
