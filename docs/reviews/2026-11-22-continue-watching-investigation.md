@@ -75,3 +75,10 @@ pass until the annotations are removed.
 Only test coverage and documentation changed in this investigation. No physical
 TV, phone or provider check is claimed passed. Investigation is finished;
 implementation is backlog #29 and physical acceptance remains #26.
+
+## Subsequent repair
+
+All three identified issues were implemented and verified after the user
+requested fixes. The expected-failure annotations are removed. See
+[repair evidence](2026-11-22-resume-reliability-fix.md); the investigation above
+is retained as the historical pre-fix record.

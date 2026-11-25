@@ -81,6 +81,32 @@ original branch excludes unrelated, uncommitted features. Dependencies were read
 ignored local links; the original checkout was not changed during this pass.
 No TV installation, phone/TV session or live-provider acceptance was performed.
 
+## Final isolated-worktree verification — 2026-11-23
+
+The repository instructions changed during implementation to require a dedicated
+worktree. The verified repair was moved to branch `fix/continue-watching-resume`
+on local base `3ef9340`. Only this task's changes were transferred; unrelated
+uncommitted features stayed in the original checkout. New video-only fixtures
+are included, so the resume tests have no dependency on uncommitted audio work.
+
+All commands below ran in this worktree and exited 0:
+
+- `npm test`: **253 tests in 46 files passed**.
+- `npm run test:browser -- tests/browser/vidy-resume.spec.ts tests/browser/playback-regressions.spec.ts tests/browser/continue-watching.spec.ts tests/browser/vidy-handoff.spec.ts --output /tmp/cinesphere-resume-isolated-browser`:
+  **32 passed**, including all eight resume regressions. No expected failures.
+- `npm run test:native`: **1016 Direct integration checks and 37 native policy
+  checks passed**. Existing CS8602 warning in NetworkDeviceControls.cs remains.
+- `npm run check:types`: passed.
+- `npm run lint`: passed with zero warnings.
+- `npm run check:format`: passed for all matched source/test/config files.
+- `npm run build`: passed; existing Vite bundle-size advisory remains.
+- `git diff --check` and `git diff --cached --check`: passed before commit.
+
+Counts differ from the historical shared-checkout results below because this
+branch excludes unrelated, uncommitted features. Dependencies were read through
+ignored local links; the original checkout was not changed during this pass.
+No TV installation, phone/TV session or live-provider acceptance was performed.
+
 ## Historical shared-checkout verification — 2026-11-22
 
 Before worktree isolation, the following checks ran against the shared checkout
