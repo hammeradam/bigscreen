@@ -49,6 +49,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 27  | Validate faster, smoother held seeking on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-fast-forward.md); not installed |
 | 28  | Validate saved OpenSubtitles restore on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-opensubtitles-continue.md); real provider and account quota |
 | 29 | Validate My List filters and removal recovery on the TV | S | Device acceptance | [Implementation evidence](reviews/2026-11-23-app-reliability.md) |
+| 30 | Require actual seek confirmation before accepting playback progress | S | Playback reliability | [Follow-up investigation](reviews/2026-11-25-continue-watching-follow-up.md) |
 
 
 
@@ -1100,7 +1101,9 @@ initialization. The failing regression now passes; 23 targeted browser checks,
 No build installed. Live TV diagnostics were unreachable, so the incident's
 physical event order is unconfirmed. On a future updated build, start Vidy from
 home Continue Watching and verify saved movie/episode positions and Start over.
-Close only with explicit user TV/provider sign-off.
+Before the acceptance run, verify the running build via the loopback
+`/tv/build` endpoint. The 2026-11-25 attempt could not identify the installed
+build. Close only with explicit user TV/provider sign-off.
 
 2026-11-23: the follow-up repair for seek confirmation, retry initialization,
 and Vidy fallback timestamps was integrated. On the updated TV build, verify
@@ -1220,3 +1223,10 @@ work; see [verification evidence](reviews/2026-11-23-app-reliability.md).
 
 Phone event framing now accepts CRLF across network chunks. See the
 [verification record](reviews/2026-11-23-app-reliability.md).
+
+### 30. Require actual seek confirmation
+
+The repaired helper can accept ordinary playback crossing a short resume target
+after the seek is ignored. Add a regression that distinguishes an applied seek
+from a clock crossing and verify progress stays protected while resume is pending.
+See the [November 25 investigation](reviews/2026-11-25-continue-watching-follow-up.md).
