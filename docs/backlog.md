@@ -48,7 +48,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 26  | Validate Continue Watching resume repair on the TV | S | Playback reliability | User report 2026-11-15 |
 | 27  | Validate faster, smoother held seeking on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-fast-forward.md); not installed |
 | 28  | Validate saved OpenSubtitles restore on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-opensubtitles-continue.md); real provider and account quota |
-| 29  | Repair resume seek confirmation, retry initialization and Vidy fallback timestamp parsing | M | Playback reliability | [Investigation and reproductions](reviews/2026-11-22-continue-watching-investigation.md) |
+| 29  | Integrate the existing resume repair and verify seek confirmation | M | Playback reliability | [Investigation and reproductions](reviews/2026-11-22-continue-watching-investigation.md) |
 
 
 
@@ -1100,7 +1100,9 @@ initialization. The failing regression now passes; 23 targeted browser checks,
 No build installed. Live TV diagnostics were unreachable, so the incident's
 physical event order is unconfirmed. On a future updated build, start Vidy from
 home Continue Watching and verify saved movie/episode positions and Start over.
-Close only with explicit user TV/provider sign-off.
+Before the acceptance run, verify the running build via the loopback
+`/tv/build` endpoint. The 2026-11-25 attempt could not identify the installed
+build. Close only with explicit user TV/provider sign-off.
 
 
 ### 27. Faster, smoother held seeking acceptance
@@ -1132,6 +1134,15 @@ recommended fixes are in [the investigation record](reviews/2026-11-22-continue-
 New implementation work is #29; physical acceptance remains #26.
 
 ### 29. Resume reliability repair
+
+2026-11-25: The repair is implemented on local branches (`c46e027`,
+`e9bd1a6`, and `dd42ef6`). Integration into `main` is open. The current
+branch reproduced both known failures. The follow-up also found that the
+repaired helper can accept playback reaching a short target after the seek
+is ignored. Add a regression that distinguishes a successful seek from
+ordinary playback crossing the target, and ensure progress stays protected
+while resume is pending. See the
+[follow-up investigation](reviews/2026-11-25-continue-watching-follow-up.md).
 
 Preserve the intended resume target independently of published live progress;
 confirm the seek before allowing startup samples to overwrite it. Reset the
