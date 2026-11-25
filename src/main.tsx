@@ -12,7 +12,7 @@ import "./styles/features-search.css";
 import "./styles/features-settings.css";
 import "./styles/features-overlays.css";
 import "./styles/features-playback.css";
-import "./styles/features-refinements.css";
+import "./styles/features-catalog.css";
 import "./styles/features-onboarding.css";
 import "./styles/features-recovery.css";
 import "./styles/features-player-states.css";

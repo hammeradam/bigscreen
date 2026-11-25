@@ -123,3 +123,34 @@
 .keyboard::-webkit-scrollbar {
   display: none;
 }
+
+/* Search field and result feedback. */
+.search-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 var(--border-thin) var(--accent);
+}
+.search-field > input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  padding: var(--space-md);
+  outline-offset: 0;
+}
+.search-field > input:focus {
+  outline: none;
+}
+.search-field > input::placeholder {
+  color: #a2b2c1;
+}
+.search-help {
+  font-size: var(--font-caption);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.result-count {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+  margin: calc(-1 * var(--space-sm)) 0 var(--space-lg);
+}
