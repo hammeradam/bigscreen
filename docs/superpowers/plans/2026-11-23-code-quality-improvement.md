@@ -309,7 +309,7 @@ criterion. Each extraction is a separate commit with its own focused checks.
       retains navigation generation and NUI scheduling; collaborator operations carry
       the generation/launch identity. Test superseded captures and release on every
       exit. Extract service/catalog route handling from RemoteServer after that.
-- [ ] **Data:** split `src/data/repositories.ts` into the shared IDB transaction
+- [x] **Data:** split `src/data/repositories.ts` into the shared IDB transaction
       adapter and domain repository modules only after H establishes history ownership.
       Preserve `storage` facade and existing transaction atomicity/quotas.
 - [ ] For each extraction run relevant unit/native/browser tests plus TS checks
@@ -323,6 +323,8 @@ criterion. Each extraction is a separate commit with its own focused checks.
 **I/Phone evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
 
 **I/Native evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
+
+**I/Data evidence:** types/lint/format passed; 323 unit tests, focused browser 36, Direct 62, native 1101 HTTP + 37 policies passed for the extraction set. Physical validation remains pending.
 
 ## J. Close verification gaps and establish a trustworthy baseline — P2, R9
 
