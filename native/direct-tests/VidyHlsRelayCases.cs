@@ -77,6 +77,34 @@ internal static class VidyHlsRelayCases
         check(unquotedRejected,"TS master rejects unquoted audio URI instead of leaking upstream address");
         var next=relay.Register(Manifest,Base,"replacement");check(await relay.TryReadAsync(registration.Path,CancellationToken.None)==null,"Vidy replacement releases old bundle");
         now=now.AddHours(1);check((await relay.TryReadAsync(next.Path,CancellationToken.None))!.Status==410,"Vidy relay expires absolutely");
+        // A seek can overlap new fragments with downloads that have not finished yet.
+        var overlapHandler=new Handler();using(var overlap=new VidyHlsRelay(handler:overlapHandler))
+        {
+            var overlapItem=overlap.Register(Manifest,Base,"overlap");
+            string overlapText=Encoding.UTF8.GetString((await overlap.TryReadAsync(overlapItem.Path,CancellationToken.None))!.Body);
+            string resource=overlapText.Split('\n').First(l=>l.StartsWith("/tv/vidy/"));
+            var release=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            int active=0,maximum=0;
+            overlapHandler.Reply=async(_,cancel)=>
+            {
+                int count=Interlocked.Increment(ref active);
+                int previous;do{previous=maximum;}while(count>previous&&Interlocked.CompareExchange(ref maximum,count,previous)!=previous);
+                try{await release.Task.WaitAsync(cancel);return new HttpResponseMessage(HttpStatusCode.OK){Content=new ByteArrayContent(new byte[]{1,2,3})};}
+                finally{Interlocked.Decrement(ref active);}
+            };
+            var first=overlap.TryReadAsync(resource,CancellationToken.None);
+            var second=overlap.TryReadAsync(resource,CancellationToken.None);
+            var third=overlap.TryReadAsync(resource,CancellationToken.None);
+            check(!third.IsCompleted,"Vidy overlapping fragment waits for capacity");
+            using var cancelled=new CancellationTokenSource();
+            var abandoned=overlap.TryReadAsync(resource,cancelled.Token);cancelled.Cancel();
+            check((await abandoned.WaitAsync(TimeSpan.FromSeconds(3)))!.Status==504,"Vidy queued fragment respects caller cancellation");
+            release.SetResult(true);
+            var completed=await Task.WhenAll(first,second,third).WaitAsync(TimeSpan.FromSeconds(3));
+            check(completed.All(r=>r!.Status==200&&r.Body.SequenceEqual(new byte[]{1,2,3})),"Vidy overlapping fragments all complete successfully");
+            check(maximum==2,"Vidy queued downloads preserve upstream concurrency bound");
+            check((await overlap.TryReadAsync(resource,CancellationToken.None))!.Status==200,"Vidy cancellation does not leak download slots");
+        }
         var directory=Path.Combine(Path.GetTempPath(),"vidy-relay-"+Guid.NewGuid());Directory.CreateDirectory(directory);
         try
         {
@@ -94,8 +122,10 @@ internal static class VidyHlsRelayCases
             int active=0;var started=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             fetch.Reply=async(_,cancel)=>{if(Interlocked.Increment(ref active)==2)started.TrySetResult(true);await Task.Delay(Timeout.Infinite,cancel);return new HttpResponseMessage(HttpStatusCode.OK);};
             var pending=Enumerable.Range(0,2).Select(_=>Get(resource)).ToArray();await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
-            check((await Get(resource)).StatusCode==HttpStatusCode.TooManyRequests,"Vidy limits concurrency to two");
+            var queued=server.VidyRelay.TryReadAsync(resource,CancellationToken.None);
+            check(!queued.IsCompleted,"Vidy queues overlapping playback fragments instead of returning 429");
             server.VidyRelay.Clear();check((await Task.WhenAll(pending)).All(r=>r.StatusCode==HttpStatusCode.GatewayTimeout),"Vidy release cancels in-flight fetches");
+            check((await queued.WaitAsync(TimeSpan.FromSeconds(3)))!.Status==504,"Vidy release cancels queued fragments");
         }
         finally{Directory.Delete(directory,true);}
         now=now.AddHours(-1);var final=relay.Register(Manifest,Base,"final");relay.Clear();check(await relay.TryReadAsync(final.Path,CancellationToken.None)==null,"Vidy clear revokes bundle");

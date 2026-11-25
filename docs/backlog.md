@@ -50,6 +50,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 28  | Validate saved OpenSubtitles restore on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-opensubtitles-continue.md); real provider and account quota |
 | 29 | Validate My List filters and removal recovery on the TV | S | Device acceptance | [Implementation evidence](reviews/2026-11-23-app-reliability.md) |
 | 30 | Require actual seek confirmation before accepting playback progress | S | Playback reliability | [Follow-up investigation](reviews/2026-11-25-continue-watching-follow-up.md) |
+| 31 | Validate Vidy overlapping-download repair on the TV | S | Playback reliability | [Implementation evidence](reviews/2026-11-25-vidy-429.md) |
 
 
 
@@ -1230,3 +1231,12 @@ The repaired helper can accept ordinary playback crossing a short resume target
 after the seek is ignored. Add a regression that distinguishes an applied seek
 from a clock crossing and verify progress stays protected while resume is pending.
 See the [November 25 investigation](reviews/2026-11-25-continue-watching-follow-up.md).
+
+### 31. Vidy playback 429 acceptance
+
+Local relay repair and automated verification completed 2026-11-25; see
+[implementation evidence](reviews/2026-11-25-vidy-429.md). Overlapping fragments
+now wait within the existing deadline while retaining two active downloads.
+No TV installation performed. After an authorized deployment, verify repeated
+seeking and uninterrupted Vidy playback. Close only with explicit user sign-off.
+TV diagnostics were unavailable, so the original incident's source is unconfirmed.
