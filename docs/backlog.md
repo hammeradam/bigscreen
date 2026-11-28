@@ -781,8 +781,10 @@ broader cleaner-viewing/playback run: exit 0, 29 passed. Types, targeted lint,
 formatting, build and `git diff --check`: exit 0. Independent review found no
 actionable issues. See [exact commands and evidence](reviews/2026-11-15-fast-forward.md).
 
-No build installed. On a future updated TV build, check smooth movement, longer
-holds, release accuracy, reversal and short taps with the physical remote.
+On a future updated TV build, check smooth movement, longer holds, release
+accuracy, reversal and short taps with the physical remote. Confirm that the
+thumb stays at the release target while playback buffers after a seek. See the
+[snapback repair](completed-work.md#completed-seek-thumb-snapback-repair--2026-11-28).
 Actual TV/provider acceptance remains pending explicit user sign-off.
 
 

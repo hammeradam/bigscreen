@@ -39,6 +39,7 @@ export function useVideoPlayback({
   const callbacks = useLatest({ onProgress, report });
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
+  const [pendingSeek, setPendingSeek] = useState<{ target: number }>();
   const [buffered, setBuffered] = useState(0);
   const updateBuffered = () => {
     const v = video.current;
@@ -65,6 +66,7 @@ export function useVideoPlayback({
       );
   }, [callbacks]);
   const resetResume = useCallback(() => {
+    setPendingSeek(undefined);
     cancelResume.current?.();
     cancelResume.current = undefined;
     initialized.current = false;
@@ -85,14 +87,30 @@ export function useVideoPlayback({
       ),
     [],
   );
-  const seek = useCallback((delta: number) => {
+  const seekTo = useCallback((position: number) => {
     const v = video.current;
-    if (v && Number.isFinite(v.duration))
-      v.currentTime = Math.max(
-        0,
-        Math.min(v.duration - 0.1, v.currentTime + delta),
-      );
+    if (!v || !Number.isFinite(v.duration)) return;
+    const target = Math.max(0, Math.min(v.duration - 0.1, position));
+    setPendingSeek({ target });
+    v.currentTime = target;
   }, []);
+  const getSeekTime = () =>
+    pendingSeek?.target ?? video.current?.currentTime ?? time;
+  const seek = (delta: number) => seekTo(getSeekTime() + delta);
+  useEffect(() => {
+    if (!pendingSeek) return;
+    // Give the engine time to start the seek. An active seek can take longer
+    // while buffering and will finish through a media event.
+    const timeout = window.setTimeout(() => {
+      const v = video.current;
+      if (!v || v.seeking) return;
+      setTime(v.currentTime);
+      setPendingSeek((current) =>
+        current === pendingSeek ? undefined : current,
+      );
+    }, 1500);
+    return () => window.clearTimeout(timeout);
+  }, [pendingSeek]);
   const toggle = useCallback(() => {
     const v = video.current;
     if (!v) return;
@@ -193,25 +211,39 @@ export function useVideoPlayback({
       persist();
     },
     onError: () => {
+      setPendingSeek(undefined);
       setBuffering(false);
       setError(
         "The video could not be loaded. Its URL, codec, or access policy may be unsupported.",
       );
     },
+    onSeeked: () => {
+      const v = video.current!;
+      if (v.seeking) return;
+      setTime(v.currentTime);
+      setPendingSeek(undefined);
+    },
     onTimeUpdate: () => {
       updateBuffered();
       const v = video.current!;
-      setTime(v.currentTime);
+      const position = v.currentTime;
+      setTime(position);
+      if (!v.seeking)
+        setPendingSeek((current) =>
+          current && Math.abs(position - current.target) <= 0.5
+            ? undefined
+            : current,
+        );
       // HLS can expose duration and emit timeupdate before loadedmetadata.
       // Do not replace the saved resume point with its startup position.
       if (!initialized.current || !Number.isFinite(v.duration) || !v.duration)
         return;
-      if (!v.seeking) confirmedPosition.current = v.currentTime;
+      if (!v.seeking) confirmedPosition.current = position;
       latest.current = {
         key,
         media,
         episode,
-        seconds: v.currentTime,
+        seconds: position,
         duration: v.duration,
         updatedAt: Date.now(),
         ...(progressProvider
@@ -229,6 +261,7 @@ export function useVideoPlayback({
     videoProps,
     playing,
     time,
+    timelineTime: pendingSeek?.target ?? time,
     duration,
     buffered,
     buffering,
@@ -238,6 +271,8 @@ export function useVideoPlayback({
     setBuffering,
     setEnded,
     seek,
+    seekTo,
+    getSeekTime,
     toggle,
     resetResume,
     getRecoveryPosition,
