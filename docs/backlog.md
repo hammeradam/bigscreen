@@ -57,6 +57,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 33  | Avoid random port collisions in native HTTP test fixtures | S | Test reliability | Turbo verification 2026-11-23 |
 | 34  | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
 | 35 | Investigate intermittent OpenSubtitles search-result focus | S | Browser reliability | Full check failure on 2026-11-25; isolated retry passed |
+| 36 | Recover Direct playback after stream expiry | M | Playback reliability | [HTTP 410 investigation](#36-recover-direct-playback-after-stream-expiry) |
 
 
 
@@ -1005,6 +1006,51 @@ focus. The isolated retry
 `npm run test:browser -- tests/browser/opensubtitles.spec.ts -g 'search and download keep focus'`
 exited 0 with one pass. Reproduce the focus loss under suite load, determine
 whether app focus or the test is responsible, and verify repeated browser runs.
+
+### 36. Recover Direct playback after stream expiry
+
+Investigation completed 2026-11-28. Direct's Vidy HLS and VidLink DASH relays
+expire one hour after registration, including during uninterrupted playback.
+Once that deadline passes, the next playlist or segment request to
+`127.0.0.1:9376/tv/vidy/…` or `127.0.0.1:9376/tv/stream/…` returns 410 before
+contacting the provider. Upstream media HTTP errors are returned as 502 by
+these relays. The player’s Try again action restarts its engine using the
+existing registration. Open Vidy or Open VidLink sends the user to the provider
+web player with saved progress.
+
+See the [Vidy relay](../native/CineSphere.Direct/Host/VidyHlsRelay.cs#L118),
+[DASH relay](../native/CineSphere.Direct/Host/DashRelay.cs#L166),
+[player retry](../src/features/playback/Player.tsx#L168), and
+[provider fallback](../src/App.tsx#L631).
+
+Movy's current HLS player calls hls.js `startLoad()` on fatal network errors
+and `recoverMediaError()` on fatal media errors. The network handler reuses
+the current source. The separate source lookup tries the next eligible server
+if the selected server fails to return a source. On player mount it refetches
+sources and disables refetch on window focus. The inspected DASH handler logs
+playback errors. Source inspection provides no evidence of fresh source
+resolution triggered by a mid-playback 410. A timed idle expiry on Movy and
+the failing request from the reported session remain unverified.
+
+See the [Movy HLS player](https://www.movy.sx/_next/static/chunks/2_iieicsoq73a.js),
+[Movy source lookup](https://www.movy.sx/_next/static/chunks/11ssjky2t3wpu.js),
+and [Movy DASH player](https://www.movy.sx/_next/static/chunks/0bqxvnnmn6ep1.js).
+
+Done when an expired stream triggers at most one fresh capture for the same
+title or episode, resumes at the last confirmed position, and falls back to
+the provider web player if recovery fails. Cover a pause across the deadline,
+continuous playback across it, and source renewal failure in automated tests.
+Keep the TV/provider acceptance under #15 open until user sign-off.
+
+`npm run test:native` initially exited 1 because the worktree had no
+local SDK (`spawnSync dotnet ENOENT`).
+`DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run test:native`
+exited 0 with 1,126 Direct HTTP integration checks and 37 native policy/bounds
+checks, including the Vidy test that advances its clock one hour and asserts
+410. `curl -fsSL --max-time 25` fetched the public Movy title page, and
+`curl -fsSL --max-time 20` fetched the public player and source assets linked
+above, all HTTP 200. Backlog diff reviewed. `git diff --check -- docs/backlog.md`
+exited 0.
 
 ## Branch integration verification — 2026-11-25
 
