@@ -2,6 +2,7 @@ import type { Episode, Media } from "../../types";
 import type { CatalogClient } from "../../lib/tmdb";
 import { webProviderUrl } from "../../lib/providers";
 import { WebPlayer } from "./WebPlayer";
+import type { WebPlayerProps } from "./webPlayerProps";
 
 export function EmbeddedPlayer(props: {
   onStart?: (
@@ -12,6 +13,7 @@ export function EmbeddedPlayer(props: {
   provider?: "vidsrc" | "vidlink" | "vidy";
   startAt?: number;
   restart?: boolean;
+  recovery?: WebPlayerProps["recovery"];
   media: Media;
   client: CatalogClient;
   episode?: Episode;
@@ -26,8 +28,8 @@ export function EmbeddedPlayer(props: {
         props.provider ?? "vidsrc",
         props.media,
         props.episode,
-        props.startAt,
-        props.restart,
+        props.recovery?.position ?? props.startAt,
+        props.restart || props.recovery?.position === 0,
       )}
     />
   );

@@ -1,4 +1,5 @@
 import type { Episode, Media } from "../../types";
+import type { StreamRecovery } from "./session";
 import type { CatalogClient } from "../../lib/tmdb";
 export type WebPlayerProps = {
   onStart?: (
@@ -8,6 +9,7 @@ export type WebPlayerProps = {
     restart?: boolean,
   ) => Promise<void>;
   restart?: boolean;
+  recovery?: StreamRecovery;
   media: Media;
   client: CatalogClient;
   provider: "vidsrc" | "cinezo" | "vidlink" | "vidy";

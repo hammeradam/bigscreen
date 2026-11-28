@@ -60,6 +60,7 @@ export function useStreamPlayback(
   dash?: Source["dash"],
   hls?: Source["hls"],
   report: (message: string) => void = fail,
+  onExpired?: () => void,
 ) {
   const [attempt, setAttempt] = useState(0);
   const [audio, setAudio] = useState<AudioState>({
@@ -68,6 +69,7 @@ export function useStreamPlayback(
   });
   const audioBinding = useRef<AudioBinding>();
   const latestReport = useLatest(report);
+  const expire = useLatest(onExpired);
   useEffect(() => {
     setAudio({ tracks: [], selectedId: null });
     if (!video.current) return;
@@ -91,20 +93,28 @@ export function useStreamPlayback(
         );
         return;
       }
+      const prefix = dash.url.slice(0, dash.url.lastIndexOf("/") + 1);
       let disposed = false;
+      let expiryTimer: ReturnType<typeof setTimeout> | undefined;
       let engine: MediaPlayerClass | undefined;
       let disconnectAudio: (() => void) | undefined;
-      const stop = (message: string) => {
+      const stop = (onStop: () => void) => {
         if (disposed) return;
         disposed = true;
         clearTimeout(timeout);
+        clearTimeout(expiryTimer);
+        onStop();
         disconnectAudio?.();
         engine?.destroy();
         engine = undefined;
-        fail(message);
       };
+      const failPlayback = () =>
+        stop(() =>
+          fail("This stream could not be played. Retry or open VidLink."),
+        );
       const timeout = setTimeout(
-        () => stop("The stream did not start. Retry or open VidLink."),
+        () =>
+          stop(() => fail("The stream did not start. Retry or open VidLink.")),
         30000,
       );
       const started = () => {
@@ -118,13 +128,22 @@ export function useStreamPlayback(
         disconnectAudio = connect(bindDashAudio(engine, setAudio));
         engine.addRequestInterceptor((request) => {
           // The relay retains the same trusted-app authorization as all TV APIs.
-          if (
-            request.url.startsWith(
-              dash.url.slice(0, dash.url.lastIndexOf("/") + 1),
-            )
-          )
+          if (request.url.startsWith(prefix))
             request.headers = { ...request.headers, "X-CineSphere-TV": "1" };
           return Promise.resolve(request);
+        });
+        engine.addResponseInterceptor((response) => {
+          if (
+            !disposed &&
+            expiryTimer === undefined &&
+            response.status === 410 &&
+            response.url?.startsWith(prefix) &&
+            expire.current
+          ) {
+            // Let dash.js finish its response callback before destroying it.
+            expiryTimer = setTimeout(() => stop(() => expire.current?.()), 0);
+          }
+          return Promise.resolve(response);
         });
         engine.updateSettings({
           debug: { logLevel: 0 },
@@ -133,16 +152,17 @@ export function useStreamPlayback(
             lastMediaSettingsCachingInfo: { enabled: false },
           },
         });
-        engine.on(MediaPlayer.events.ERROR, () =>
-          stop("This stream could not be played. Retry or open VidLink."),
-        );
+        engine.on(MediaPlayer.events.ERROR, () => {
+          if (expiryTimer === undefined) failPlayback();
+        });
         engine.initialize(element, dash.url, true);
       } catch {
-        stop("This stream could not be played. Retry or open VidLink.");
+        failPlayback();
       }
       return () => {
         disposed = true;
         clearTimeout(timeout);
+        clearTimeout(expiryTimer);
         element.removeEventListener("playing", started);
         disconnectAudio?.();
         engine?.destroy();
@@ -177,15 +197,16 @@ export function useStreamPlayback(
         },
       });
       const disconnectAudio = connect(bindHlsAudio(engine, setAudio));
-      const stop = (message: string) => {
+      const stop = (onStop: () => void) => {
         if (disposed) return;
+        disposed = true;
+        onStop();
         disconnectAudio();
         engine.stopLoad();
         clearTimeout(timeout);
-        fail(message);
       };
       const timeout = setTimeout(
-        () => stop("The stream did not start. Retry or open Vidy."),
+        () => stop(() => fail("The stream did not start. Retry or open Vidy.")),
         30000,
       );
       const started = () => {
@@ -197,8 +218,13 @@ export function useStreamPlayback(
       };
       element.addEventListener("playing", started);
       engine.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal)
-          stop(vidyStreamErrorMessage(data.type, data.response?.code));
+        if (data.response?.code === 410 && expire.current) {
+          stop(expire.current);
+        } else if (data.fatal) {
+          stop(() =>
+            fail(vidyStreamErrorMessage(data.type, data.response?.code)),
+          );
+        }
       });
       engine.loadSource(address);
       engine.attachMedia(element);
@@ -249,7 +275,7 @@ export function useStreamPlayback(
       engine.destroy();
       source.release();
     };
-  }, [video, playlist, fail, attempt, variants, dash, hls]);
+  }, [video, playlist, fail, attempt, variants, dash, hls, expire]);
   return {
     retry: () => setAttempt((value) => value + 1),
     audioTracks: audio.tracks,

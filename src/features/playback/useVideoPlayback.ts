@@ -11,6 +11,7 @@ export function useVideoPlayback({
   episode,
   restart,
   initialProgress,
+  resumeAt,
   onProgress,
   progressProvider,
   report,
@@ -19,6 +20,7 @@ export function useVideoPlayback({
   episode?: Episode;
   restart: boolean;
   initialProgress?: Progress;
+  resumeAt?: number;
   onProgress: (progress: Progress) => void;
   progressProvider?: "vidsrc" | "vidlink" | "vidy";
   report: (message: string) => void;
@@ -30,7 +32,8 @@ export function useVideoPlayback({
   // its intended position until the engine has actually reached it.
   const resumeEntry = useRef(initialProgress);
   const resumeRestart = useRef(restart);
-  const retryTarget = useRef<number>();
+  const retryTarget = useRef(resumeAt);
+  const confirmedPosition = useRef<number>();
   const cancelResume = useRef<() => void>();
   const lastSave = useRef(0);
   const callbacks = useLatest({ onProgress, report });
@@ -71,6 +74,17 @@ export function useVideoPlayback({
     latest.current = undefined;
     lastSave.current = 0;
   }, []);
+  const getRecoveryPosition = useCallback(
+    () =>
+      confirmedPosition.current ??
+      retryTarget.current ??
+      resumePosition(
+        resumeEntry.current,
+        resumeEntry.current?.duration ?? 0,
+        resumeRestart.current,
+      ),
+    [],
+  );
   const seek = useCallback((delta: number) => {
     const v = video.current;
     if (v && Number.isFinite(v.duration))
@@ -141,6 +155,7 @@ export function useVideoPlayback({
       target,
       () => {
         initialized.current = true;
+        confirmedPosition.current = v.currentTime;
         setTime(v.currentTime);
       },
       () => {
@@ -191,6 +206,7 @@ export function useVideoPlayback({
       // Do not replace the saved resume point with its startup position.
       if (!initialized.current || !Number.isFinite(v.duration) || !v.duration)
         return;
+      if (!v.seeking) confirmedPosition.current = v.currentTime;
       latest.current = {
         key,
         media,
@@ -224,5 +240,6 @@ export function useVideoPlayback({
     seek,
     toggle,
     resetResume,
+    getRecoveryPosition,
   };
 }

@@ -18,6 +18,7 @@ export function rememberStreamTarget(
   restart: boolean | undefined,
   launchId: string,
   provider: "vidsrc" | "vidlink" | "vidy" = "vidsrc",
+  resumeAt?: number,
 ): boolean {
   try {
     const key = playbackKey(media, episode);
@@ -33,6 +34,7 @@ export function rememberStreamTarget(
         restart: !!restart,
         launchId,
         provider,
+        resumeAt,
         at: Date.now(),
       }),
     );
@@ -58,6 +60,7 @@ export function useStreamReturn(
     let completed = false;
     const receive = (event: Event) => {
       if (completed) return;
+      let fallback: (() => void) | undefined;
       try {
         const payload = (event as CustomEvent).detail;
         const saved = JSON.parse(sessionStorage.getItem(targetKey) || "null");
@@ -78,7 +81,22 @@ export function useStreamReturn(
             saved.episode.number < 1)
         )
           throw new Error("Invalid episode handoff.");
+        const target = toPlayableTarget(saved.media, saved.episode);
         const provider = saved.provider ?? "vidsrc";
+        const resumeAt: number | undefined =
+          (provider === "vidy" || provider === "vidlink") &&
+          Number.isFinite(saved.resumeAt) &&
+          saved.resumeAt >= 0
+            ? saved.resumeAt
+            : undefined;
+        if (
+          (provider === "vidy" || provider === "vidlink") &&
+          resumeAt !== undefined
+        )
+          fallback = () => {
+            sessionStorage.removeItem(targetKey);
+            controller.openStreamRecoveryFallback(target, provider, resumeAt);
+          };
         const isDash = payload.transport === "dash";
         const isVidy =
           payload.transport === "hls-fmp4" ||
@@ -121,24 +139,21 @@ export function useStreamReturn(
           : [];
         completed = true;
         sessionStorage.removeItem(targetKey);
-        controller.startCaptured(
-          toPlayableTarget(saved.media, saved.episode),
-          playlist,
-          saved.restart,
-          {
-            launchId: saved.launchId,
-            subtitleLabels,
-            variants,
-            dash,
-            hls,
-            provider,
-          },
-        );
+        controller.startCaptured(target, playlist, saved.restart, {
+          launchId: saved.launchId,
+          subtitleLabels,
+          variants,
+          dash,
+          hls,
+          provider,
+          resumeAt,
+        });
       } catch (error) {
         const launchId = (event as CustomEvent).detail?.launchId;
         postNativeMessage({ kind: "stream-player-ready", launchId });
         postNativeMessage({ kind: "stream-release", launchId });
         completed = true;
+        fallback?.();
         report(
           error instanceof Error ? error.message : "Stream handoff failed.",
         );

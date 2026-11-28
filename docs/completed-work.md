@@ -449,3 +449,67 @@ The integration with local main preserved its Vidy resume parsing and IndexedDB
 retry fix. `CI=true npm run check` exited 0 with eight successful tasks,
 349 unit tests, 1,120 native HTTP checks, 37 native policy checks, 255 browser
 tests, and 62 Direct tests. `git diff --cached --check` exited 0.
+
+## Direct stream expiry recovery — 2026-11-28
+
+Backlog item 36 is implemented. A local Vidy HLS or VidLink DASH 410 triggers
+one automatic recapture for the same title or episode. The replacement player
+uses the last confirmed position, including after a reload or near the end of
+the title. If the replacement also expires, Try again requests another fresh
+stream and Open Vidy or Open VidLink opens the provider player at that position.
+An invalid replacement handoff opens the provider directly. If the host
+rejects the recovery launch, the launch screen offers the provider player.
+Physical acceptance remains under [backlog item 15](backlog.md#15-vidy-tvprovider-acceptance).
+
+### Investigation
+
+Investigation completed 2026-11-28. Direct's Vidy HLS and VidLink DASH relays
+expire one hour after registration, including during uninterrupted playback.
+Once that deadline passes, the next playlist or segment request to
+`127.0.0.1:9376/tv/vidy/…` or `127.0.0.1:9376/tv/stream/…` returns 410 before
+contacting the provider. Upstream media HTTP errors are returned as 502 by
+these relays. Before this fix, Try again reloaded the expired registration.
+
+See the [Vidy relay](../native/CineSphere.Direct/Host/VidyHlsRelay.cs#L118),
+[DASH relay](../native/CineSphere.Direct/Host/DashRelay.cs#L166),
+[player retry](../src/features/playback/Player.tsx#L190), and
+[provider fallback](../src/App.tsx#L633).
+
+Movy's current HLS player calls hls.js `startLoad()` on fatal network errors
+and `recoverMediaError()` on fatal media errors. The network handler reuses
+the current source. The separate source lookup tries the next eligible server
+if the selected server fails to return a source. On player mount it refetches
+sources and disables refetch on window focus. The inspected DASH handler logs
+playback errors. Source inspection provides no evidence of fresh source
+resolution triggered by a mid-playback 410. A timed idle expiry on Movy and
+the failing request from the reported session remain unverified.
+
+See the [Movy HLS player](https://www.movy.sx/_next/static/chunks/2_iieicsoq73a.js),
+[Movy source lookup](https://www.movy.sx/_next/static/chunks/11ssjky2t3wpu.js),
+and [Movy DASH player](https://www.movy.sx/_next/static/chunks/0bqxvnnmn6ep1.js).
+
+`npm run test:native` initially exited 1 because the worktree had no
+local SDK (`spawnSync dotnet ENOENT`).
+`DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run test:native`
+exited 0 with 1,126 Direct HTTP integration checks and 37 native policy/bounds
+checks, including the Vidy test that advances its clock one hour and asserts
+410. `curl -fsSL --max-time 25` fetched the public Movy title page, and
+`curl -fsSL --max-time 20` fetched the public player and source assets linked
+above, all HTTP 200. Backlog diff reviewed. `git diff --check -- docs/backlog.md`
+exited 0.
+
+### Implementation evidence
+
+- The first `npm run test:browser -- tests/browser/stream-expiry.spec.ts --workers=1`
+  run exited 1 with five reproductions of the missing recapture. The additional
+  invalid-handoff and zero-position assertions failed before their fixes.
+- The final focused run of the same command exited 0 with six tests covering
+  pause/resume, expiry during playback, exact position after handoff, repeated
+  expiry and manual retry, rejected launch and provider fallback, invalid
+  handoff, and DASH expiry.
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run check`
+  exited 0 with all eight tasks successful. Types, lint, formatting, and the
+  web and phone builds passed. Verification included 349 unit tests, 261
+  browser tests, 62 Direct browser tests, 1,126 native HTTP integration checks,
+  and 37 native policy/bounds checks. The build emitted its chunk-size warning.
+- `git diff --check` and `git diff --cached --check` exited 0.

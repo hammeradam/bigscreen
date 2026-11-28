@@ -12,6 +12,7 @@ import { rememberPlayerDetails } from "../../lib/playerReturn";
 import { focusById } from "../../lib/remote";
 import { messageOf } from "../../lib/errors";
 import { Button } from "../../components/UI";
+import { providerNames } from "../../lib/providers";
 import type { Episode } from "../../types";
 import type { WebPlayerProps } from "./webPlayerProps";
 // A provider launch must not wait on the catalog: without a target the card
@@ -30,6 +31,7 @@ export function DirectCursorPlayer({
   url,
   provider,
   restart,
+  recovery,
   onStart,
   media,
   client,
@@ -39,6 +41,8 @@ export function DirectCursorPlayer({
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [openWebOnly, setOpenWebOnly] = useState(false);
+  const webOnly = recovery?.webOnly || openWebOnly;
   useEffect(() => {
     let active = true;
     setError("");
@@ -83,14 +87,26 @@ export function DirectCursorPlayer({
         : null;
       if (!active || request.signal.aborted) return;
       postNativeMessage(providerContextMessage(launchId, media, episode, next));
-      await onStart?.(media, episode, provider, restart);
+      // Recovery carries the exact confirmed position. The normal start
+      // policy can reset progress for a title that is near its end.
+      await (recovery
+        ? undefined
+        : onStart?.(media, episode, provider, restart));
       if (!active || request.signal.aborted) return;
       const launchUrl = new URL(url);
       if (
+        !webOnly &&
         (provider === "vidsrc" ||
           provider === "vidlink" ||
           provider === "vidy") &&
-        rememberStreamTarget(media, episode, restart, launchId, provider)
+        rememberStreamTarget(
+          media,
+          episode,
+          restart,
+          launchId,
+          provider,
+          recovery?.position,
+        )
       )
         launchUrl.searchParams.set("nativeStream", "1");
       await launchCursorPlayer(launchUrl.href, {
@@ -115,6 +131,8 @@ export function DirectCursorPlayer({
     onStart,
     provider,
     restart,
+    recovery,
+    webOnly,
   ]);
   useEffect(() => {
     focusById(error ? "cursor-retry" : "cursor-back");
@@ -138,6 +156,14 @@ export function DirectCursorPlayer({
             onClick={() => setAttempt((value) => value + 1)}
           >
             Try again
+          </Button>
+        )}
+        {error && recovery && !webOnly && (
+          <Button
+            id="cursor-open-provider"
+            onClick={() => setOpenWebOnly(true)}
+          >
+            Open {providerNames[provider]}
           </Button>
         )}
       </div>

@@ -9,7 +9,7 @@ import { validateMediaUrl } from "../../lib/media";
 import { messageOf } from "../../lib/errors";
 import { webProviderUrl } from "../../lib/providers";
 import { providerCapabilities } from "./capabilities";
-import type { PlayableTarget, PlaybackState } from "./session";
+import type { PlayableTarget, PlaybackState, StreamRecovery } from "./session";
 type Provider = Preferences["playbackProvider"];
 export type PlaybackPorts = {
   source: (key: string) => Promise<Source | undefined>;
@@ -141,6 +141,7 @@ export function createPlaybackController(ports: PlaybackPorts) {
         dash?: Source["dash"];
         hls?: Source["hls"];
         provider?: Source["captureProvider"];
+        resumeAt?: number;
       },
     ) {
       transition({
@@ -148,6 +149,7 @@ export function createPlaybackController(ports: PlaybackPorts) {
         provider: "native",
         target,
         restart,
+        resumeAt: stream?.resumeAt,
         source: {
           key: playbackKey(target.media, target.episode),
           url: "",
@@ -159,6 +161,30 @@ export function createPlaybackController(ports: PlaybackPorts) {
           streamId: stream?.launchId,
           subtitleLabels: stream?.subtitleLabels,
         },
+      });
+    },
+    reopenExpiredStream(source: Source, recovery: StreamRecovery) {
+      const current = store.state;
+      const provider = source.captureProvider;
+      if (
+        current.kind !== "native" ||
+        current.source !== source ||
+        (provider !== "vidy" && provider !== "vidlink")
+      )
+        return;
+      transition({ kind: "web", target: current.target, provider, recovery });
+    },
+    openStreamRecoveryFallback(
+      target: PlayableTarget,
+      provider: "vidy" | "vidlink",
+      position: number,
+    ) {
+      if (store.state.kind !== "idle") return;
+      transition({
+        kind: "web",
+        target,
+        provider,
+        recovery: { position, webOnly: true },
       });
     },
     requestPlay,

@@ -13,6 +13,7 @@ export function toPlayableTarget(
   }
   return { media: { ...media, type: "movie" } };
 }
+export type StreamRecovery = { position: number; webOnly?: boolean };
 export type PlaybackState =
   | { kind: "idle" }
   | { kind: "preparing"; target: PlayableTarget }
@@ -24,6 +25,7 @@ export type PlaybackState =
       provider: "native";
       source: Source;
       restart: boolean;
+      resumeAt?: number;
     }
   | {
       kind: "web-resume";
@@ -37,4 +39,5 @@ export type PlaybackState =
       target: PlayableTarget;
       provider: "vidsrc" | "cinezo" | "vidlink" | "vidy";
       restart?: boolean;
+      recovery?: StreamRecovery;
     };

@@ -177,6 +177,7 @@ export default function App() {
             provider: session.provider,
             source: session.source,
             restart: session.restart,
+            resumeAt: session.resumeAt,
           }
         : session.kind === "web" && session.provider === "cinezo"
           ? {
@@ -575,6 +576,7 @@ export default function App() {
           key={playbackKey(embedded.media, embedded.episode)}
           {...embedded}
           restart={session.kind === "web" && session.restart}
+          recovery={session.kind === "web" ? session.recovery : undefined}
           startAt={
             session.kind === "web" && session.restart
               ? 0
@@ -618,7 +620,7 @@ export default function App() {
           />
         ) : (
           <Player
-            key={`${playback.source.key}-${playback.source.url}`}
+            key={`${playback.source.key}-${playback.source.streamId ?? playback.source.url}`}
             {...playback}
             preferences={preferences}
             initialProgress={progress.find(
@@ -627,8 +629,18 @@ export default function App() {
             next={nextPlayback?.episode}
             onNext={startNextPlayback}
             back={back}
-            edit={() => {
+            recoverExpired={(position) =>
+              controller.reopenExpiredStream(playback.source, { position })
+            }
+            edit={(position) => {
               const current = playback;
+              if (position !== undefined) {
+                controller.reopenExpiredStream(current.source, {
+                  position,
+                  webOnly: true,
+                });
+                return;
+              }
               if (
                 current.provider === "native" &&
                 (current.source.playlist ||

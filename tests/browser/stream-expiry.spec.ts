@@ -1,0 +1,207 @@
+import { readFile } from "node:fs/promises";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+import { asDirectHost } from "./direct";
+import { catalog } from "../fixtures/catalog";
+
+const media = catalog.find((item) => item.id === 693134)!;
+const relay = "http://127.0.0.1:9376/tv/";
+const expiredToken = "a".repeat(32);
+const renewedToken = "b".repeat(32);
+
+for (const scenario of [
+  "paused",
+  "playing",
+  "repeat",
+  "rejected",
+  "invalid",
+  "dash",
+] as const) {
+  test(`Direct stream expiry recovery (${scenario})`, async ({ page }) => {
+    await asDirectHost(page);
+    const provider = scenario === "dash" ? "vidlink" : "vidy";
+    const launches: { url: string; launchId: string }[] = [];
+    await page.route("**/tv/status", (route) =>
+      route.fulfill({ json: { mode: "app", paired: false } }),
+    );
+    await page.route("**/tv/commands", (route) =>
+      route.fulfill({ json: { commands: [], paired: false } }),
+    );
+    await page.route("**/tv/provider-progress", (route) =>
+      route.fulfill({ json: [] }),
+    );
+    await page.route("**/tv/provider", (route) => {
+      launches.push(route.request().postDataJSON());
+      return scenario === "rejected" && launches.length === 1
+        ? route.fulfill({ status: 409, json: { error: "Launch rejected" } })
+        : route.fulfill({ json: { accepted: true } });
+    });
+    let expire: () => void = () => {};
+    const expiry = new Promise<void>((resolve) => {
+      expire = resolve;
+    });
+    await page.route(`${relay}**`, async (route) => {
+      const [, , transport, token, name] = new URL(
+        route.request().url(),
+      ).pathname.split("/");
+      if (!["vidy", "stream"].includes(transport)) return route.fallback();
+      const headers = { "Access-Control-Allow-Origin": "*" };
+      if (
+        (token === renewedToken && scenario === "repeat") ||
+        transport === "stream"
+      )
+        return route.fulfill({ status: 410, headers });
+      if (token === expiredToken && name === "chunk-stream0-00005.m4s") {
+        await expiry;
+        return route.fulfill({ status: 410, headers });
+      }
+      return route.fulfill({
+        headers,
+        contentType: name.endsWith(".m3u8")
+          ? "application/vnd.apple.mpegurl"
+          : "video/mp4",
+        body: await readFile(`tests/fixtures/resume-hls/${name}`),
+      });
+    });
+    await page.addInitScript(
+      ({ relay, expiredToken, renewedToken, provider, scenario }) => {
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          this.muted = true;
+          return play.call(this);
+        };
+        Object.assign(window, {
+          cinesphereDirect: {
+            postMessage(text: string) {
+              if (JSON.parse(text).kind !== "stream-claim") return;
+              const saved = JSON.parse(
+                sessionStorage.getItem("cinesphere-stream-target") || "null",
+              );
+              if (!saved) return;
+              const token =
+                saved.launchId === "initial" ? expiredToken : renewedToken;
+              window.dispatchEvent(
+                new CustomEvent("cinesphere-stream", {
+                  detail: {
+                    launchId: saved.launchId,
+                    provider,
+                    ...(provider === "vidlink"
+                      ? {
+                          transport: "dash",
+                          dash: {
+                            url: `${relay}stream/${token}/manifest.mpd`,
+                            codecs: ["avc1.42E01E"],
+                          },
+                        }
+                      : {
+                          transport: "hls-fmp4",
+                          hls: {
+                            url:
+                              scenario === "invalid" && token === renewedToken
+                                ? "broken-handoff"
+                                : `${relay}vidy/${token}/manifest.m3u8`,
+                          },
+                        }),
+                  },
+                }),
+              );
+            },
+          },
+        });
+      },
+      { relay, expiredToken, renewedToken, provider, scenario },
+    );
+    await page.goto("/");
+    await page.evaluate(
+      ({ media, provider }) => {
+        sessionStorage.setItem(
+          "cinesphere-stream-target",
+          JSON.stringify({
+            media,
+            provider,
+            launchId: "initial",
+            at: Date.now(),
+            restart: false,
+          }),
+        );
+        sessionStorage.setItem(
+          "cinesphere-player-return",
+          JSON.stringify({ media }),
+        );
+      },
+      { media, provider },
+    );
+    await page.goto("/?playerReturn=1&streamReturn=1");
+    const video = page.locator("video");
+    if (scenario !== "dash") {
+      await expect(video).toHaveJSProperty("videoWidth", 160);
+      await video.evaluate(async (element: HTMLVideoElement) => {
+        element.currentTime = 4.25;
+        await new Promise<void>((resolve) =>
+          element.addEventListener("seeked", () => resolve(), { once: true }),
+        );
+        element.dispatchEvent(new Event("timeupdate"));
+      });
+      if (scenario === "paused") {
+        await video.evaluate((element: HTMLVideoElement) => element.pause());
+        await expect(video).toHaveJSProperty("paused", true);
+        await video.evaluate((element: HTMLVideoElement) => element.play());
+      }
+      expire();
+    }
+    await expect.poll(() => launches.length).toBe(1);
+    const opening = new URL(launches[0].url);
+    expect(opening.pathname).toBe("/movie/693134");
+    expect(opening.searchParams.get("nativeStream")).toBe("1");
+    if (scenario !== "dash")
+      expect(opening.searchParams.get("progress")).toBe("4");
+
+    if (scenario === "rejected") {
+      await page.getByRole("button", { name: "Open Vidy" }).click();
+      await expect.poll(() => launches.length).toBe(2);
+      const fallback = new URL(launches[1].url);
+      expect(fallback.searchParams.has("nativeStream")).toBe(false);
+      expect(fallback.searchParams.get("progress")).toBe("4");
+      return;
+    }
+    if (scenario === "dash") {
+      expect(opening.searchParams.get("startAt")).toBe("0");
+      return;
+    }
+
+    await page.goto("/?playerReturn=1&streamReturn=1");
+    if (scenario === "invalid") {
+      await expect.poll(() => launches.length).toBe(2);
+      const fallback = new URL(launches[1].url);
+      expect(fallback.searchParams.has("nativeStream")).toBe(false);
+      expect(fallback.searchParams.get("progress")).toBe("4");
+      return;
+    }
+    if (scenario === "repeat") {
+      const dialog = page.getByRole("dialog", { name: "Playback interrupted" });
+      await expect(dialog).toBeVisible();
+      expect(launches).toHaveLength(1);
+      await dialog.getByRole("button", { name: "Try again" }).click();
+      await expect.poll(() => launches.length).toBe(2);
+      expect(launches[1].launchId).not.toBe(launches[0].launchId);
+      expect(new URL(launches[1].url).searchParams.get("nativeStream")).toBe(
+        "1",
+      );
+      expect(new URL(launches[1].url).searchParams.get("progress")).toBe("4");
+      await page.goto("/?playerReturn=1&streamReturn=1");
+      await dialog.getByRole("button", { name: "Open Vidy" }).click();
+      await expect.poll(() => launches.length).toBe(3);
+      const fallback = new URL(launches[2].url);
+      expect(fallback.searchParams.has("nativeStream")).toBe(false);
+      expect(fallback.searchParams.get("progress")).toBe("4");
+      return;
+    }
+
+    await expect(video).toHaveJSProperty("videoWidth", 160);
+    await expect
+      .poll(() =>
+        video.evaluate((element: HTMLVideoElement) => element.currentTime),
+      )
+      .toBeGreaterThanOrEqual(4.25);
+  });
+}

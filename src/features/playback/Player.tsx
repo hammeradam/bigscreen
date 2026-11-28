@@ -27,6 +27,8 @@ export function Player({
   restart,
   preferences,
   initialProgress,
+  resumeAt,
+  recoverExpired,
   back,
   edit,
   report,
@@ -41,7 +43,9 @@ export function Player({
   preferences: Preferences;
   initialProgress?: Progress;
   back: () => void;
-  edit: () => void;
+  edit: (position?: number) => void;
+  resumeAt?: number;
+  recoverExpired: (position: number) => void;
   report: (m: string) => void;
   onProgress: (p: Progress) => void;
   next?: Episode;
@@ -53,12 +57,14 @@ export function Player({
     episode,
     restart,
     initialProgress,
+    resumeAt,
     onProgress,
     progressProvider: captured
       ? (source.captureProvider ?? "vidsrc")
       : undefined,
     report,
   });
+  const [expiredPosition, setExpiredPosition] = useState<number>();
   const stream = useStreamPlayback(
     playback.video,
     source.playlist,
@@ -67,6 +73,16 @@ export function Player({
     source.dash,
     source.hls,
     report,
+    () => {
+      const position = playback.getRecoveryPosition();
+      if (resumeAt === undefined) recoverExpired(position);
+      else {
+        setExpiredPosition(position);
+        playback.setError(
+          "This stream has expired. Try again or open the provider player.",
+        );
+      }
+    },
   );
   useEffect(() => {
     if (!captured || !source.streamId || !playback.video.current) return;
@@ -165,7 +181,16 @@ export function Player({
     video: playback.video,
     setSubtitleMenuOpen,
   });
+  const openProvider = () =>
+    edit(
+      expiredPosition ??
+        (resumeAt !== undefined ? playback.getRecoveryPosition() : undefined),
+    );
   const retry = () => {
+    if (expiredPosition !== undefined) {
+      recoverExpired(expiredPosition);
+      return;
+    }
     playback.resetResume();
     playback.setError("");
     playback.setBuffering(true);
@@ -271,7 +296,7 @@ export function Player({
         subtitleSelection={capturedSubtitle.selected}
         subtitleMenuOpen={subtitleMenuOpen}
         back={back}
-        edit={edit}
+        edit={openProvider}
         getSeekTime={() => playback.video.current?.currentTime ?? playback.time}
         onSeekActivity={revealControls}
         seekTo={(target) => {
@@ -335,7 +360,7 @@ export function Player({
         onChooseSubtitle={chooseSubtitle}
         onCloseSubtitles={closeSubtitles}
         back={back}
-        edit={edit}
+        edit={openProvider}
         retry={retry}
         onNext={onNext}
         onStay={() => setCancelledNext(true)}
