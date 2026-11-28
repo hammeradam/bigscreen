@@ -3,6 +3,27 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Completed seek thumb snapback repair — 2026-11-28
+
+Releasing fast-forward cleared the preview before the video reported the new
+position. The timeline now keeps the requested target visible until the video
+reports the seek result. An active seek can keep buffering, and an ignored
+seek returns the display to the actual clock after 1.5 seconds. Viewing progress
+continues to use media time updates. Physical TV acceptance remains in item 27.
+
+- `npm run test:browser -- tests/browser/cleaner-viewing.spec.ts -g 'the seek thumb stays' --workers=1`
+  exited 1 before the fix. The video received a request for 186.8 seconds and
+  the timeline snapped back to 100 seconds on release.
+- `npm test` exited 0 with 349 tests passed before and after the fix.
+- `npm run test:browser -- tests/browser/cleaner-viewing.spec.ts tests/browser/playback-regressions.spec.ts --workers=1`
+  exited 0 with 30 tests passed, including the new regression. The test
+  checks a stale media update, an active seek taking longer than 1.5 seconds,
+  completion at the observed time, and an ignored seek.
+- `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- tests/browser/skip-intro.spec.ts --workers=1 --output=test-results/skip-intro`
+  exited 0 with 14 tests passed.
+- `npm run check:types`, `npm run lint`, `npm run check:format`, and
+  `npm run build` exited 0. `git diff --check` exited 0.
+
 ## Completed build repair — 2026-11-06
 
 Added explicit System imports to DeviceControls.cs and TizenDeviceControls.cs; the Tizen project does not enable implicit imports. Initial TV build reproduced CS0246/CS0103. Verification: `npm run build` exited 0. `TIZEN_CLI=/Users/hammeradam/tizen-studio/tools/ide/bin/tizen SDB_CLI=/Users/hammeradam/tizen-studio/tools/sdb npm run build:tv -- --connect 192.168.1.87:26101 --device QE65S90FATXXH` exited 0: 831 HTTP integration checks and 29 native checks passed, package built with zero warnings/errors, signed, installed and launched. Automated endpoint verified build `aab5b850554c823f`, native tick age 24 ms and app heartbeat age 283 ms. Physical TV acceptance remains pending explicit user sign-off; no physical acceptance check marked passed.

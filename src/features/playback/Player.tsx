@@ -176,7 +176,7 @@ export function Player({
     playback.setEnded(false);
     reset();
     if (playback.video.current) {
-      playback.video.current.currentTime = 0;
+      playback.seekTo(0);
       playback.toggle();
     }
   };
@@ -251,7 +251,7 @@ export function Player({
               if (!segment || segment.end >= video.duration) return;
               revealControls();
               focusById("player-toggle");
-              video.currentTime = segment.end;
+              playback.seekTo(segment.end);
             }}
           />
         )}
@@ -262,7 +262,7 @@ export function Player({
         onNext={onNext}
         source={source}
         playing={playback.playing}
-        time={playback.time}
+        time={playback.timelineTime}
         duration={playback.duration}
         buffered={playback.buffered}
         buffering={playback.buffering}
@@ -272,16 +272,9 @@ export function Player({
         subtitleMenuOpen={subtitleMenuOpen}
         back={back}
         edit={edit}
-        getSeekTime={() => playback.video.current?.currentTime ?? playback.time}
+        getSeekTime={playback.getSeekTime}
         onSeekActivity={revealControls}
-        seekTo={(target) => {
-          const video = playback.video.current;
-          if (video && Number.isFinite(video.duration))
-            video.currentTime = Math.max(
-              0,
-              Math.min(video.duration - 0.1, target),
-            );
-        }}
+        seekTo={playback.seekTo}
         seek={(delta) => {
           revealControls();
           playback.seek(delta);

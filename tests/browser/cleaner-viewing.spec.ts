@@ -307,6 +307,62 @@ test("held seeking previews a cumulative target and commits only on release", as
   expect(await time()).toBe(stopped);
 });
 
+test("the seek thumb stays at the committed target while the video catches up", async ({
+  page,
+}) => {
+  const video = page.locator("video");
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause();
+    v.dataset.observedTime = "100";
+    Object.defineProperties(v, {
+      duration: { configurable: true, get: () => 10000 },
+      currentTime: {
+        configurable: true,
+        get: () => Number(v.dataset.observedTime),
+        set: (value: number) => {
+          v.dataset.seekTarget = String(value);
+        },
+      },
+      seeking: { configurable: true, get: () => v.dataset.seeking === "true" },
+    });
+    v.dispatchEvent(new Event("loadedmetadata"));
+    v.dispatchEvent(new Event("timeupdate"));
+  });
+  await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-11-15T12:00:01Z"));
+  const timeline = page.getByRole("slider", { name: "Playback position" });
+  const thumb = timeline.locator(".player-thumb");
+  await timeline.focus();
+  await page.keyboard.down("ArrowRight");
+  await page.clock.runFor(1200);
+  await expect(timeline).toHaveAttribute("aria-valuenow", "186");
+  await video.evaluate((v) => {
+    v.dataset.seeking = "true";
+  });
+  await page.keyboard.up("ArrowRight");
+  const target = Number(await video.getAttribute("data-seek-target"));
+  expect(target).toBeCloseTo(186.8);
+  await expect(timeline).toHaveAttribute("aria-valuenow", "187");
+  await expect(thumb).toHaveAttribute("style", "left: 1.868%;");
+  await expect(timeline).not.toContainText("Release to seek");
+
+  await video.evaluate((v) => v.dispatchEvent(new Event("timeupdate")));
+  await page.clock.runFor(2000);
+  await expect(timeline).toHaveAttribute("aria-valuenow", "187");
+  await video.evaluate((v) => {
+    v.dataset.observedTime = String(Number(v.dataset.seekTarget) + 1);
+    v.dataset.seeking = "false";
+    v.dispatchEvent(new Event("seeked"));
+  });
+  await expect(timeline).toHaveAttribute("aria-valuenow", "188");
+
+  // If a seek never starts, return to the actual playback position.
+  await page.keyboard.press("ArrowRight");
+  await expect(timeline).toHaveAttribute("aria-valuenow", "198");
+  await page.clock.runFor(1600);
+  await expect(timeline).toHaveAttribute("aria-valuenow", "188");
+});
+
 test("dedicated media keys preview smoothly and commit once on release", async ({
   page,
 }) => {
