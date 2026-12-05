@@ -77,6 +77,12 @@ export function moveFocus(direction: Direction) {
     elements[0]?.focus();
     return;
   }
+  const preferredId = current.getAttribute(`data-focus-${direction}`);
+  const preferred = elements.find((el) => el.dataset.focus === preferredId);
+  if (preferred) {
+    if (preferred !== current) revealFocus(preferred);
+    return;
+  }
   // The fixed header is visually near scrolled content, but belongs after
   // the top of that content in the remote's upward navigation order.
   let scrolledViewport: HTMLElement | undefined;
@@ -109,17 +115,20 @@ export function moveFocus(direction: Direction) {
   );
   const target = elements.find((el) => el.dataset.focus === next);
   if (target) {
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({
-      block: "nearest",
-      inline: "nearest",
-      behavior: "auto",
-    });
+    revealFocus(target);
   } else if (scrolledViewport) {
     // A first control can still be below a non-focusable heading. Reveal it
     // without transferring focus; the following Up may enter the header.
     scrolledViewport.scrollTop = 0;
   }
+}
+function revealFocus(target: HTMLElement) {
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+    behavior: "auto",
+  });
 }
 function rect(el: HTMLElement) {
   const { left, right, top, bottom } = el.getBoundingClientRect();

@@ -491,6 +491,15 @@ export default function App() {
     .filter(isContinuing)
     .sort((a, b) => b.updatedAt - a.updatedAt);
   const hero = home.movies[0] ?? home.tv[0];
+  const failedSeason = connectionFailure?.path?.match(
+    /^\/tv\/(\d+)\/season\/\d+$/,
+  );
+  // Details offers a retry for this series' season requests.
+  const hasLocalSeasonRecovery =
+    route.page === "details" &&
+    route.media.type === "tv" &&
+    connectionFailure?.kind !== "credentials" &&
+    failedSeason?.[1] === String(route.media.id);
   if (!ready)
     return (
       <div className="boot">
@@ -849,7 +858,7 @@ export default function App() {
         !playback &&
         !embedded &&
         !setup &&
-        (offline || connectionFailure) && (
+        (offline || (connectionFailure && !hasLocalSeasonRecovery)) && (
           <div className="recovery-banner" role="status">
             <span>
               {offline

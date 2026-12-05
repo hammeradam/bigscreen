@@ -158,9 +158,10 @@ check supporting-text readability at normal viewing distance, focus rings and
 selection states, larger text, missing-artwork episode layouts, and remote
 navigation through settings, search and playback dialogs. For the
 [2026-12-05 couch pass](reviews/2026-12-05-couch-remote.md), check Browse episodes,
-season retry, focus visibility and return to the same episode after native
-playback and a failed stream. Record the build ID
-and explicit user sign-off. Desktop/browser checks do not close this item.
+Down from the selected season, spacing between episode cards and season
+history, the single retry for a failed season request, and return to the same
+episode after native playback and a failed stream. Record the build ID and
+explicit user sign-off. Desktop/browser checks do not close this item.
 
 ### 8. Continuous mobile and TV design iteration
 

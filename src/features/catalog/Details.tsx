@@ -88,6 +88,16 @@ export function Details({
     : [{ number: 1, name: "Season 1", episodes: 0 }];
   const selectedSeason = seasons.find((s) => s.number === season) ?? seasons[0];
   const seasonFocus = `season-${selectedSeason.number}`;
+  const firstEpisode = episodes[0];
+  const episodeFocus = episodeError
+    ? "episode-retry"
+    : firstEpisode
+      ? `episode-${firstEpisode.number}`
+      : undefined;
+  const browseEpisodesFocus =
+    episodeError || seasons.length === 1
+      ? (episodeFocus ?? seasonFocus)
+      : seasonFocus;
   const continuationResult = useSeriesContinuation(
     client,
     details,
@@ -171,15 +181,8 @@ export function Details({
               <Button
                 id="details-episodes"
                 aria-controls="series-episodes"
-                onClick={() =>
-                  focusById(
-                    episodeError
-                      ? "episode-retry"
-                      : seasons.length === 1 && episodes[0]
-                        ? `episode-${episodes[0].number}`
-                        : seasonFocus,
-                  )
-                }
+                data-focus-down={browseEpisodesFocus}
+                onClick={() => focusById(browseEpisodesFocus)}
               >
                 <ListVideo aria-hidden="true" /> Browse episodes
               </Button>
@@ -210,14 +213,14 @@ export function Details({
               </Button>
             )}
           </div>
-          {details.type === "tv" && continuationError && (
+          {details.type === "tv" && continuationError && !episodeError && (
             <div className="inline-error">
               {continuationError}
               <Button
                 id="continuation-retry"
                 onClick={continuationResult.retry}
               >
-                Try again
+                Retry next episode
               </Button>
             </div>
           )}
@@ -249,9 +252,13 @@ export function Details({
           )}
         </section>
         {details.type === "tv" && (
-          <section className="episodes" id="series-episodes">
+          <section
+            className="episodes"
+            id="series-episodes"
+            aria-labelledby="episodes-heading"
+          >
             <div className="section-heading">
-              <h2>Episodes</h2>
+              <h2 id="episodes-heading">Episodes</h2>
               <div className="season-switch" role="group" aria-label="Season">
                 {seasons.map((s) => (
                   <Button
@@ -259,6 +266,9 @@ export function Details({
                     id={`season-${s.number}`}
                     className={season === s.number ? "selected" : ""}
                     aria-pressed={season === s.number}
+                    data-focus-down={
+                      episodeFocus ?? (episodeBusy ? seasonFocus : undefined)
+                    }
                     onClick={() => {
                       setSeason(s.number);
                       onSeasonChange?.(s.number);
@@ -269,11 +279,6 @@ export function Details({
                 ))}
               </div>
             </div>
-            <ShowSeasonActions
-              key={`${media.id}:${season}`}
-              media={details}
-              episodes={episodes}
-            />
             {episodeBusy ? (
               <Loading label="Loading episodes…" />
             ) : episodeError ? (
@@ -287,6 +292,11 @@ export function Details({
                     onClick={() => {
                       focusById(seasonFocus);
                       void episodeResult.refetch();
+                      if (
+                        continuationError &&
+                        continuationResult.failedSeason !== season
+                      )
+                        continuationResult.retry();
                     }}
                   >
                     Retry episodes
@@ -317,6 +327,9 @@ export function Details({
                       <button
                         className="episode-card"
                         data-focus={`episode-${episode.number}`}
+                        data-focus-up={
+                          episode === firstEpisode ? seasonFocus : undefined
+                        }
                         aria-label={`${p && !watched ? "Resume" : "Play"} season ${episode.season}, episode ${episode.number}: ${episode.title}`}
                         aria-describedby={`episode-${episode.number}-meta`}
                         key={episode.id}
@@ -368,6 +381,13 @@ export function Details({
                   ? "Try another season or return later."
                   : "Connect TMDB in Settings for full season and episode information."}
               </Empty>
+            )}
+            {!episodeError && (
+              <ShowSeasonActions
+                key={`${media.id}:${season}`}
+                media={details}
+                episodes={episodes}
+              />
             )}
           </section>
         )}

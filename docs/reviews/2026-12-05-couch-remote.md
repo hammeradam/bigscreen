@@ -100,3 +100,46 @@ Physical TV and live provider acceptance are open under backlog item 7 and
 the provider-specific entries. Backlog item 8 tracks restoring the previous
 route, focus and scroll when the Direct host reloads the WebView on return
 from a full-screen provider.
+
+## Episode screen audit follow-up
+
+The 1920 × 1080 fixture measured zero clearance between bulk watch-history
+buttons and episode artwork. Down from Browse episodes landed on a bulk action.
+With three seasons and larger text, Down from Season 1 landed on Episode 4.
+A simulated season HTTP 503 showed the same failure in three places, each with
+a retry action.
+
+- [x] Reproduce the three findings with browser checks. The first run of the
+  three focused cases failed on focus order and the duplicate recovery action.
+- [x] Give the episode row priority, route Down explicitly and consolidate retries.
+  Episode cards now sit above the history actions. Down on Browse episodes uses
+  the same destination as OK. Down from a season control focuses the first
+  episode of the displayed season, and Up from the first card returns to that
+  season. One Retry episodes action handles a shared season failure and leaves
+  focus on the selected season while retrying. Continued-playback lookup has a
+  separate contextual retry when the displayed season has no failure.
+- [x] Verify keyboard paths and capture updated 1080p evidence. The full pipeline
+  and the focused browser run passed. Reviewed the screenshots at both text sizes.
+
+The browser regressions assert at least 24 design pixels between the card and
+the season-history controls, full visibility of the focused first card,
+selection of Season 2 with larger text, and a single request per deliberate
+retry when both views observe the same season. Rejected credentials and
+device-offline recovery continue to use connection recovery.
+
+- `npm run test:browser -- --grep 'Down reaches the first episode|Down from the selected season|a shared season failure' --workers=1`
+  exited 1 before the fix with all three expected failures.
+- `npm run test:browser -- --grep 'episode selection and playback failure|series shortcut reaches|Down reaches the first episode|Down from the selected season|a shared season failure|season watched action|rejected credentials|without backdrop artwork' --workers=1`
+  exited 0 with eight passing cases. The earlier run exposed an overly strict
+  assertion on the number of initial requests. The final regression measures
+  the request made by pressing Retry.
+- `npm run check:types && npm run lint && npm run check:format && git diff --check`
+  exited 0. The updated 1920 × 1080 screenshots are `episode-layout-fixed.png`,
+  `episode-season-fixed.png` and `episode-retry-fixed.png` in
+  `artifacts/couch-remote/`.
+
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run check`
+  exited 0 with eight successful tasks, 349 unit tests, 267 TV browser tests,
+  62 Direct browser tests, 1,126 Direct HTTP checks and 37 native policy and
+  bounds checks. Both web bundles and the TypeScript, lint and format checks
+  passed. Physical TV acceptance remains open in backlog item 7.

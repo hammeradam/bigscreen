@@ -158,7 +158,22 @@
   scrollbar-width: none;
   scroll-padding: var(--space-sm);
   padding: var(--space-sm) var(--space-sm) var(--space-md);
-  margin: calc(-1 * var(--space-sm));
+  margin: calc(-1 * var(--space-sm)) calc(-1 * var(--space-sm)) 0;
+}
+.season-actions {
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+  border-top: var(--border-thin) solid var(--border-subtle);
+}
+.season-actions > .button {
+  margin-bottom: var(--space-sm);
+  max-width: 100%;
+  font-size: var(--font-label);
+  white-space: normal;
+}
+.season-actions > [role="alert"] {
+  flex-basis: 100%;
+  color: var(--status-error);
 }
 .episode-card {
   flex: 0 0 23%;
