@@ -199,11 +199,20 @@
   margin-top: 0.2rem;
 }
 
-.player-skip-intro {
+.player-intro-actions {
   position: absolute;
   z-index: 4;
   right: var(--space-4xl);
   bottom: 8rem;
+  display: flex;
+}
+.player-intro-actions .player-dismiss-intro {
+  width: var(--control-height);
+  margin-left: var(--space-sm);
+  padding: 0;
+}
+.player-dismiss-intro > svg {
+  margin-right: 0;
 }
 
 .opensubtitles-search,

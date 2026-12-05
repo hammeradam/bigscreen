@@ -44,7 +44,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 20  | Diagnose 401 popup while episode continues playing | Investigation | Playback reliability | User report 2026-11-14 |
 | 21  | Validate OpenSubtitles setup, search and subtitle switching on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-14-opensubtitles.md) |
 | 22  | Validate expanded search results on the TV | S | Catalog acceptance | [Implementation evidence](reviews/2026-11-14-search-candidates.md) |
-| 23  | Validate credits Next episode and Skip intro focus on the TV | S | Playback acceptance | [Implementation evidence](superpowers/plans/2026-11-14-contextual-playback-actions.md) |
+| 23  | Validate credits Next episode, Skip intro, and intro dismissal on the TV | S | Playback acceptance | [Contextual action evidence](superpowers/plans/2026-11-14-contextual-playback-actions.md) and [dismissal evidence](completed-work.md#completed-skip-intro-dismissal--2026-12-05) |
 | 24  | Validate redesigned subtitle selection and search on the TV | S | Playback acceptance | [Implementation and screenshots](reviews/2026-11-14-subtitle-experience.md); build not installed |
 | 25  | Validate volume changes leave playback controls hidden on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-14-volume-controls.md); not installed |
 | 26  | Validate Continue Watching resume repair on the TV | S | Playback reliability | User report 2026-11-15 |
@@ -57,6 +57,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 33  | Avoid random port collisions in native HTTP test fixtures | S | Test reliability | Turbo verification 2026-11-23 |
 | 34  | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
 | 35 | Investigate intermittent OpenSubtitles search-result focus | S | Browser reliability | Full check failure on 2026-11-25; isolated retry passed |
+| 36 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding. Identify affected dependency paths and resolve or document each finding. |
 
 
 

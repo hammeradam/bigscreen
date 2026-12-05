@@ -110,6 +110,45 @@ test("intro action uses the known range, supports the remote and preserves pause
   await expect(skip).toHaveCount(0);
   await expect(page.locator('[data-focus="player-toggle"]')).toBeFocused();
 });
+test("the remote can dismiss the current intro prompt without seeking", async ({
+  page,
+}) => {
+  const first = markers();
+  await page.route(api, (route) =>
+    route.fulfill({
+      json: {
+        ...first,
+        intro: [...first.intro, { start_ms: 120000, end_ms: 150000 }],
+      },
+    }),
+  );
+  await start(page);
+  const skip = page.getByRole("button", { name: "Skip intro", exact: true });
+  const dismiss = page.getByRole("button", {
+    name: "Dismiss Skip intro",
+    exact: true,
+  });
+  await setTime(page, 29);
+  await expect(skip).toBeVisible();
+  await skip.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(dismiss).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(skip).toHaveCount(0);
+  await expect(dismiss).toHaveCount(0);
+  await expect(page.locator('[data-focus="player-toggle"]')).toBeFocused();
+  expect(
+    await page
+      .locator("video")
+      .evaluate((v: HTMLVideoElement) => v.currentTime),
+  ).toBe(29);
+  await setTime(page, 30);
+  await expect(skip).toHaveCount(0);
+  await setTime(page, 90);
+  await expect(skip).toBeVisible();
+  await setTime(page, 40);
+  await expect(skip).toHaveCount(0);
+});
 test("skip remains visible with idle chrome and keeps remote focus while selected", async ({
   page,
 }) => {
