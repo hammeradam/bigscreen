@@ -156,7 +156,10 @@ The design implementation and automated checks are complete; see the
 [2026-11-05 design record](reviews/2026-11-05-design-iteration.md). On the QE65S90F,
 check supporting-text readability at normal viewing distance, focus rings and
 selection states, larger text, missing-artwork episode layouts, and remote
-navigation through settings, search and playback dialogs. Record the build ID
+navigation through settings, search and playback dialogs. For the
+[2026-12-05 couch pass](reviews/2026-12-05-couch-remote.md), check Browse episodes,
+season retry, focus visibility and return to the same episode after native
+playback and a failed stream. Record the build ID
 and explicit user sign-off. Desktop/browser checks do not close this item.
 
 ### 8. Continuous mobile and TV design iteration
@@ -171,6 +174,13 @@ and larger text; 5 browser tests and static checks passed (see design record).
 Mobile pass 14 complete: title-specific library play actions and local cast
 confirmation verified, including rejection and retry. Next design surface: TV. Record completed passes and evidence in
 the design records, keeping this as the single active design task.
+The [2026-12-05 couch pass](reviews/2026-12-05-couch-remote.md) added a
+series shortcut and restored focus and scroll within the running TV app.
+Direct's external-provider return reloads the WebView and currently
+reconstructs Details and the playing season. Extend that return to restore
+the initiating control, season and scroll, plus the originating Browse or
+Search context after the next Back. Done when simulated Direct reloads prove
+both Back steps and the user signs off on the TV with a live provider.
 
 Refine the existing React mobile web companion: pairing, connected remote,
 buttons/touchpad, playback, text entry and catalog. Keep command behavior and

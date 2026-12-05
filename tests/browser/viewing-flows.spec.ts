@@ -228,7 +228,7 @@ test("TV details keep remote focus and do not play an empty season", async ({
   await page.goto("/");
   await page.getByRole("button", { name: "TV Shows", exact: true }).click();
   await page.locator(".catalog-grid .media-card").first().click();
-  await expect(page.locator('[data-focus="details-back"]')).toBeFocused();
+  await expect(page.locator('[data-focus="details-episodes"]')).toBeFocused();
   await expect(page.locator('[data-focus="details-play"]')).toHaveText(
     "No next episode available",
   );

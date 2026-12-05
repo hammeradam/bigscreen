@@ -79,9 +79,17 @@ export function PlayerModals({
             <CircleAlert aria-hidden="true" />
             <h2>Playback interrupted</h2>
           </div>
-          <p>{media.title}</p>
-          <p>{error}</p>
-          <p className="muted">Your last saved position will be retained.</p>
+          <div className="playback-recovery-copy">
+            <p className="resume-title">{media.title}</p>
+            {episode && (
+              <p className="resume-episode">
+                Season {episode.season} · Episode {episode.number}
+                {episode.title ? ` · ${episode.title}` : ""}
+              </p>
+            )}
+            <p className="playback-recovery-reason">{error}</p>
+            <p className="muted">Your last saved position will be retained.</p>
+          </div>
           <div className="actions playback-dialog-actions recovery-actions">
             <Button id="player-retry" className="primary" onClick={retry}>
               Try again

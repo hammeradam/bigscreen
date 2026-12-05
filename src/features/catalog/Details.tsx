@@ -5,12 +5,20 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { detailsQuery, seasonQuery } from "./queries";
 import { useSeriesContinuation } from "./useSeriesContinuation";
-import { ArrowLeft, BookmarkPlus, Check, Star, Clock } from "lucide-react";
+import {
+  ArrowLeft,
+  BookmarkPlus,
+  Check,
+  Star,
+  Clock,
+  ListVideo,
+} from "lucide-react";
 import type { Media, Episode, Progress } from "../../types";
 import { mediaKey, playbackKey } from "../../types";
 import { isWatched, latestProgress } from "../../lib/progress";
 import { CatalogClient, image } from "../../lib/tmdb";
 import { formatRuntime } from "../../lib/media";
+import { focusById } from "../../lib/remote";
 import {
   Artwork,
   Button,
@@ -75,6 +83,11 @@ export function Details({
   const episodes = episodeResult.data ?? [];
   const episodeBusy = episodeResult.isPending;
   const episodeError = episodeResult.error?.message ?? "";
+  const seasons = details.seasons?.length
+    ? details.seasons
+    : [{ number: 1, name: "Season 1", episodes: 0 }];
+  const selectedSeason = seasons.find((s) => s.number === season) ?? seasons[0];
+  const seasonFocus = `season-${selectedSeason.number}`;
   const continuationResult = useSeriesContinuation(
     client,
     details,
@@ -154,6 +167,23 @@ export function Details({
                   ? "Resume"
                   : "Play"}
             </Button>
+            {details.type === "tv" && (
+              <Button
+                id="details-episodes"
+                aria-controls="series-episodes"
+                onClick={() =>
+                  focusById(
+                    episodeError
+                      ? "episode-retry"
+                      : seasons.length === 1 && episodes[0]
+                        ? `episode-${episodes[0].number}`
+                        : seasonFocus,
+                  )
+                }
+              >
+                <ListVideo aria-hidden="true" /> Browse episodes
+              </Button>
+            )}
             <Button id="details-save" onClick={() => toggle(details)}>
               {isSaved ? <Check /> : <BookmarkPlus />}
               {isSaved ? "In My List" : "My List"}
@@ -219,15 +249,11 @@ export function Details({
           )}
         </section>
         {details.type === "tv" && (
-          <section className="episodes">
+          <section className="episodes" id="series-episodes">
             <div className="section-heading">
               <h2>Episodes</h2>
               <div className="season-switch" role="group" aria-label="Season">
-                {(
-                  details.seasons || [
-                    { number: 1, name: "Season 1", episodes: 0 },
-                  ]
-                ).map((s) => (
+                {seasons.map((s) => (
                   <Button
                     key={s.number}
                     id={`season-${s.number}`}
@@ -257,9 +283,13 @@ export function Details({
                 action={
                   <Button
                     id="episode-retry"
-                    onClick={() => void episodeResult.refetch()}
+                    className="primary"
+                    onClick={() => {
+                      focusById(seasonFocus);
+                      void episodeResult.refetch();
+                    }}
                   >
-                    Try again
+                    Retry episodes
                   </Button>
                 }
               >

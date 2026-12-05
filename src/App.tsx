@@ -387,9 +387,14 @@ export default function App() {
   );
   navigationPorts.current = {
     playbackActive: () =>
-      ["setup", "source-edit", "web", "native"].includes(
-        controller.store.state.kind,
-      ),
+      [
+        "setup",
+        "source-edit",
+        "resume",
+        "web-resume",
+        "web",
+        "native",
+      ].includes(controller.store.state.kind),
     cancelPlayback: () => controller.cancelPending(),
     resetCatalog: () =>
       queryClient.removeQueries({ predicate: isCatalogTabQuery }),
@@ -415,13 +420,15 @@ export default function App() {
       return () => clearTimeout(timer);
     }
   }, [toast]);
-  useRouteFocus({
+  const rememberPlaybackOrigin = useRouteFocus({
     route,
     ready,
     playback,
     embedded,
-    sourceDialog,
-    setup,
+    playbackDialogOpen:
+      Boolean(sourceDialog || setup) ||
+      session.kind === "resume" ||
+      session.kind === "web-resume",
     exit,
     onboardingStarted,
     homeLoading,
@@ -679,6 +686,7 @@ export default function App() {
           retry={() => void homeResult.refetch()}
           settings={() => tab("settings")}
           resume={(media, episode) => {
+            rememberPlaybackOrigin();
             const entry = inProgress.find(
               (p) => p.key === playbackKey(media, episode),
             );
@@ -694,12 +702,18 @@ export default function App() {
           external={preferences.playbackProvider !== "native"}
           key={`${catalogRevision}-${mediaKey(route.media)}`}
           media={route.media}
-          initialSeason={route.initialSeason ?? route.memory?.details?.season}
+          initialSeason={viewMemory.details?.season ?? route.initialSeason}
           client={client}
           back={back}
           open={open}
-          play={play}
-          options={configureNative}
+          play={(media, episode) => {
+            rememberPlaybackOrigin();
+            return play(media, episode);
+          }}
+          options={(media, episode) => {
+            rememberPlaybackOrigin();
+            return configureNative(media, episode);
+          }}
           saved={savedKeys}
           toggle={toggleSaved}
           progress={progress}

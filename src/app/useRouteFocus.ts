@@ -1,7 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { CatalogClient } from "../lib/tmdb";
-import { focusById } from "../lib/remote";
-import { restoreScroll, type ViewMemory } from "../lib/viewMemory";
+import { focusableElements, focusById } from "../lib/remote";
+import {
+  captureScroll,
+  restoreScroll,
+  type ViewMemory,
+} from "../lib/viewMemory";
 import { isDirectHost } from "../platform/runtime";
 import type { Route } from "./navigation";
 import { useLatest } from "./useLatest";
@@ -24,7 +28,7 @@ const initialFocus = (route: Route) => {
     route.focus ||
     (route.page === "details"
       ? route.media.type === "tv"
-        ? "details-back"
+        ? "details-episodes"
         : "details-play"
       : route.page === "search"
         ? "key-A"
@@ -42,8 +46,7 @@ export function useRouteFocus({
   ready,
   playback,
   embedded,
-  sourceDialog,
-  setup,
+  playbackDialogOpen,
   exit,
   onboardingStarted,
   homeLoading,
@@ -54,8 +57,7 @@ export function useRouteFocus({
   ready: boolean;
   playback?: { provider: string };
   embedded: unknown;
-  sourceDialog: unknown;
-  setup: unknown;
+  playbackDialogOpen: boolean;
   exit: boolean;
   onboardingStarted: boolean;
   homeLoading: boolean;
@@ -63,9 +65,15 @@ export function useRouteFocus({
   viewMemory: ViewMemory;
 }) {
   const focusState = useLatest({ client, viewMemory });
+  const playbackOrigin = useRef<{
+    route: Route;
+    client: CatalogClient;
+    focus: string;
+    scroll: ReturnType<typeof captureScroll>;
+  }>();
   useEffect(() => {
     const { client: focusClient, viewMemory: focusMemory } = focusState.current;
-    if (!ready || sourceDialog || exit || setup) return;
+    if (!ready || playbackDialogOpen || exit) return;
     const focusedAtSchedule = document.activeElement;
     const timer = setTimeout(() => {
       if (
@@ -90,15 +98,33 @@ export function useRouteFocus({
             : "player-toggle",
         );
       else {
+        if (document.querySelector("[data-focus-scope]")) return;
+        const origin = playbackOrigin.current;
+        if (!homeLoading) playbackOrigin.current = undefined;
         // A user may already have moved into the newly mounted page while
         // initial focus was waiting. Keep that deliberate selection.
         const active = document.activeElement;
         if (
           active !== focusedAtSchedule &&
           active instanceof HTMLElement &&
-          active.dataset.focus
+          active.dataset.focus &&
+          active.dataset.focus !== origin?.focus
         )
           return;
+        if (
+          !homeLoading &&
+          origin?.route === route &&
+          origin.client === focusClient
+        ) {
+          const target = focusableElements().find(
+            (element) => element.dataset.focus === origin.focus,
+          );
+          if (target) {
+            target.focus({ preventScroll: true });
+            restoreScroll(origin.scroll);
+            return;
+          }
+        }
         const viewport = document.querySelector<HTMLElement>(".scroll-page");
         if (viewport && !route.focus) viewport.scrollTop = 0;
         if (!homeLoading) {
@@ -118,11 +144,21 @@ export function useRouteFocus({
     ready,
     playback,
     embedded,
-    sourceDialog,
-    setup,
+    playbackDialogOpen,
     exit,
     onboardingStarted,
     homeLoading,
     focusState,
   ]);
+  return () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.dataset.focus) {
+      playbackOrigin.current = {
+        route,
+        client,
+        focus: active.dataset.focus,
+        scroll: captureScroll(),
+      };
+    }
+  };
 }
