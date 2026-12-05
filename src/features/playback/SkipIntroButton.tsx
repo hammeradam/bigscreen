@@ -1,19 +1,22 @@
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { focusById } from "../../lib/remote";
-import { SkipForward } from "lucide-react";
+import { SkipForward, X } from "lucide-react";
 import { Button } from "../../components/UI";
 import { useLatest } from "../../app/useLatest";
 export function SkipIntroButton({
   autoFocus,
   onSkip,
+  onDismiss,
   onFocusChange,
   restoreFocus,
 }: {
   autoFocus: boolean;
   onSkip: () => void;
+  onDismiss: () => void;
   onFocusChange: (focused: boolean) => void;
   restoreFocus: () => void;
 }) {
+  const actions = useRef<HTMLDivElement>(null);
   const callbacks = useLatest({ onFocusChange, restoreFocus });
   useEffect(() => {
     if (!autoFocus) return;
@@ -24,24 +27,33 @@ export function SkipIntroButton({
   useLayoutEffect(
     () => () => {
       callbacks.current.onFocusChange(false);
-      if (
-        (document.activeElement as HTMLElement)?.dataset.focus ===
-        "player-skip-intro"
-      )
+      if (actions.current?.contains(document.activeElement))
         callbacks.current.restoreFocus();
     },
     [callbacks],
   );
   return (
-    <Button
-      id="player-skip-intro"
-      className="primary player-skip-intro"
-      onClick={onSkip}
+    <div
+      ref={actions}
+      className="player-intro-actions"
       onFocus={() => onFocusChange(true)}
-      onBlur={() => onFocusChange(false)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          onFocusChange(false);
+      }}
     >
-      <SkipForward aria-hidden="true" />
-      <span>Skip intro</span>
-    </Button>
+      <Button id="player-skip-intro" className="primary" onClick={onSkip}>
+        <SkipForward aria-hidden="true" />
+        <span>Skip intro</span>
+      </Button>
+      <Button
+        id="player-dismiss-intro"
+        className="player-dismiss-intro"
+        aria-label="Dismiss Skip intro"
+        onClick={onDismiss}
+      >
+        <X aria-hidden="true" />
+      </Button>
+    </div>
   );
 }

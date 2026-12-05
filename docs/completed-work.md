@@ -3,6 +3,22 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Completed Skip intro dismissal — 2026-12-05
+
+The X beside Skip intro dismisses the current prompt for the playback session
+and returns focus to Play/Pause without seeking. A later intro can still show
+its own prompt. Physical remote acceptance remains in backlog item 23.
+
+- `npm run test:browser -- tests/browser/skip-intro.spec.ts -g 'the remote can dismiss' --workers=1`
+  exited 1 before implementation because the dismiss button was absent.
+- `npm run test:browser -- tests/browser/skip-intro.spec.ts --workers=1`
+  exited 0 with all 15 tests passing. The new test covers remote navigation,
+  focus restoration, unchanged playback position, and dismissal across a rewind.
+- `npm test` exited 0 with 349 tests passing.
+- `npm run check:types`, `npm run lint`, `npm run check:format`, and
+  `npm run build` exited 0. The web build reported the existing large-chunk warning.
+- `git diff --check` exited 0.
+
 ## Completed seek thumb snapback repair — 2026-11-28
 
 Releasing fast-forward cleared the preview before the video reported the new

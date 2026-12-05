@@ -118,6 +118,12 @@ export function Player({
   const introSegments = segments.intro;
   const activeIntro = introAt(introSegments, playback.time);
   const availableIntro = introToSkip(introSegments, playback.time);
+  const introKey = availableIntro
+    ? `${availableIntro.start}-${availableIntro.end}`
+    : undefined;
+  const [dismissedIntros, setDismissedIntros] = useState<Set<string>>(
+    () => new Set(),
+  );
   const activeCredits = introAt(segments.credits, playback.time);
   const focusedCredits = useRef<number>();
   const [skipFocused, setSkipFocused] = useState(false);
@@ -254,7 +260,8 @@ export function Player({
           />
         )}
       </video>
-      {availableIntro &&
+      {introKey &&
+        !dismissedIntros.has(introKey) &&
         !creditsVisible &&
         !subtitleMenuOpen &&
         !audioMenuOpen &&
@@ -262,12 +269,19 @@ export function Player({
         !playback.error &&
         !playback.ended && (
           <SkipIntroButton
-            key={`${availableIntro.start}-${availableIntro.end}`}
+            key={introKey}
             autoFocus={!!activeIntro}
             onFocusChange={setSkipFocused}
             restoreFocus={() =>
               focusById(controlsVisible ? "player-toggle" : "player-surface")
             }
+            onDismiss={() => {
+              revealControls();
+              focusById("player-toggle");
+              setDismissedIntros((dismissed) =>
+                new Set(dismissed).add(introKey),
+              );
+            }}
             onSkip={() => {
               const video = playback.video.current;
               if (!video || !Number.isFinite(video.duration)) return;
