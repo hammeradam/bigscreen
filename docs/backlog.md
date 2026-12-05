@@ -160,8 +160,10 @@ navigation through settings, search and playback dialogs. For the
 [2026-12-05 couch pass](reviews/2026-12-05-couch-remote.md), check Browse episodes,
 Down from the selected season, spacing between episode cards and season
 history, the single retry for a failed season request, and return to the same
-episode after native playback and a failed stream. Record the build ID and
-explicit user sign-off. Desktop/browser checks do not close this item.
+episode after native playback and a failed stream. Also check Home's recovery
+panel, Right from the Search keyboard to results, the focused full title at
+larger text, and Details with missing metadata. Record the build ID and explicit
+user sign-off. Desktop/browser checks do not close this item.
 
 ### 8. Continuous mobile and TV design iteration
 

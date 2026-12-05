@@ -143,3 +143,32 @@ device-offline recovery continue to use connection recovery.
   62 Direct browser tests, 1,126 Direct HTTP checks and 37 native policy and
   bounds checks. Both web bundles and the TypeScript, lint and format checks
   passed. Physical TV acceptance remains open in backlog item 7.
+
+## Home, Search and movie Details audit follow-up
+
+- [x] Reproduce the audit in Chromium at 1920 × 1080. The four focused cases
+  failed before the fix on the primary recovery action, focus movement, or
+  empty metadata. The Search case also verifies that the full title is visible on
+  focus without changing the card's position or size.
+- [x] Give Home recovery one owner, connect the keyboard to results, reveal
+  focused result titles without shifting the grid, and omit empty metadata.
+  Home puts focus back on the spotlight after a successful retry. Details
+  retains the metadata that is available. The first targeted run passed all
+  seven cases, including credential recovery and keyboard regressions.
+- [x] Verify and capture updated 1080p evidence. Reviewed Home's single retry,
+  the full focused title at larger text and Details with no metadata.
+
+- `npm run test:browser -- --grep 'Home presents one recovery|Right from the keyboard edge|Movie Details only renders' --workers=1`
+  exited 1 with all four expected failures on the pre-fix implementation.
+- `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --grep 'Home presents one recovery|Right from the keyboard edge|Movie Details only renders|rejected credentials|typed search can|catalog recovery reserves' --workers=1 --output artifacts/couch-remote/catalog-check`
+  exited 0 with seven passing cases on the final fixtures.
+- `npm run check:types && npm run lint && npm run check:format && git diff --check`
+  exited 0. The updated 1080p screenshots are `home-recovery-fixed.png`,
+  `search-focus-fixed.png`, and `movie-metadata-fixed.png` under
+  `artifacts/couch-remote/`.
+
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run check`
+  exited 0 with eight successful tasks, 349 unit tests, 271 TV browser tests,
+  62 Direct browser tests, 1,126 Direct HTTP checks and 37 native policy and
+  bounds checks. Both web bundles and the TypeScript, lint and format checks
+  passed. Physical TV acceptance remains open under backlog item 7.

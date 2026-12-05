@@ -78,6 +78,8 @@ import { useGlobalKeys } from "./app/useGlobalKeys";
 import { useRemoteCommandChannel } from "./app/useRemoteCommandChannel";
 import { useRouteFocus } from "./app/useRouteFocus";
 const emptyHome: { movies: Media[]; tv: Media[] } = { movies: [], tv: [] };
+const offlineCatalogMessage =
+  "You’re offline. Saved catalog information may still be available. We’ll retry when you reconnect.";
 export default function App() {
   if (import.meta.env.DEV) {
     const debug = window as unknown as { cinesphereRenders?: number };
@@ -500,6 +502,7 @@ export default function App() {
     route.media.type === "tv" &&
     connectionFailure?.kind !== "credentials" &&
     failedSeason?.[1] === String(route.media.id);
+  const hasLocalHomeRecovery = route.page === "home" && !!catalogError;
   if (!ready)
     return (
       <div className="boot">
@@ -684,7 +687,9 @@ export default function App() {
           client={client}
           loading={loading}
           refreshing={homeResult.isFetching}
-          error={catalogError}
+          error={
+            catalogError && (offline ? offlineCatalogMessage : catalogError)
+          }
           hero={hero}
           home={home}
           saved={savedKeys}
@@ -858,12 +863,11 @@ export default function App() {
         !playback &&
         !embedded &&
         !setup &&
+        !hasLocalHomeRecovery &&
         (offline || (connectionFailure && !hasLocalSeasonRecovery)) && (
           <div className="recovery-banner" role="status">
             <span>
-              {offline
-                ? "You’re offline. Saved catalog information may still be available. We’ll retry when you reconnect."
-                : connectionFailure?.message}
+              {offline ? offlineCatalogMessage : connectionFailure?.message}
             </span>
             <Button id="connection-retry" onClick={recoverCatalog}>
               Try connection again

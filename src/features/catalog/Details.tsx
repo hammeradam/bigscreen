@@ -108,6 +108,7 @@ export function Details({
   const continuationBusy = continuationResult.busy;
   const continuationError = continuationResult.error;
   const isSaved = saved.has(mediaKey(media));
+  const genres = details.genres.filter(Boolean).slice(0, 2).join(" · ");
   return (
     <main
       className={`details-page scroll-page ${details.backdrop ? "" : "no-backdrop"}`}
@@ -129,18 +130,23 @@ export function Details({
               : "A SERIES WORTH STAYING FOR"}
           </div>
           <h1>{details.title}</h1>
-          <div className="metadata">
-            <span>{details.year}</span>
-            <span>{details.genres.slice(0, 2).join(" · ")}</span>
-            {details.runtime && (
-              <span>
-                <Clock size={20} /> {formatRuntime(details.runtime)}
-              </span>
-            )}
-            {details.certification && (
-              <span className="badge">{details.certification}</span>
-            )}
-          </div>
+          {details.year ||
+          genres ||
+          details.runtime ||
+          details.certification ? (
+            <div className="metadata">
+              {details.year && <span>{details.year}</span>}
+              {genres && <span>{genres}</span>}
+              {!!details.runtime && (
+                <span>
+                  <Clock size={20} /> {formatRuntime(details.runtime)}
+                </span>
+              )}
+              {details.certification && (
+                <span className="badge">{details.certification}</span>
+              )}
+            </div>
+          ) : null}
           {!!details.rating && (
             <div className="rating">
               <Star size={22} fill="currentColor" />
