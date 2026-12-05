@@ -44,7 +44,14 @@ test("Continue Watching uses the native source even when Cinezo is preferred", a
   // Hold the request so this test checks player selection without a codec dependency.
   await page.route("https://media.test/resume.mp4", () => {});
   await page.reload();
-  await page.locator('[data-focus="continue-movie:693134"]').click();
+  const card = page.locator('[data-focus="continue-movie:693134"]');
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await card.focus();
+  const scrollTop = await page
+    .locator(".home-page")
+    .evaluate((el) => el.scrollTop);
+  expect(scrollTop).toBeGreaterThan(0);
+  await page.keyboard.press("Enter");
   await page
     .getByRole("button", { name: "Continue watching", exact: true })
     .click();
@@ -56,6 +63,11 @@ test("Continue Watching uses the native source even when Cinezo is preferred", a
     "https://media.test/resume.mp4",
   );
   await expect(page.locator(".full-screen-iframe")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeFocused();
+  expect(await page.locator(".home-page").evaluate((el) => el.scrollTop)).toBe(
+    scrollTop,
+  );
 });
 
 async function seedHistory(
@@ -185,7 +197,13 @@ test("native details resume directly while playback options still allow start ov
   });
   await seedHistory(page, "native", "https://media.test/resume.mp4");
   await page.locator('[data-focus="hero-details"]').click();
-  await page.locator('[data-focus="details-play"]').click();
+  const play = page.locator('[data-focus="details-play"]');
+  await expect(play).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-focus="resume-continue"]')).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(play).toBeFocused();
+  await page.keyboard.press("Enter");
   await page
     .getByRole("button", { name: "Continue watching", exact: true })
     .click();

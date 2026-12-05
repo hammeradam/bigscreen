@@ -78,6 +78,8 @@ import { useGlobalKeys } from "./app/useGlobalKeys";
 import { useRemoteCommandChannel } from "./app/useRemoteCommandChannel";
 import { useRouteFocus } from "./app/useRouteFocus";
 const emptyHome: { movies: Media[]; tv: Media[] } = { movies: [], tv: [] };
+const offlineCatalogMessage =
+  "You’re offline. Saved catalog information may still be available. We’ll retry when you reconnect.";
 export default function App() {
   if (import.meta.env.DEV) {
     const debug = window as unknown as { cinesphereRenders?: number };
@@ -387,9 +389,14 @@ export default function App() {
   );
   navigationPorts.current = {
     playbackActive: () =>
-      ["setup", "source-edit", "web", "native"].includes(
-        controller.store.state.kind,
-      ),
+      [
+        "setup",
+        "source-edit",
+        "resume",
+        "web-resume",
+        "web",
+        "native",
+      ].includes(controller.store.state.kind),
     cancelPlayback: () => controller.cancelPending(),
     resetCatalog: () =>
       queryClient.removeQueries({ predicate: isCatalogTabQuery }),
@@ -415,13 +422,15 @@ export default function App() {
       return () => clearTimeout(timer);
     }
   }, [toast]);
-  useRouteFocus({
+  const rememberPlaybackOrigin = useRouteFocus({
     route,
     ready,
     playback,
     embedded,
-    sourceDialog,
-    setup,
+    playbackDialogOpen:
+      Boolean(sourceDialog || setup) ||
+      session.kind === "resume" ||
+      session.kind === "web-resume",
     exit,
     onboardingStarted,
     homeLoading,
@@ -484,6 +493,16 @@ export default function App() {
     .filter(isContinuing)
     .sort((a, b) => b.updatedAt - a.updatedAt);
   const hero = home.movies[0] ?? home.tv[0];
+  const failedSeason = connectionFailure?.path?.match(
+    /^\/tv\/(\d+)\/season\/\d+$/,
+  );
+  // Details offers a retry for this series' season requests.
+  const hasLocalSeasonRecovery =
+    route.page === "details" &&
+    route.media.type === "tv" &&
+    connectionFailure?.kind !== "credentials" &&
+    failedSeason?.[1] === String(route.media.id);
+  const hasLocalHomeRecovery = route.page === "home" && !!catalogError;
   if (!ready)
     return (
       <div className="boot">
@@ -668,7 +687,9 @@ export default function App() {
           client={client}
           loading={loading}
           refreshing={homeResult.isFetching}
-          error={catalogError}
+          error={
+            catalogError && (offline ? offlineCatalogMessage : catalogError)
+          }
           hero={hero}
           home={home}
           saved={savedKeys}
@@ -679,6 +700,7 @@ export default function App() {
           retry={() => void homeResult.refetch()}
           settings={() => tab("settings")}
           resume={(media, episode) => {
+            rememberPlaybackOrigin();
             const entry = inProgress.find(
               (p) => p.key === playbackKey(media, episode),
             );
@@ -694,12 +716,18 @@ export default function App() {
           external={preferences.playbackProvider !== "native"}
           key={`${catalogRevision}-${mediaKey(route.media)}`}
           media={route.media}
-          initialSeason={route.initialSeason ?? route.memory?.details?.season}
+          initialSeason={viewMemory.details?.season ?? route.initialSeason}
           client={client}
           back={back}
           open={open}
-          play={play}
-          options={configureNative}
+          play={(media, episode) => {
+            rememberPlaybackOrigin();
+            return play(media, episode);
+          }}
+          options={(media, episode) => {
+            rememberPlaybackOrigin();
+            return configureNative(media, episode);
+          }}
           saved={savedKeys}
           toggle={toggleSaved}
           progress={progress}
@@ -835,12 +863,11 @@ export default function App() {
         !playback &&
         !embedded &&
         !setup &&
-        (offline || connectionFailure) && (
+        !hasLocalHomeRecovery &&
+        (offline || (connectionFailure && !hasLocalSeasonRecovery)) && (
           <div className="recovery-banner" role="status">
             <span>
-              {offline
-                ? "You’re offline. Saved catalog information may still be available. We’ll retry when you reconnect."
-                : connectionFailure?.message}
+              {offline ? offlineCatalogMessage : connectionFailure?.message}
             </span>
             <Button id="connection-retry" onClick={recoverCatalog}>
               Try connection again

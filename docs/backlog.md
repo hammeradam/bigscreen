@@ -158,10 +158,17 @@ The design implementation and automated checks are complete; see the
 check supporting-text readability at normal viewing distance, focus rings and
 selection states, larger text, missing-artwork episode layouts, and remote
 navigation through settings, search and playback dialogs. On TV show details,
-mark aired episodes watched, check that the focused control clears the episode
-artwork when Undo appears, then move focus into the rail and undo the change.
+mark aired episodes watched, verify the focus ring clears the episode artwork
+when Undo appears, then move focus back into the rail and undo the change.
 See the [episode layout verification](completed-work.md#completed-tv-details-episode-layout--2026-12-05).
-Record the build ID and explicit user sign-off.
+
+For the [2026-12-05 couch pass](reviews/2026-12-05-couch-remote.md), check Browse
+episodes, Down from the selected season, spacing between episode cards and season
+history, the single retry for a failed season request, and return to the same
+episode after native playback and a failed stream. Also check Home's recovery
+panel, Right from the Search keyboard to results, the focused full title at
+larger text, and Details with missing metadata. Record the build ID and explicit
+user sign-off. Desktop/browser checks do not close this item.
 
 ### 8. Continuous mobile and TV design iteration
 
@@ -175,6 +182,13 @@ and larger text; 5 browser tests and static checks passed (see design record).
 Mobile pass 14 complete: title-specific library play actions and local cast
 confirmation verified, including rejection and retry. Next design surface: TV. Record completed passes and evidence in
 the design records, keeping this as the single active design task.
+The [2026-12-05 couch pass](reviews/2026-12-05-couch-remote.md) added a
+series shortcut and restored focus and scroll within the running TV app.
+Direct's external-provider return reloads the WebView and currently
+reconstructs Details and the playing season. Extend that return to restore
+the initiating control, season and scroll, plus the originating Browse or
+Search context after the next Back. Done when simulated Direct reloads prove
+both Back steps and the user signs off on the TV with a live provider.
 
 Refine the existing React mobile web companion: pairing, connected remote,
 buttons/touchpad, playback, text entry and catalog. Keep command behavior and

@@ -42,6 +42,10 @@ export function Search({
     !!query.trim() && (query.trim() !== debounced || result.isPending);
   const error = query.trim() === debounced ? (result.error?.message ?? "") : "";
   const results = query.trim() ? (result.data ?? []) : [];
+  const firstResult = !loading && !error ? results[0] : undefined;
+  const firstResultFocus = firstResult
+    ? `result-${firstResult.type}-${firstResult.id}`
+    : undefined;
   useLayoutEffect(() => {
     memory.search = { query, symbols, keyboard };
   }, [memory, query, symbols, keyboard]);
@@ -60,15 +64,7 @@ export function Search({
     : "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890".split("");
   const finish = () => {
     setKeyboard(false);
-    setTimeout(
-      () =>
-        focusById(
-          !loading && results.length
-            ? `result-${results[0].type}-${results[0].id}`
-            : "search-input",
-        ),
-      0,
-    );
+    setTimeout(() => focusById(firstResultFocus ?? "search-input"), 0);
   };
   const change = (value: string) => setQuery(value.slice(0, 100));
   return (
@@ -115,10 +111,15 @@ export function Search({
                 symbols ? "Accented characters" : "Letters and numbers"
               }
             >
-              {keys.map((key) => (
+              {keys.map((key, index) => (
                 <Button
                   key={key}
                   id={`key-${key}`}
+                  data-focus-right={
+                    (index + 1) % 6 === 0 || index === keys.length - 1
+                      ? firstResultFocus
+                      : undefined
+                  }
                   onClick={() => change(query + key.toLowerCase())}
                 >
                   {key}
@@ -135,7 +136,11 @@ export function Search({
               >
                 <Delete size={23} /> Delete
               </Button>
-              <Button id="key-clear" onClick={() => change("")}>
+              <Button
+                id="key-clear"
+                data-focus-right={firstResultFocus}
+                onClick={() => change("")}
+              >
                 <X size={22} /> Clear
               </Button>
             </div>
@@ -149,7 +154,12 @@ export function Search({
                 <span>Accents</span>
                 {symbols && <Check size={20} aria-hidden="true" />}
               </Button>
-              <Button id="key-done" className="primary" onClick={finish}>
+              <Button
+                id="key-done"
+                className="primary"
+                data-focus-right={firstResultFocus}
+                onClick={finish}
+              >
                 Done
               </Button>
             </div>
@@ -190,6 +200,7 @@ export function Search({
                   id={`result-${media.type}-${media.id}`}
                   media={media}
                   saved={saved.has(`${media.type}:${media.id}`)}
+                  revealTitleOnFocus
                   open={() => open(media)}
                 />
               ))}

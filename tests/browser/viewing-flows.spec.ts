@@ -200,12 +200,12 @@ test("rejected credentials offer recovery and retry loads the catalog", async ({
     reject ? route.fulfill({ status: 401, json: {} }) : route.fallback(),
   );
   await page.goto("/");
-  await expect(page.locator(".recovery-banner")).toContainText(
+  await expect(page.locator(".home-page .empty-error")).toContainText(
     "Update it in Settings",
   );
   reject = false;
-  await page.locator('[data-focus="connection-retry"]').click();
-  await expect(page.locator('[data-focus="hero-details"]')).toBeVisible();
+  await page.locator('[data-focus="catalog-retry"]').click();
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
   await expect(page.locator(".recovery-banner")).toHaveCount(0);
   await page.context().setOffline(true);
   await expect(page.locator(".recovery-banner")).toContainText(
@@ -228,7 +228,7 @@ test("TV details keep remote focus and do not play an empty season", async ({
   await page.goto("/");
   await page.getByRole("button", { name: "TV Shows", exact: true }).click();
   await page.locator(".catalog-grid .media-card").first().click();
-  await expect(page.locator('[data-focus="details-back"]')).toBeFocused();
+  await expect(page.locator('[data-focus="details-episodes"]')).toBeFocused();
   await expect(page.locator('[data-focus="details-play"]')).toHaveText(
     "No next episode available",
   );

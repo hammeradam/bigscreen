@@ -55,6 +55,11 @@ export function HomePage({
     returnToSpotlight.current = false;
     if (document.activeElement === document.body) focusById("hero-details");
   }, [hero]);
+  const retryCatalog = () => {
+    if (refreshing) return;
+    returnToSpotlight.current = true;
+    retry();
+  };
   return (
     <main className="home-page scroll-page">
       <ShowReminders open={open} />
@@ -66,7 +71,12 @@ export function HomePage({
           tone="error"
           action={
             <div className="actions">
-              <Button id="catalog-retry" onClick={retry}>
+              <Button
+                id="catalog-retry"
+                className="primary"
+                aria-disabled={refreshing}
+                onClick={retryCatalog}
+              >
                 Try again
               </Button>
               <Button id="catalog-settings" onClick={settings}>
@@ -189,11 +199,7 @@ export function HomePage({
                 className="primary"
                 aria-label="Refresh catalog"
                 aria-disabled={refreshing}
-                onClick={() => {
-                  if (refreshing) return;
-                  returnToSpotlight.current = true;
-                  retry();
-                }}
+                onClick={retryCatalog}
               >
                 {refreshing ? "Refreshing…" : "Refresh catalog"}
               </Button>

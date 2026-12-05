@@ -56,14 +56,15 @@ export function useSeriesContinuation(
   useEffect(() => {
     if (advance) setScan({ signature, index: index + 1 });
   }, [advance, signature, index]);
+  const failed = !episode && result.isError;
   return {
     episode,
     // A failed scan is not proof that the series has no next episode. Keep it
     // separate so Details can offer a retry instead of disabling Play forever.
-    error:
-      !episode && result.isError
-        ? messageOf(result.error, "The next episode could not be loaded.")
-        : "",
+    error: failed
+      ? messageOf(result.error, "The next episode could not be loaded.")
+      : "",
+    failedSeason: failed ? candidate?.number : undefined,
     retry: () => void result.refetch(),
     busy:
       media.type === "tv" &&

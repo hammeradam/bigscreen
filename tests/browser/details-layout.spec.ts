@@ -61,7 +61,7 @@ for (const width of [1920, 900]) {
       for (const action of await watch.or(unwatch).or(undo).all()) {
         const bounds = (await action.boundingBox())!;
         // The button outline reaches 9px and the artwork ring reaches 6px.
-        expect(card.y - (bounds.y + bounds.height)).toBeGreaterThan(15);
+        expect(bounds.y - (card.y + card.height)).toBeGreaterThan(15);
         expect(bounds.x + bounds.width).toBeLessThan(width);
       }
     };
@@ -69,7 +69,7 @@ for (const width of [1920, 900]) {
     await expect(firstEpisode).toBeVisible();
     await expectClearance();
     await watch.focus();
-    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowUp");
     await expect(firstEpisode).toBeFocused();
     await watch.click();
     await expect(undo).toBeVisible();

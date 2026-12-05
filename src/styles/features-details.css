@@ -153,14 +153,17 @@
 }
 .season-switch .button {
   flex-shrink: 0;
-  font-size: var(--font-small);
-  min-height: 1.875rem;
+  font-size: var(--font-label);
+  min-height: var(--control-height);
   padding: var(--space-sm) var(--space-md);
 }
 .season-switch .button + .button {
   margin-left: var(--space-sm);
 }
 .season-actions {
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+  border-top: var(--border-thin) solid var(--border-subtle);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -183,9 +186,6 @@
   scroll-padding: var(--space-sm);
   padding: var(--space-sm) var(--space-sm) var(--space-md);
   margin: calc(-1 * var(--space-sm)) calc(-1 * var(--space-sm)) 0;
-}
-.season-actions + .episode-track {
-  margin-top: 0;
 }
 .episode-item {
   flex: 0 0 23%;
