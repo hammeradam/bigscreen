@@ -36,7 +36,7 @@ export function ShowSeasonActions({
   });
   if (!eligible.length) return null;
   return (
-    <div className="actions">
+    <div className="season-actions" role="group" aria-label="Season history">
       <Button
         id="season-watch"
         disabled={mutation.isPending}

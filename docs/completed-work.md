@@ -3,6 +3,29 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Completed TV details episode layout — 2026-12-05
+
+The season actions now have space for the remote focus outline above the
+episode cards, including when Undo wraps onto a new row. The wider cards
+use high-contrast episode numbers and wrap long titles. Director and cast
+credits use a description list that can wrap within the details panel.
+Physical TV acceptance remains in [backlog item 7](backlog.md#7-refined-tv-interface-acceptance).
+
+- [x] Reproduced the overlap. `npm run test:browser -- tests/browser/details-layout.spec.ts --workers=1`
+  exited 1 with zero clearance at both 1920 px and 900 px. The command
+  passed both tests after the initial fix.
+- [x] Preserved the first-screen episode layout when season actions are
+  absent. The wider browser check initially failed by 0.67 px on a title
+  without a backdrop. With the extra spacing scoped to the season actions,
+  `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- tests/browser/details-layout.spec.ts tests/browser/details-requests.spec.ts tests/browser/show-tracking.spec.ts tests/browser/ui-refinement.spec.ts --workers=1 --trace on --output=test-results/details-final`
+  exited 0 with 25 tests passed. Reviewed browser trace frames at both widths.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm run build`, and `git diff --check` exited 0.
+  `npm test` exited 0 with 349 tests passed.
+- [x] `npm run test:browser -- --workers=2` exited 0 with 264 tests passed.
+  The full suite was in flight during the layout refinement. The focused run
+  above verified the final CSS.
+
 ## Completed seek thumb snapback repair — 2026-11-28
 
 Releasing fast-forward cleared the preview before the video reported the new

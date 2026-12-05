@@ -156,8 +156,11 @@ The design implementation and automated checks are complete; see the
 [2026-11-05 design record](reviews/2026-11-05-design-iteration.md). On the QE65S90F,
 check supporting-text readability at normal viewing distance, focus rings and
 selection states, larger text, missing-artwork episode layouts, and remote
-navigation through settings, search and playback dialogs. Record the build ID
-and explicit user sign-off. Desktop/browser checks do not close this item.
+navigation through settings, search and playback dialogs. On TV show details,
+mark aired episodes watched, check that the focused control clears the episode
+artwork when Undo appears, then move focus into the rail and undo the change.
+See the [episode layout verification](completed-work.md#completed-tv-details-episode-layout--2026-12-05).
+Record the build ID and explicit user sign-off.
 
 ### 8. Continuous mobile and TV design iteration
 

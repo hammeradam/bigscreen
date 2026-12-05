@@ -191,20 +191,22 @@ export function Details({
               </Button>
             </div>
           )}
-          <div className="credit-grid">
-            {details.director && (
-              <div>
-                <span>Director</span>
-                <p>{details.director}</p>
-              </div>
-            )}
-            {!!details.cast?.length && (
-              <div>
-                <span>Starring</span>
-                <p>{details.cast.join(", ")}</p>
-              </div>
-            )}
-          </div>
+          {(details.director || !!details.cast?.length) && (
+            <dl className="credit-grid">
+              {details.director && (
+                <div>
+                  <dt>Director</dt>
+                  <dd>{details.director}</dd>
+                </div>
+              )}
+              {!!details.cast?.length && (
+                <div>
+                  <dt>Starring</dt>
+                  <dd>{details.cast.join(", ")}</dd>
+                </div>
+              )}
+            </dl>
+          )}
           {busy && <span className="muted">Loading title details…</span>}
           {error && (
             <div className="inline-error">
@@ -219,9 +221,9 @@ export function Details({
           )}
         </section>
         {details.type === "tv" && (
-          <section className="episodes">
+          <section className="episodes" aria-labelledby="episodes-heading">
             <div className="section-heading">
-              <h2>Episodes</h2>
+              <h2 id="episodes-heading">Episodes</h2>
               <div className="season-switch" role="group" aria-label="Season">
                 {(
                   details.seasons || [
@@ -289,7 +291,6 @@ export function Details({
                         data-focus={`episode-${episode.number}`}
                         aria-label={`${p && !watched ? "Resume" : "Play"} season ${episode.season}, episode ${episode.number}: ${episode.title}`}
                         aria-describedby={`episode-${episode.number}-meta`}
-                        key={episode.id}
                         onClick={() => play(details, episode)}
                       >
                         <div className="card-art">
