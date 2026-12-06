@@ -154,6 +154,41 @@ Record actual verification commands and outputs beside each phase as it lands.
 | 5. Phone and pairing | Apply the shared visual roles to phone layouts, pairing and TV approval, catalog, playback, power, reconnect and diagnostics. Verify that casting, commands, QR expiry and Back behave through the Direct host. |
 | 6. Release acceptance | Review the full UI against the baseline. Run the full check pipeline and build the Direct package. Record physical TV, phone and relevant provider results on an authorized build, with explicit user sign-off. |
 
+### Delegation and integration
+
+| Phase brief | Start after | Handoff |
+| --- | --- | --- |
+| [1. Baseline and visual direction](visual-overhaul/01-baseline-and-direction.md) | Overhaul brief | Fixture manifest, captures, remote-step counts, selected palette and overlay decisions |
+| [2. Shared controls and overlay pilots](visual-overhaul/02-controls-and-overlays.md) | Accepted Phase 1 direction | Integrated token/component APIs and verified Audio, Resume and Exit patterns |
+| [3. TV catalog, onboarding and settings](visual-overhaul/03-tv-catalog-and-settings.md) | Integrated Phase 2 | TV catalog and setup changes, matched captures and remote journey checks |
+| [4. Player and provider handoff](visual-overhaul/04-player-and-handoff.md) | Integrated Phase 2 | Capability matrix, player/host changes, captures and playback checks |
+| [5. Phone companion and TV pairing](visual-overhaul/05-phone-and-pairing.md) | Integrated Phase 2 | Phone/TV pairing changes, viewport captures and Direct host checks |
+| [6. Integration and release acceptance](visual-overhaul/06-release-acceptance.md) | Integrated Phases 3–5 | Release evidence, user sign-off and disposition of open acceptance items |
+
+Give each assignee the phase brief, exact base commit and prerequisite
+handoffs. Use one dedicated worktree per assignment. Keep the ordered work in
+backlog item 37 and the implementation checklists inside these briefs.
+An independent assignment in Phases 3–5 can proceed once Phase 2 lands.
+For shared changes, agree on the seam before editing. The Phase 3 owner handles
+TV shell and catalog recovery in `src/App.tsx`. The Phase 4 owner handles its
+playback branches and coordinates any shared key or focus edits with Phase 3.
+Phase 5 owns the pairing functions and views, and coordinates the Settings
+entry point with Phase 3. Keep changes to Phase 2 primitives with one owner.
+Integrate Phases 3–5 one at a time and rerun their cross-surface checks on the
+combined candidate.
+
+The repository Playwright configs use fixed localhost ports 5173/4173 (TV)
+and 9376 (Direct). Coordinate runs of suites that share ports or use separate
+environments. Worktree isolation does not isolate those ports. When delegating
+part of a phase, specify its checklist items and the exact file boundary.
+
+Each handoff should include the base and head commit, owned files, checklist
+items completed, exact verification commands and results, evidence paths, and
+any blocked or deferred item with its reproduction or dependency. The
+coordinator records evidence and maintains the backlog after integration.
+Physical installs and acceptance follow the existing authorization and sign-off
+procedure.
+
 The overhaul uses the existing couch and player records as regression baselines.
 The physical acceptance entries and the provider-return reload follow-up remain
 tracked in the backlog.
@@ -202,3 +237,7 @@ tracked in the backlog.
   `git diff --cached --check -- docs/backlog.md docs/superpowers/plans/2026-12-06-visual-overhaul.md`.
   Exit 0. This plan is based on repository and prior design evidence. Current
   screenshots and device checks are Phase 1 and Phase 6 work.
+- [x] Expand all six phases into delegation briefs and link them from backlog
+  item 37. Checked the referenced local files and headings, Playwright
+  test paths and package scripts. Reviewed the staged documentation and
+  ran `git diff --cached --check` with exit 0.

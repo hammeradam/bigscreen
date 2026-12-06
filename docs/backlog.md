@@ -1036,7 +1036,8 @@ direction review, then implement the overlay, interaction and styling changes
 across TV, playback and phone. Done when the plan's visual and navigation
 criteria, automated checks and explicit device sign-off are recorded. The
 existing design iteration and acceptance items retain their own completion
-conditions. See the [overhaul plan](superpowers/plans/2026-12-06-visual-overhaul.md).
+conditions. The [overhaul plan](superpowers/plans/2026-12-06-visual-overhaul.md)
+links six [phase briefs and their integration order](superpowers/plans/2026-12-06-visual-overhaul.md#delegation-and-integration).
 
 ## Branch integration verification — 2026-11-25
 
