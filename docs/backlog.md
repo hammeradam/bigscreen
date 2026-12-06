@@ -58,6 +58,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 34  | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
 | 35 | Investigate intermittent OpenSubtitles search-result focus | S | Browser reliability | Full check failure on 2026-11-25; isolated retry passed |
 | 36 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding. Identify affected dependency paths and resolve or document each finding. |
+| 37 | Implement the CineSphere visual overhaul | L | Design | [Proposed plan](superpowers/plans/2026-12-06-visual-overhaul.md) |
 
 
 
@@ -1027,6 +1028,15 @@ focus. The isolated retry
 `npm run test:browser -- tests/browser/opensubtitles.spec.ts -g 'search and download keep focus'`
 exited 0 with one pass. Reproduce the focus loss under suite load, determine
 whether app focus or the test is responsible, and verify repeated browser runs.
+
+### 37. CineSphere visual overhaul
+
+Plan recorded 2026-12-06. Begin with comparable fixture captures and a visual
+direction review, then implement the overlay, interaction and styling changes
+across TV, playback and phone. Done when the plan's visual and navigation
+criteria, automated checks and explicit device sign-off are recorded. The
+existing design iteration and acceptance items retain their own completion
+conditions. See the [overhaul plan](superpowers/plans/2026-12-06-visual-overhaul.md).
 
 ## Branch integration verification — 2026-11-25
 
