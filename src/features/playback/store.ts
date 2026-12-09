@@ -7,7 +7,11 @@ import {
 } from "../../types";
 import { validateMediaUrl } from "../../lib/media";
 import { messageOf } from "../../lib/errors";
-import { webProviderUrl, type WebProvider } from "../../lib/providers";
+import {
+  webProviderUrl,
+  type CaptureProvider,
+  type WebProvider,
+} from "../../lib/providers";
 import { providerCapabilities } from "./capabilities";
 import type { PlayableTarget, PlaybackState, StreamRecovery } from "./session";
 type Provider = Preferences["playbackProvider"];
@@ -202,17 +206,27 @@ export function createPlaybackController(ports: PlaybackPorts) {
         return;
       transition({ kind: "web", target: current.target, provider, recovery });
     },
-    openStreamRecoveryFallback(
+    openSourcePicker(
       target: PlayableTarget,
-      provider: "vidy" | "vidlink",
+      provider: CaptureProvider,
       position: number,
+      error: string,
+      expected?: PlaybackState,
     ) {
-      if (store.state.kind !== "idle") return;
+      if (expected ? store.state !== expected : store.state.kind !== "idle")
+        return;
+      transition({ kind: "source-picker", target, provider, position, error });
+    },
+    chooseRecoverySource(
+      expected: Extract<PlaybackState, { kind: "source-picker" }>,
+      provider: CaptureProvider,
+    ) {
+      if (store.state !== expected) return;
       transition({
         kind: "web",
-        target,
+        target: expected.target,
         provider,
-        recovery: { position, webOnly: true },
+        recovery: { position: expected.position },
       });
     },
     requestPlay,

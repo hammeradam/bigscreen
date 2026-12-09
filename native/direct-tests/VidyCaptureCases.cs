@@ -38,7 +38,7 @@ internal static class VidyCaptureCases
   check(ts.Host.State.Mode==HostMode.App && tsEvents.Any(e=>e.Stage==PlaybackStage.Captured && e.Transport==PlaybackTransport.Hls),"Vidy captures TS video with separate default audio");
   var malformed=new HostCases.Fixture();malformed.Host.OpenProvider(url,"malformed");malformed.Host.PageLoaded(url);
   malformed.Host.ReportMessage(JsonSerializer.Serialize(new {kind="vidy-hls-capture",generation=malformed.Host.State.Generation,manifest=tsManifest,@base=tsBase,playlists=new object[]{new {invalid=true},new {invalid=true}}}));
-  check(malformed.Host.State.Mode==HostMode.ProviderActive,"malformed Vidy bundle stays in provider without host exception");
+  check(malformed.Host.State.Mode==HostMode.App && malformed.Log.Last().Contains("streamReturn=1"),"malformed Vidy bundle returns to the app for another source");
   var fallback=new HostCases.Fixture();const string web="https://www.vidy.st/movie/1";fallback.Host.OpenProvider(web,"fallback");fallback.Host.PageLoaded(web);fallback.Host.ReportMessage(Sample(fallback.Host.State.Generation));check(fallback.Host.State.Mode==HostMode.ProviderActive,"Vidy fallback cannot recapture");
  }
 }

@@ -7,25 +7,21 @@ import {
   prepareStreamPlaylist,
   prepareStreamVariants,
 } from "../../lib/streamHandoff";
-import { playbackKey, type Media, type Episode } from "../../types";
+import { captureProviders, type CaptureProvider } from "../../lib/providers";
+import { type Media, type Episode } from "../../types";
 import type { createPlaybackController } from "./store";
 import { toPlayableTarget } from "./session";
 const targetKey = "cinesphere-stream-target";
-const skipKey = "cinesphere-stream-skip";
 export function rememberStreamTarget(
   media: Media,
   episode: Episode | undefined,
   restart: boolean | undefined,
   launchId: string,
-  provider: "vidsrc" | "vidlink" | "vidy" = "vidsrc",
+  provider: CaptureProvider = "vidsrc",
   resumeAt?: number,
+  startAt?: number,
 ): boolean {
   try {
-    const key = playbackKey(media, episode);
-    if (sessionStorage.getItem(skipKey) === `${provider}:${key}`) {
-      sessionStorage.removeItem(skipKey);
-      return false;
-    }
     sessionStorage.setItem(
       targetKey,
       JSON.stringify({
@@ -35,6 +31,7 @@ export function rememberStreamTarget(
         launchId,
         provider,
         resumeAt,
+        startAt,
         at: Date.now(),
       }),
     );
@@ -42,12 +39,6 @@ export function rememberStreamTarget(
   } catch {
     return false;
   }
-}
-export function skipStreamOnce(
-  key: string,
-  provider: "vidsrc" | "vidlink" | "vidy" = "vidsrc",
-) {
-  sessionStorage.setItem(skipKey, `${provider}:${key}`);
 }
 export function useStreamReturn(
   controller: ReturnType<typeof createPlaybackController>,
@@ -60,7 +51,7 @@ export function useStreamReturn(
     let completed = false;
     const receive = (event: Event) => {
       if (completed) return;
-      let fallback: (() => void) | undefined;
+      let recover: ((message: string) => void) | undefined;
       try {
         const payload = (event as CustomEvent).detail;
         const saved = JSON.parse(sessionStorage.getItem(targetKey) || "null");
@@ -82,21 +73,26 @@ export function useStreamReturn(
         )
           throw new Error("Invalid episode handoff.");
         const target = toPlayableTarget(saved.media, saved.episode);
-        const provider = saved.provider ?? "vidsrc";
+        const provider: CaptureProvider = saved.provider ?? "vidsrc";
+        if (!captureProviders.includes(provider))
+          throw new Error("Invalid stream provider.");
         const resumeAt: number | undefined =
-          (provider === "vidy" || provider === "vidlink") &&
-          Number.isFinite(saved.resumeAt) &&
-          saved.resumeAt >= 0
+          Number.isFinite(saved.resumeAt) && saved.resumeAt >= 0
             ? saved.resumeAt
             : undefined;
-        if (
-          (provider === "vidy" || provider === "vidlink") &&
-          resumeAt !== undefined
-        )
-          fallback = () => {
-            sessionStorage.removeItem(targetKey);
-            controller.openStreamRecoveryFallback(target, provider, resumeAt);
-          };
+        const position =
+          resumeAt ??
+          (Number.isFinite(saved.startAt) && saved.startAt >= 0
+            ? saved.startAt
+            : 0);
+        const recoverSource = (message: string) => {
+          sessionStorage.removeItem(targetKey);
+          controller.openSourcePicker(target, provider, position, message);
+        };
+        if (payload.failed === true) {
+          recover = recoverSource;
+          throw new Error("The source did not provide a playable stream.");
+        }
         const isDash = payload.transport === "dash";
         const isVidy =
           payload.transport === "hls-fmp4" ||
@@ -117,6 +113,7 @@ export function useStreamReturn(
           !["dash", "hls", "hls-fmp4"].includes(payload.transport)
         )
           throw new Error("Invalid stream transport.");
+        recover = recoverSource;
         const dash = isDash ? prepareDashStream(payload.dash) : undefined;
         const hls = isVidy ? prepareVidyHlsStream(payload.hls) : undefined;
         const playlist =
@@ -153,10 +150,10 @@ export function useStreamReturn(
         postNativeMessage({ kind: "stream-player-ready", launchId });
         postNativeMessage({ kind: "stream-release", launchId });
         completed = true;
-        fallback?.();
-        report(
-          error instanceof Error ? error.message : "Stream handoff failed.",
-        );
+        const message =
+          error instanceof Error ? error.message : "Stream handoff failed.";
+        if (recover) recover(message);
+        else report(message);
       }
     };
     const claim = () => postNativeMessage({ kind: "stream-claim" });

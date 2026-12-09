@@ -4,7 +4,7 @@ import { asDirectHost } from "./direct";
 
 for (const transport of ["hls-fmp4", "hls"]) {
   for (const matching of [true, false]) {
-    test(`Vidy ${transport} native return ${matching ? "loads an authorized relay and falls back once" : "rejects a mismatched provider"}`, async ({
+    test(`Vidy ${transport} native return ${matching ? "loads an authorized relay and offers an alternate source" : "rejects a mismatched provider"}`, async ({
       page,
     }) => {
       await asDirectHost(page);
@@ -100,10 +100,10 @@ for (const transport of ["hls-fmp4", "hls"]) {
       await expect(
         page.getByRole("dialog", { name: "Playback interrupted" }),
       ).toBeVisible();
-      await page.locator('[data-focus="player-edit"]').click();
+      await page.getByRole("button", { name: "VidLink", exact: true }).click();
       await expect.poll(() => launches.length).toBe(1);
-      expect(launches[0]).toContain("www.vidy.st/movie/693134");
-      expect(launches[0]).not.toContain("nativeStream");
+      expect(launches[0]).toContain("vidlink.pro/movie/693134");
+      expect(new URL(launches[0]).searchParams.get("nativeStream")).toBe("1");
     });
   }
 }

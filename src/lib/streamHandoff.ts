@@ -110,15 +110,14 @@ export function prepareStreamPlaylist(text: string, base: string): string {
 export function streamErrorMessage(details: string, status?: number): string {
   const http = status && status > 0 ? `, HTTP ${status}` : "";
   const code = `${details}${http}`;
-  if (details.includes("TimeOut"))
-    return `The stream timed out (${code}). Retry or open VidSrc.`;
+  if (details.includes("TimeOut")) return `The stream timed out (${code}).`;
   if (details.startsWith("manifest") || details.startsWith("level"))
-    return `The stream playlist could not be loaded (${code}). Open VidSrc to continue.`;
+    return `The stream playlist could not be loaded (${code}).`;
   if (details.startsWith("frag") || details.startsWith("key"))
-    return `A video segment could not be loaded (${code}). Open VidSrc to continue.`;
+    return `A video segment could not be loaded (${code}).`;
   if (details.startsWith("buffer"))
-    return `This stream's video format could not be played (${code}). Open VidSrc to continue.`;
-  return `Direct stream playback failed (${code}). Retry or open VidSrc.`;
+    return `This stream's video format could not be played (${code}).`;
+  return `Direct stream playback failed (${code}).`;
 }
 export function stripStreamPrefix(buffer: ArrayBuffer): ArrayBuffer {
   const bytes = new Uint8Array(buffer);
@@ -208,9 +207,9 @@ export function vidyStreamErrorMessage(type: string, status?: number): string {
       Number.isInteger(status) && status! >= 100 && status! <= 599
         ? ` (HTTP ${status})`
         : "";
-    return `Vidy stream request failed${http}. Retry or open Vidy.`;
+    return `Vidy stream request failed${http}.`;
   }
   if (type === "mediaError")
-    return "Vidy could not process the stream's audio or video. Retry or open Vidy.";
-  return "This stream could not be played. Retry or open Vidy.";
+    return "Vidy could not process the stream's audio or video.";
+  return "This stream could not be played.";
 }

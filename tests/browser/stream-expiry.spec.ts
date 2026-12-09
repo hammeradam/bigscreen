@@ -15,6 +15,7 @@ for (const scenario of [
   "repeat",
   "rejected",
   "invalid",
+  "capture-failed",
   "dash",
 ] as const) {
   test(`Direct stream expiry recovery (${scenario})`, async ({ page }) => {
@@ -85,23 +86,25 @@ for (const scenario of [
                   detail: {
                     launchId: saved.launchId,
                     provider,
-                    ...(provider === "vidlink"
-                      ? {
-                          transport: "dash",
-                          dash: {
-                            url: `${relay}stream/${token}/manifest.mpd`,
-                            codecs: ["avc1.42E01E"],
-                          },
-                        }
-                      : {
-                          transport: "hls-fmp4",
-                          hls: {
-                            url:
-                              scenario === "invalid" && token === renewedToken
-                                ? "broken-handoff"
-                                : `${relay}vidy/${token}/manifest.m3u8`,
-                          },
-                        }),
+                    ...(scenario === "capture-failed" && token === renewedToken
+                      ? { failed: true }
+                      : provider === "vidlink"
+                        ? {
+                            transport: "dash",
+                            dash: {
+                              url: `${relay}stream/${token}/manifest.mpd`,
+                              codecs: ["avc1.42E01E"],
+                            },
+                          }
+                        : {
+                            transport: "hls-fmp4",
+                            hls: {
+                              url:
+                                scenario === "invalid" && token === renewedToken
+                                  ? "broken-handoff"
+                                  : `${relay}vidy/${token}/manifest.m3u8`,
+                            },
+                          }),
                   },
                 }),
               );
@@ -153,28 +156,46 @@ for (const scenario of [
     const opening = new URL(launches[0].url);
     expect(opening.pathname).toBe("/movie/693134");
     expect(opening.searchParams.get("nativeStream")).toBe("1");
-    if (scenario !== "dash")
-      expect(opening.searchParams.get("progress")).toBe("4");
-
-    if (scenario === "rejected") {
-      await page.getByRole("button", { name: "Open Vidy" }).click();
-      await expect.poll(() => launches.length).toBe(2);
-      const fallback = new URL(launches[1].url);
-      expect(fallback.searchParams.has("nativeStream")).toBe(false);
-      expect(fallback.searchParams.get("progress")).toBe("4");
-      return;
-    }
     if (scenario === "dash") {
       expect(opening.searchParams.get("startAt")).toBe("0");
       return;
     }
+    expect(opening.searchParams.get("progress")).toBe("4");
+
+    const previousPosition = await page.evaluate(
+      () =>
+        JSON.parse(sessionStorage.getItem("cinesphere-stream-target") || "null")
+          .resumeAt as number,
+    );
+    expect(previousPosition).toBeGreaterThanOrEqual(4.25);
+    const picker = page.getByRole("dialog", { name: "Playback interrupted" });
+    const chooseAlternative = async (count: number) => {
+      await expect(picker).toBeVisible();
+      expect(launches).toHaveLength(count);
+      await picker.getByRole("button", { name: "VidSrc", exact: true }).click();
+      await expect.poll(() => launches.length).toBe(count + 1);
+      const alternate = new URL(launches[count].url);
+      expect(alternate.hostname).toBe("vidsrc.buzz");
+      expect(alternate.searchParams.get("nativeStream")).toBe("1");
+      expect(alternate.searchParams.get("startAt")).toBe("4");
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            JSON.parse(
+              sessionStorage.getItem("cinesphere-stream-target") || "null",
+            ),
+          ),
+        )
+        .toMatchObject({ provider: "vidsrc", resumeAt: previousPosition });
+    };
+    if (scenario === "rejected") {
+      await chooseAlternative(1);
+      return;
+    }
 
     await page.goto("/?playerReturn=1&streamReturn=1");
-    if (scenario === "invalid") {
-      await expect.poll(() => launches.length).toBe(2);
-      const fallback = new URL(launches[1].url);
-      expect(fallback.searchParams.has("nativeStream")).toBe(false);
-      expect(fallback.searchParams.get("progress")).toBe("4");
+    if (scenario === "invalid" || scenario === "capture-failed") {
+      await chooseAlternative(1);
       return;
     }
     if (scenario === "repeat") {
@@ -189,11 +210,7 @@ for (const scenario of [
       );
       expect(new URL(launches[1].url).searchParams.get("progress")).toBe("4");
       await page.goto("/?playerReturn=1&streamReturn=1");
-      await dialog.getByRole("button", { name: "Open Vidy" }).click();
-      await expect.poll(() => launches.length).toBe(3);
-      const fallback = new URL(launches[2].url);
-      expect(fallback.searchParams.has("nativeStream")).toBe(false);
-      expect(fallback.searchParams.get("progress")).toBe("4");
+      await chooseAlternative(2);
       return;
     }
 

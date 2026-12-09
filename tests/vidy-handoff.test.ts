@@ -40,40 +40,6 @@ describe("Vidy provider and handoff", () => {
   });
 });
 
-it("fallback skip applies once to the same provider and title only", async () => {
-  const { rememberStreamTarget, skipStreamOnce } =
-    await import("../src/features/playback/streamReturn");
-  const values = new Map<string, string>();
-  Object.defineProperty(globalThis, "sessionStorage", {
-    configurable: true,
-    value: {
-      getItem: (k: string) => values.get(k) ?? null,
-      setItem: (k: string, v: string) => values.set(k, v),
-      removeItem: (k: string) => values.delete(k),
-    },
-  });
-  const media = {
-    id: 1,
-    type: "movie" as const,
-    title: "Sample",
-    overview: "",
-    year: "2024",
-    genres: [],
-    poster: null,
-    backdrop: null,
-  };
-  skipStreamOnce("movie:1", "vidy");
-  expect(rememberStreamTarget(media, undefined, false, "other", "vidsrc")).toBe(
-    true,
-  );
-  expect(rememberStreamTarget(media, undefined, false, "same", "vidy")).toBe(
-    false,
-  );
-  expect(rememberStreamTarget(media, undefined, false, "next", "vidy")).toBe(
-    true,
-  );
-});
-
 it("retains Vidy through captured playback, episode launch and persisted progress", async () => {
   const { createPlaybackController } =
     await import("../src/features/playback/store");
@@ -173,12 +139,12 @@ it("does not accept metadata or an audio-only timeline as decoded picture", () =
 
 it("preserves bounded Vidy network and media error categories without raw error text", () => {
   expect(handoff.vidyStreamErrorMessage("networkError", 502)).toBe(
-    "Vidy stream request failed (HTTP 502). Retry or open Vidy.",
+    "Vidy stream request failed (HTTP 502).",
   );
   expect(handoff.vidyStreamErrorMessage("mediaError", undefined)).toBe(
-    "Vidy could not process the stream's audio or video. Retry or open Vidy.",
+    "Vidy could not process the stream's audio or video.",
   );
   expect(
     handoff.vidyStreamErrorMessage("https://private.invalid/token", 99999),
-  ).toBe("This stream could not be played. Retry or open Vidy.");
+  ).toBe("This stream could not be played.");
 });

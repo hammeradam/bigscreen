@@ -5,10 +5,8 @@ import {
   subscribeEpisodeHistory,
 } from "./features/shows/historyQueries";
 import { useExternalPlaybackIntent } from "./app/useExternalPlaybackIntent";
-import {
-  useStreamReturn,
-  skipStreamOnce,
-} from "./features/playback/streamReturn";
+import { useStreamReturn } from "./features/playback/streamReturn";
+import { SourcePicker } from "./features/playback/SourcePicker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -392,6 +390,7 @@ export default function App() {
       [
         "setup",
         "source-edit",
+        "source-picker",
         "resume",
         "web-resume",
         "web",
@@ -429,6 +428,7 @@ export default function App() {
     embedded,
     playbackDialogOpen:
       Boolean(sourceDialog || setup) ||
+      session.kind === "source-picker" ||
       session.kind === "resume" ||
       session.kind === "web-resume",
     exit,
@@ -607,6 +607,16 @@ export default function App() {
                 )?.seconds ?? 0)
           }
           onStart={onProviderStart}
+          onCaptureFailure={(provider, position, message) => {
+            if (session.kind !== "web") return;
+            controller.openSourcePicker(
+              session.target,
+              provider,
+              position,
+              message,
+              session,
+            );
+          }}
           client={client}
           back={back}
           native={() => {
@@ -655,33 +665,7 @@ export default function App() {
             switchProvider={(provider, position) =>
               controller.switchProvider(playback.source, provider, position)
             }
-            edit={(position) => {
-              const current = playback;
-              if (position !== undefined) {
-                controller.reopenExpiredStream(current.source, {
-                  position,
-                  webOnly: true,
-                });
-                return;
-              }
-              if (
-                current.provider === "native" &&
-                (current.source.playlist ||
-                  current.source.dash ||
-                  current.source.hls)
-              ) {
-                skipStreamOnce(
-                  current.source.key,
-                  current.source.captureProvider ?? "vidsrc",
-                );
-                void controller.requestPlay(
-                  toPlayableTarget(current.media, current.episode),
-                  current.source.captureProvider ?? "vidsrc",
-                  true,
-                  false,
-                );
-              } else void configureNative(current.media, current.episode);
-            }}
+            edit={() => void configureNative(playback.media, playback.episode)}
             report={report}
             onProgress={updateProgress}
           />
@@ -808,6 +792,20 @@ export default function App() {
             </div>
           </div>
         </Modal>
+      )}
+      {session.kind === "source-picker" && (
+        <SourcePicker
+          {...session.target}
+          error={session.error}
+          failedProvider={session.provider}
+          retry={() =>
+            controller.chooseRecoverySource(session, session.provider)
+          }
+          onChoose={(provider) =>
+            controller.chooseRecoverySource(session, provider)
+          }
+          back={back}
+        />
       )}
       {sourceDialog && (
         <SourceDialog

@@ -79,20 +79,20 @@ describe("stream handoff", () => {
   });
   it("names the failing HLS stage without exposing stream addresses", () => {
     expect(streamErrorMessage("manifestLoadError", 403)).toBe(
-      "The stream playlist could not be loaded (manifestLoadError, HTTP 403). Open VidSrc to continue.",
+      "The stream playlist could not be loaded (manifestLoadError, HTTP 403).",
     );
     expect(streamErrorMessage("fragLoadError", 404)).toBe(
-      "A video segment could not be loaded (fragLoadError, HTTP 404). Open VidSrc to continue.",
+      "A video segment could not be loaded (fragLoadError, HTTP 404).",
     );
     expect(streamErrorMessage("bufferAppendError")).toBe(
-      "This stream's video format could not be played (bufferAppendError). Open VidSrc to continue.",
+      "This stream's video format could not be played (bufferAppendError).",
     );
     expect(streamErrorMessage("manifestLoadTimeOut")).toBe(
-      "The stream timed out (manifestLoadTimeOut). Retry or open VidSrc.",
+      "The stream timed out (manifestLoadTimeOut).",
     );
     expect(streamErrorMessage("fragLoadError", 0)).not.toContain("HTTP");
     expect(streamErrorMessage("unexpectedError")).toBe(
-      "Direct stream playback failed (unexpectedError). Retry or open VidSrc.",
+      "Direct stream playback failed (unexpectedError).",
     );
   });
   it("preserves ordinary bytes and validates wrapped TS boundaries", () => {

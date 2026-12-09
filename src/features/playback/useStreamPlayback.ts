@@ -104,9 +104,7 @@ export function useStreamPlayback(
           MediaSource.isTypeSupported(`video/mp4; codecs="${codec}"`),
         )
       ) {
-        fail(
-          "This TV cannot decode this stream's video. Open VidLink to continue.",
-        );
+        fail("This TV cannot decode this stream's video.");
         return;
       }
       const prefix = dash.url.slice(0, dash.url.lastIndexOf("/") + 1);
@@ -125,12 +123,9 @@ export function useStreamPlayback(
         engine = undefined;
       };
       const failPlayback = () =>
-        stop(() =>
-          fail("This stream could not be played. Retry or open VidLink."),
-        );
+        stop(() => fail("This stream could not be played."));
       const timeout = setTimeout(
-        () =>
-          stop(() => fail("The stream did not start. Retry or open VidLink.")),
+        () => stop(() => fail("The stream did not start.")),
         30000,
       );
       const started = () => {
@@ -190,9 +185,7 @@ export function useStreamPlayback(
     if (hls) {
       const element = video.current;
       if (!Hls.isSupported()) {
-        fail(
-          "This TV cannot play this stream directly. Open Vidy to continue.",
-        );
+        fail("This TV cannot play this stream directly.");
         return;
       }
       let address: string;
@@ -228,7 +221,7 @@ export function useStreamPlayback(
         clearTimeout(timeout);
       };
       const timeout = setTimeout(
-        () => stop(() => fail("The stream did not start. Retry or open Vidy.")),
+        () => stop(() => fail("The stream did not start.")),
         30000,
       );
       const started = () => {
@@ -260,9 +253,7 @@ export function useStreamPlayback(
     }
     if (!playlist) return connect(bindNativeAudio(video.current, setAudio));
     if (!Hls.isSupported()) {
-      fail(
-        "This TV cannot play this stream directly. Open VidSrc to continue.",
-      );
+      fail("This TV cannot play this stream directly.");
       return;
     }
     const element = video.current;
@@ -280,7 +271,7 @@ export function useStreamPlayback(
     );
     const timeout = setTimeout(() => {
       engine.stopLoad();
-      fail("The stream did not start. Retry or open VidSrc.");
+      fail("The stream did not start.");
     }, 30000);
     const started = () => clearTimeout(timeout);
     element.addEventListener("playing", started);

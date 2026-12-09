@@ -57,7 +57,8 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 33  | Avoid random port collisions in native HTTP test fixtures | S | Test reliability | Turbo verification 2026-11-23 |
 | 34  | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
 | 35 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding. Identify affected dependency paths and resolve or document each finding. |
-| 36 | Validate playback provider switching and quality selection on the TV | S | Playback acceptance | [Playback options implementation](completed-work.md#completed-playback-options-popup--2026-12-09) |
+| 36 | Validate playback provider switching, quality, and source recovery on the TV | S | Playback acceptance | [Playback options](completed-work.md#completed-playback-options-popup--2026-12-09) · [Source picker](completed-work.md#completed-playback-source-picker--2026-12-09) |
+| 37 | Update Skip intro and credits focus tests for the subtitle popup | S | Test reliability | Both tests still expect a subtitle dialog and fail on main at `0c8ba76`. |
 
 
 
@@ -1020,14 +1021,26 @@ Recording complete: proposal and backlog diffs reviewed;
 `git diff --check -- docs/backlog.md docs/superpowers/specs/2026-11-23-story-so-far-proposal.md`
 exited 0. Documentation only; no application tests, builds or device checks run.
 
-### 36. Playback provider and quality popup acceptance
+### 36. Playback options and source recovery acceptance
 
 On an authorized TV build, open the top-right playback options with the remote
 and verify focus, scrolling, and Back. Switch to a different provider after
 seeking and confirm the same title resumes near the current position. Select a
 manual quality and return to Auto on adaptive HLS and DASH streams. Confirm a
-single-rendition stream explains that its quality is fixed. Close with explicit
-TV and provider sign-off.
+single-rendition stream explains that its quality is fixed. Force a capture or
+playback failure and verify the source picker opens over CineSphere. Choose
+another provider with the remote and confirm the same title or episode resumes
+in the native player at the last confirmed position. Verify retry and Back.
+Close with explicit TV and provider sign-off.
+
+### 37. Update subtitle popup focus tests
+
+The credits and Skip intro cases in `tests/browser/skip-intro.spec.ts` still
+look for a dialog after opening the subtitle popup. Both fail on the unchanged
+`0c8ba76` commit. Assert against the current popup and preserve coverage for
+focus staying inside while it is open and returning to the appropriate
+contextual action after Back. Close when both cases and the full browser suite
+pass.
 
 ## Branch integration verification — 2026-11-25
 

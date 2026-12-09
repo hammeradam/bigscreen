@@ -624,3 +624,37 @@ seek-thumb fix. `npm test` passed 349 tests. `npm run check:types`,
 `npm run lint`, and `npm run check:format` exited 0.
 `npm run test:browser -- tests/browser/stream-expiry.spec.ts tests/browser/cleaner-viewing.spec.ts tests/browser/vidy-resume.spec.ts --workers=3`
 passed 29 tests. `git diff --cached --check` exited 0.
+
+## Completed playback source picker — 2026-12-09
+
+CineSphere Direct shows a source picker when provider launch, capture, or native
+playback fails. The picker focuses the first alternative that supports native
+handoff. Choosing VidSrc, VidLink, or Vidy starts the same title or episode at
+the last confirmed position. The user can retry the failed source or return to
+details. The TV host returns a launch-bound failure when capture is rejected,
+times out, or the provider page fails to load. Physical TV and provider
+acceptance remains in [backlog item 36](backlog.md#36-playback-options-and-source-recovery-acceptance).
+
+- `npm ci` exited 0 with dependency warnings and the six existing audit
+  findings tracked in backlog item 35.
+- `npm run lint && npm run check:format && npm test` exited 0 with 348 unit
+  tests passed. Type checking and the web and phone builds passed during
+  package and Direct browser verification.
+- `npm run test:browser -- tests/browser/stream-expiry.spec.ts tests/browser/stream-handoff.spec.ts tests/browser/vidy-handoff.spec.ts tests/browser/couch-remote.spec.ts tests/browser/providers.spec.ts --workers=3 --output=test-results/source-picker`
+  exited 0 with 25 passing tests. Coverage includes remote selection and
+  decoded video from the replacement source, exact resume position, failed
+  launches and handoffs, expiry, retry, and returning to details.
+- With `DIRECT_DOTNET='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet'`,
+  `npm run build:direct` exited 0. It passed 1,129 native HTTP integration
+  checks and 37 native policy/bounds checks, then built the development Tizen
+  package without contacting a TV.
+- With `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet'`,
+  `npm run test:direct` exited 0 with all 62 browser tests passed.
+- With the same `DOTNET_BIN`, `npm run check` exited 1 after 272 browser
+  passes. The nonzero resume assertion was moved below the zero-position
+  DASH case and the focused retry passed. The two subtitle popup failures
+  were reproduced on
+  `0c8ba76` with
+  `npm run test:browser -- tests/browser/skip-intro.spec.ts --grep 'credits defer focus|Skip intro takes focus after a subtitle menu closes' --workers=2`
+  (exit 1, two failures). See [backlog item 37](backlog.md#37-update-subtitle-popup-focus-tests).
+- `git diff --check` and `git diff --cached --check` exited 0.

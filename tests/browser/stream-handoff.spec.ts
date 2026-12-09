@@ -1,9 +1,10 @@
+import { readFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { asDirectHost } from "./direct";
 
 for (const matching of [true, false]) {
-  test(`stream return ${matching ? "opens native controls and can fall back" : "rejects a different launch"}`, async ({
+  test(`stream return ${matching ? "opens native controls and offers alternate sources" : "rejects a different launch"}`, async ({
     page,
   }) => {
     await asDirectHost(page);
@@ -18,13 +19,29 @@ for (const matching of [true, false]) {
     await page.route("**/tv/commands", (route) =>
       route.fulfill({ json: { commands: [], paired: false } }),
     );
+    const relay = `http://127.0.0.1:9376/tv/vidy/${"a".repeat(32)}`;
+    await page.route(`${relay}/**`, async (route) => {
+      const file = new URL(route.request().url()).pathname.split("/").pop()!;
+      return route.fulfill({
+        headers: { "Access-Control-Allow-Origin": "*" },
+        contentType: file.endsWith(".m3u8")
+          ? "application/vnd.apple.mpegurl"
+          : "video/mp4",
+        body: await readFile(`tests/fixtures/resume-hls/${file}`),
+      });
+    });
     const segments: string[] = [];
     await page.route("https://cdn.example.com/**", (route) => {
       segments.push(new URL(route.request().url()).pathname);
       return route.abort();
     });
     await page.addInitScript(
-      ({ matching }) => {
+      ({ matching, relay }) => {
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          this.muted = true;
+          return play.call(this);
+        };
         (
           window as unknown as {
             cinesphereDirect: { postMessage: (text: string) => void };
@@ -32,6 +49,22 @@ for (const matching of [true, false]) {
         ).cinesphereDirect = {
           postMessage(text) {
             if (JSON.parse(text).kind !== "stream-claim") return;
+            const target = JSON.parse(
+              sessionStorage.getItem("cinesphere-stream-target") || "null",
+            );
+            if (target?.provider === "vidy") {
+              window.dispatchEvent(
+                new CustomEvent("cinesphere-stream", {
+                  detail: {
+                    launchId: target.launchId,
+                    provider: "vidy",
+                    transport: "hls-fmp4",
+                    hls: { url: relay + "/manifest.m3u8" },
+                  },
+                }),
+              );
+              return;
+            }
             window.dispatchEvent(
               new CustomEvent("cinesphere-stream", {
                 detail: {
@@ -56,7 +89,7 @@ for (const matching of [true, false]) {
           },
         };
       },
-      { matching },
+      { matching, relay },
     );
     await page.goto("/");
     await page.evaluate(() => {
@@ -98,23 +131,44 @@ for (const matching of [true, false]) {
     await expect(page.locator("iframe")).toHaveCount(0);
     await expect.poll(() => segments.includes("/hd.ts")).toBe(true);
     expect(segments).not.toContain("/1.ts");
+    const picker = page.getByRole("dialog", { name: "Playback interrupted" });
     await expect(
-      page.getByRole("dialog", { name: "Playback interrupted" }),
+      picker.getByRole("heading", { name: "Choose another source" }),
     ).toBeVisible();
-    await page.locator('[data-focus="player-edit"]').click();
+    await expect(
+      picker.getByRole("button", { name: "VidSrc", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      picker.getByRole("button", { name: "Cinezo", exact: true }),
+    ).toHaveCount(0);
+    expect(launches).toHaveLength(0);
+    await expect(
+      picker.getByRole("button", { name: "VidLink", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      picker.getByRole("button", { name: "Vidy", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect.poll(() => launches.length).toBe(1);
-    expect(launches[0]).toContain("vidsrc.buzz/embed/movie/693134");
-    expect(launches[0]).not.toContain("nativeStream");
+    expect(launches[0]).toContain("www.vidy.st/movie/693134");
+    expect(new URL(launches[0]).searchParams.get("nativeStream")).toBe("1");
     expect(
       await page.evaluate(() =>
-        sessionStorage.getItem("cinesphere-stream-target"),
+        JSON.parse(
+          sessionStorage.getItem("cinesphere-stream-target") || "null",
+        ),
       ),
-    ).toBeNull();
+    ).toMatchObject({ provider: "vidy", resumeAt: 0 });
+    await page.goto("/?playerReturn=1&streamReturn=1");
+    await expect(page.locator("video")).toHaveJSProperty("videoWidth", 160);
+    await expect(page.locator(".player-page")).toBeVisible();
+    await expect(picker).toHaveCount(0);
   });
 }
 
 for (const provider of ["vidlink", "vidsrc"]) {
-  test(`DASH return ${provider === "vidlink" ? "rejects unsupported video and retains VidLink fallback" : "rejects provider identity mismatch"}`, async ({
+  test(`DASH return ${provider === "vidlink" ? "rejects unsupported video and offers another native provider" : "rejects provider identity mismatch"}`, async ({
     page,
   }) => {
     await asDirectHost(page);
@@ -205,9 +259,7 @@ for (const provider of ["vidlink", "vidsrc"]) {
       page.getByRole("dialog", { name: "Playback interrupted" }),
     ).toBeVisible();
     await expect(
-      page.getByText(
-        "This TV cannot decode this stream's video. Open VidLink to continue.",
-      ),
+      page.getByText("This TV cannot decode this stream's video."),
     ).toBeVisible();
     await expect
       .poll(() =>
@@ -242,11 +294,13 @@ for (const provider of ["vidlink", "vidsrc"]) {
     ).toEqual([]);
     await page
       .getByRole("dialog", { name: "Playback interrupted" })
-      .getByRole("button", { name: "Open VidLink", exact: true })
+      .getByRole("button", { name: "VidSrc", exact: true })
       .click();
     await expect
       .poll(() => launches)
-      .toEqual(["https://vidlink.pro/movie/693134?autoplay=true"]);
+      .toEqual([
+        "https://vidsrc.buzz/embed/movie/693134?autoplay=true&startAt=0&nativeStream=1",
+      ]);
     expect(
       await page.evaluate(() =>
         JSON.parse(sessionStorage.getItem("native-test-messages") || "[]"),
@@ -345,9 +399,7 @@ test("bundled DASH engine requests relay fragments and exposes a sanitized retry
   await expect(page.locator("video")).toHaveAttribute("src", /^blob:/);
   const dialog = page.getByRole("dialog", { name: "Playback interrupted" });
   await expect(dialog).toBeVisible({ timeout: 20000 });
-  await expect(dialog).toContainText(
-    "This stream could not be played. Retry or open VidLink.",
-  );
+  await expect(dialog).toContainText("This stream could not be played.");
   await expect(dialog).not.toContainText("private upstream");
   const count = requests.filter((path) => path === "manifest.mpd").length;
   await dialog.getByRole("button", { name: "Try again", exact: true }).click();

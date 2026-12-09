@@ -67,7 +67,7 @@ internal static class ProviderProgressCases
         host.Drain();
         ReportPosition(12);
         records = await f.Json(await f.Send("/tv/provider-progress", tv: true), check);
-        check(records[0].GetProperty("seconds").GetDouble() == 12, "visible provider fallback saves progress after the capture cover expires");
+        check(records[0].GetProperty("seconds").GetDouble() == 125, "late provider readings after a capture timeout cannot overwrite progress");
         host.Dispose();
     }
 }

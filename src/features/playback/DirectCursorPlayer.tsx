@@ -12,7 +12,7 @@ import { rememberPlayerDetails } from "../../lib/playerReturn";
 import { focusById } from "../../lib/remote";
 import { messageOf } from "../../lib/errors";
 import { Button } from "../../components/UI";
-import { providerNames } from "../../lib/providers";
+import { useLatest } from "../../app/useLatest";
 import type { Episode } from "../../types";
 import type { WebPlayerProps } from "./webPlayerProps";
 // A provider launch must not wait on the catalog: without a target the card
@@ -32,6 +32,8 @@ export function DirectCursorPlayer({
   provider,
   restart,
   recovery,
+  startAt,
+  onCaptureFailure,
   onStart,
   media,
   client,
@@ -41,14 +43,15 @@ export function DirectCursorPlayer({
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [openWebOnly, setOpenWebOnly] = useState(false);
-  const webOnly = recovery?.webOnly || openWebOnly;
+  const captureFailure = useLatest(onCaptureFailure);
   useEffect(() => {
     let active = true;
     setError("");
     rememberPlayerDetails(media, episode);
     const request = new AbortController();
     const launchId = createLaunchId();
+    const onFailure = captureFailure.current;
+    const position = recovery?.position ?? (restart ? 0 : (startAt ?? 0));
     void (async () => {
       // Only the VidSrc open carries a card; Cinezo has no provider Next, so it
       // must not wait on a season lookup it will discard.
@@ -94,28 +97,31 @@ export function DirectCursorPlayer({
         : onStart?.(media, episode, provider, restart));
       if (!active || request.signal.aborted) return;
       const launchUrl = new URL(url);
-      if (
-        !webOnly &&
-        (provider === "vidsrc" ||
-          provider === "vidlink" ||
-          provider === "vidy") &&
-        rememberStreamTarget(
-          media,
-          episode,
-          restart,
-          launchId,
-          provider,
-          recovery?.position,
+      if (provider !== "cinezo") {
+        if (
+          !rememberStreamTarget(
+            media,
+            episode,
+            restart,
+            launchId,
+            provider,
+            recovery?.position,
+            position,
+          )
         )
-      )
+          throw new Error("The source could not be prepared for playback.");
         launchUrl.searchParams.set("nativeStream", "1");
+      }
       await launchCursorPlayer(launchUrl.href, {
         signal: request.signal,
         launchId,
       });
     })().catch((reason: unknown) => {
-      if (active && !request.signal.aborted)
-        setError(messageOf(reason, "The player could not open."));
+      if (!active || request.signal.aborted) return;
+      const message = messageOf(reason, "The player could not open.");
+      if (provider !== "cinezo" && onFailure)
+        onFailure(provider, position, message);
+      else setError(message);
     });
     return () => {
       active = false;
@@ -132,7 +138,8 @@ export function DirectCursorPlayer({
     provider,
     restart,
     recovery,
-    webOnly,
+    startAt,
+    captureFailure,
   ]);
   useEffect(() => {
     focusById(error ? "cursor-retry" : "cursor-back");
@@ -156,14 +163,6 @@ export function DirectCursorPlayer({
             onClick={() => setAttempt((value) => value + 1)}
           >
             Try again
-          </Button>
-        )}
-        {error && recovery && !webOnly && (
-          <Button
-            id="cursor-open-provider"
-            onClick={() => setOpenWebOnly(true)}
-          >
-            Open {providerNames[provider]}
           </Button>
         )}
       </div>

@@ -1,10 +1,11 @@
+import { SourcePicker } from "./SourcePicker";
+import type { CaptureProvider } from "../../lib/providers";
 import { SubtitleMenu } from "./SubtitleMenu";
-import { Check, CircleAlert } from "lucide-react";
+import { Check } from "lucide-react";
 import type { Episode, Media } from "../../types";
 import type { SubtitleDownload } from "../../lib/openSubtitles";
 import { Artwork, Button, Modal, PlayIcon } from "../../components/UI";
 export function PlayerModals({
-  stream = false,
   streamProvider,
   error,
   ended,
@@ -23,13 +24,13 @@ export function PlayerModals({
   onCloseSubtitles,
   back,
   edit,
+  chooseSource,
   retry,
   onNext,
   onStay,
   onReplay,
 }: {
-  stream?: boolean;
-  streamProvider?: "vidsrc" | "vidlink" | "vidy";
+  streamProvider?: CaptureProvider;
   error: string;
   ended: boolean;
   next?: Episode;
@@ -49,7 +50,8 @@ export function PlayerModals({
   onChooseSubtitle: (label: string | null) => void;
   onCloseSubtitles: () => void;
   back: () => void;
-  edit: () => void;
+  edit?: () => void;
+  chooseSource?: (provider: CaptureProvider) => void;
   retry: () => void;
   onNext: () => void;
   onStay: () => void;
@@ -57,7 +59,7 @@ export function PlayerModals({
 }) {
   return (
     <>
-      {subtitleMenuOpen ? (
+      {subtitleMenuOpen && !error ? (
         <SubtitleMenu
           labels={subtitleLabels ?? []}
           media={media}
@@ -70,40 +72,16 @@ export function PlayerModals({
         />
       ) : null}
       {error && (
-        <Modal
-          label="Playback interrupted"
-          initial="player-retry"
-          onClose={back}
-        >
-          <div className="playback-dialog-heading error">
-            <CircleAlert aria-hidden="true" />
-            <h2>Playback interrupted</h2>
-          </div>
-          <div className="playback-recovery-copy">
-            <p className="resume-title">{media.title}</p>
-            {episode && (
-              <p className="resume-episode">
-                Season {episode.season} · Episode {episode.number}
-                {episode.title ? ` · ${episode.title}` : ""}
-              </p>
-            )}
-            <p className="playback-recovery-reason">{error}</p>
-            <p className="muted">Your last saved position will be retained.</p>
-          </div>
-          <div className="actions playback-dialog-actions recovery-actions">
-            <Button id="player-retry" className="primary" onClick={retry}>
-              Try again
-            </Button>
-            <Button id="player-edit" onClick={edit}>
-              {stream
-                ? `Open ${streamProvider === "vidy" ? "Vidy" : streamProvider === "vidlink" ? "VidLink" : "VidSrc"}`
-                : "Edit source"}
-            </Button>
-            <Button id="player-leave" onClick={back}>
-              Back to details
-            </Button>
-          </div>
-        </Modal>
+        <SourcePicker
+          media={media}
+          episode={episode}
+          failedProvider={streamProvider}
+          error={error}
+          edit={edit}
+          onChoose={chooseSource}
+          retry={retry}
+          back={back}
+        />
       )}
       {ended && !error && (
         <Modal

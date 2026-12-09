@@ -1,4 +1,5 @@
 import { PlaybackOptions } from "./PlaybackOptions";
+import { isDirectHost } from "../../platform/runtime";
 import type { WebProvider } from "../../lib/providers";
 import { useSubtitleSession } from "./useSubtitleSession";
 import { AudioMenu } from "./AudioMenu";
@@ -46,7 +47,7 @@ export function Player({
   preferences: Preferences;
   initialProgress?: Progress;
   back: () => void;
-  edit: (position?: number) => void;
+  edit: () => void;
   switchProvider: (provider: WebProvider, position: number) => void;
   resumeAt?: number;
   recoverExpired: (position: number) => void;
@@ -82,9 +83,7 @@ export function Player({
       if (resumeAt === undefined) recoverExpired(position);
       else {
         setExpiredPosition(position);
-        playback.setError(
-          "This stream has expired. Try again or open the provider player.",
-        );
+        playback.setError("This stream has expired.");
       }
     },
   );
@@ -204,11 +203,6 @@ export function Player({
         focusById("player-source");
     });
   };
-  const openProvider = () =>
-    edit(
-      expiredPosition ??
-        (resumeAt !== undefined ? playback.getRecoveryPosition() : undefined),
-    );
   const retry = () => {
     if (expiredPosition !== undefined) {
       recoverExpired(expiredPosition);
@@ -365,7 +359,7 @@ export function Player({
             !captured
               ? () => {
                   closeOptions();
-                  openProvider();
+                  edit();
                 }
               : undefined
           }
@@ -386,7 +380,6 @@ export function Player({
           />
         )}
       <PlayerModals
-        stream={captured}
         streamProvider={source.captureProvider}
         error={playback.error}
         ended={playback.ended}
@@ -407,7 +400,16 @@ export function Player({
         onChooseSubtitle={chooseSubtitle}
         onCloseSubtitles={closeSubtitles}
         back={back}
-        edit={openProvider}
+        edit={captured ? undefined : edit}
+        chooseSource={
+          isDirectHost()
+            ? (provider) =>
+                switchProvider(
+                  provider,
+                  expiredPosition ?? playback.getRecoveryPosition(),
+                )
+            : undefined
+        }
         retry={retry}
         onNext={onNext}
         onStay={() => setCancelledNext(true)}

@@ -1,3 +1,4 @@
+import type { CaptureProvider } from "../../lib/providers";
 import type { Episode, Media, Source } from "../../types";
 export type PlayableTarget =
   | { media: Media & { type: "movie" }; episode?: never }
@@ -13,10 +14,17 @@ export function toPlayableTarget(
   }
   return { media: { ...media, type: "movie" } };
 }
-export type StreamRecovery = { position: number; webOnly?: boolean };
+export type StreamRecovery = { position: number };
 export type PlaybackState =
   | { kind: "idle" }
   | { kind: "preparing"; target: PlayableTarget }
+  | {
+      kind: "source-picker";
+      target: PlayableTarget;
+      provider: CaptureProvider;
+      position: number;
+      error: string;
+    }
   | { kind: "setup"; target: PlayableTarget }
   | { kind: "source-edit"; target: PlayableTarget; existing?: Source }
   | {

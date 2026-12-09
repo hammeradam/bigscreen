@@ -9,7 +9,7 @@ const providerHelp = {
     "Opens by title ID without a stream URL, using an unsandboxed, ad-supported external page. Remote control, availability and progress sync are unverified.",
   vidlink:
     "Opens VidLink’s web player. TV playback and availability need verification.",
-  vidy: "Uses native playback when a supported source is available, with Vidy’s web player as fallback. TV playback needs verification.",
+  vidy: "Uses native playback when a supported source is available. If the source fails, choose another in CineSphere. TV playback needs verification.",
   native:
     "Plays your saved video URL with the TV’s native controls. Add a source from a title’s details before playing.",
   cinezo: "Uses the web-based player with full screen support.",

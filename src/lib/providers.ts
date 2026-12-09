@@ -34,6 +34,8 @@ export const providerNames = {
 
 export const webProviders = ["cinezo", "vidsrc", "vidlink", "vidy"] as const;
 export type WebProvider = (typeof webProviders)[number];
+export const captureProviders = ["vidsrc", "vidlink", "vidy"] as const;
+export type CaptureProvider = (typeof captureProviders)[number];
 
 export function webProviderUrl(
   provider: "vidsrc" | "vidlink" | "vidy",

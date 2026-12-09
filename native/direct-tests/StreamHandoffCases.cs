@@ -109,11 +109,17 @@ internal static class StreamHandoffCases
         check(polledCover.Contains("(94000)"), "the cover lifetime decreases while the capture runs");
         cover.Now += 95000;
         cover.Host.Drain();
-        var expiredCovers = () => cover.Surface.Evaluated.Count(x => x.Contains("cinesphere-stream-cover") && x.Contains("(0)"));
-        check(expiredCovers() == 1, "the cover expires after 95 seconds");
+        check(cover.Host.State.Mode == HostMode.App && cover.Log.Last().Contains("streamReturn=1"), "capture timeout returns to CineSphere");
+        cover.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+        check(!cover.Surface.Evaluated.Any(x => x.Contains("new CustomEvent('cinesphere-stream'")), "provider cannot claim a capture failure");
+        cover.Host.PageLoaded(HostController.ReturnUrl + "&streamReturn=1");
+        cover.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+        var failure = cover.Surface.Evaluated.Last();
+        check(failure.Contains("\"failed\":true") && failure.Contains("\"launchId\":\"cover-1\""), "the app receives a launch-bound capture failure");
         cover.Now += 1000;
         cover.Host.Drain();
-        check(expiredCovers() == 1, "the expired cover is not re-evaluated every poll");
+        cover.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+        check(cover.Surface.Evaluated.Count(x => x == failure) == 1, "the capture failure can be claimed only once");
 
         // The native cover is shown before the provider document can paint, so
         // the provider is never visible before its own overlay is injected.
@@ -148,12 +154,14 @@ internal static class StreamHandoffCases
         var nativeExpired = new HostCases.Fixture();
         nativeExpired.Host.OpenProvider(hostUrl, "native-cover-expiry"); nativeExpired.Host.PageLoaded(hostUrl);
         nativeExpired.Now += 95001; nativeExpired.Host.Drain();
-        check(nativeExpired.Log.Last(x => x.StartsWith("cover:")) == "cover:off", "the native cover expires at 95 seconds");
+        nativeExpired.Host.PageLoaded(HostController.ReturnUrl + "&streamReturn=1");
+        nativeExpired.Host.ReportMessage("{\"kind\":\"stream-player-ready\"}");
+        check(nativeExpired.Log.Last(x => x.StartsWith("cover:")) == "cover:off", "the capture cover clears when the source picker is ready");
 
         var nativeError = new HostCases.Fixture();
         nativeError.Host.OpenProvider(hostUrl, "native-cover-error"); nativeError.Host.PageLoaded(hostUrl);
         nativeError.Host.PageError(hostUrl, "boom");
-        check(nativeError.Log.Last(x => x.StartsWith("cover:")) == "cover:off", "a provider page error removes the native cover");
+        check(nativeError.Host.State.Mode == HostMode.App && nativeError.Log.Last().Contains("streamReturn=1"), "a provider page error returns the capture launch to CineSphere");
 
         var transparent = new HostCases.Fixture();
         transparent.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1"); transparent.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1");

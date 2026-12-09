@@ -11,6 +11,7 @@ export function EmbeddedPlayer(props: {
     provider: "vidsrc" | "cinezo" | "vidlink" | "vidy",
   ) => Promise<void>;
   provider?: "vidsrc" | "vidlink" | "vidy";
+  onCaptureFailure?: WebPlayerProps["onCaptureFailure"];
   startAt?: number;
   restart?: boolean;
   recovery?: WebPlayerProps["recovery"];

@@ -36,6 +36,10 @@ internal static class VidLinkCaptureCases
         var wrong=new HostCases.Fixture();wrong.Host.OpenProvider("https://vidsrc.buzz/embed/movie/1?nativeStream=1", "wrong");wrong.Host.PageLoaded("https://vidsrc.buzz/embed/movie/1?nativeStream=1");wrong.Host.ReportMessage(Sample(wrong.Host.State.Generation));
         check(wrong.Host.State.Mode==HostMode.ProviderActive, "VidSrc cannot register a VidLink DASH stream");
         var hostile=new HostCases.Fixture();hostile.Host.OpenProvider(url,"bad");hostile.Host.PageLoaded(url);hostile.Host.ReportMessage(Sample(hostile.Host.State.Generation).Replace("surge.flooderrr.store", "127.0.0.1"));
-        check(hostile.Host.State.Mode==HostMode.ProviderActive, "local DASH resources cannot register a stream");
+        check(hostile.Host.State.Mode==HostMode.App, "rejected local DASH resources return the capture launch to the app");
+        hostile.Host.PageLoaded(HostController.ReturnUrl + "&streamReturn=1");
+        hostile.Host.ReportMessage("{\"kind\":\"stream-claim\"}");
+        var rejected = hostile.Surface.Evaluated.Last();
+        check(rejected.Contains("\"failed\":true") && !rejected.Contains("/tv/stream/"), "rejected DASH capture delivers a failure without a relay URL");
     }
 }

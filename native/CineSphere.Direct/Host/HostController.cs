@@ -33,9 +33,6 @@ public sealed class HostController : IDisposable
     private bool streamCaptureEnabled;
     private string? streamLaunchId, pendingStream;
     private long pendingStreamAt, streamCoverUntil;
-    // The cover's expiry is evaluated once: after that the provider page owns
-    // the video again, so a muted provider fallback stays under user control.
-    private bool streamCoverExpired;
     // The native cover is raised before the provider loads so no provider pixel
     // is ever visible ahead of it. It is separate from the page-owned overlay.
     private bool providerCoverShown;
@@ -89,7 +86,6 @@ public sealed class HostController : IDisposable
         generation++;
         pendingStream = null;
         streamCaptureEnabled = false;
-        streamCoverExpired = false;
         foreach (var ticket in deferred)
             ticket.Dispose();
         deferred.Clear();
@@ -303,11 +299,17 @@ public sealed class HostController : IDisposable
             pendingStream = result.Value.Payload;
             pendingStreamAt = clock();
         } catch (ArgumentException) {
-            playbackDiagnostics.Mark(PlaybackStage.CaptureRejected,generation);
-            streamCaptureEnabled=false;
-            HideCover();
-            surface.Evaluate(StreamCapture.CoverScript + "(0)");
+            FailCapture(PlaybackStage.CaptureRejected);
         }
+    }
+    private void FailCapture(PlaybackStage stage)
+    {
+        playbackDiagnostics.Mark(stage, generation);
+        var failure = JsonSerializer.Serialize(new { launchId = streamLaunchId, failed = true });
+        captures.Clear();
+        ReturnToApp(ReturnUrl + "&streamReturn=1");
+        pendingStream = failure;
+        pendingStreamAt = clock();
     }
     private void ReportStreamCapture(string message)
     {
@@ -488,6 +490,11 @@ public sealed class HostController : IDisposable
     {
         if (disposed || !active || !ProviderMode || Suspended || ObsoletePage(url))
             return;
+        if (streamCaptureEnabled)
+        {
+            FailCapture(PlaybackStage.ProviderError);
+            return;
+        }
         HideCover();
         playbackDiagnostics.Mark(PlaybackStage.ProviderError, generation);
         Trace(HostStage.PageError);
@@ -519,15 +526,8 @@ public sealed class HostController : IDisposable
     }
     private void ApplyCover()
     {
-        if (!streamCaptureEnabled || streamCoverExpired)
-            return;
         var remaining = Math.Max(0, streamCoverUntil - clock());
-        if (remaining == 0)
-        {
-            streamCoverExpired = true;
-            playbackDiagnostics.Mark(PlaybackStage.CaptureTimeout, generation);
-        }
-        surface.Evaluate(StreamCapture.CoverScript + "(" + remaining + (remaining > 0 && coverArtwork != null ? "," + JsonSerializer.Serialize(coverArtwork) : "") + ")");
+        surface.Evaluate(StreamCapture.CoverScript + "(" + remaining + (coverArtwork != null ? "," + JsonSerializer.Serialize(coverArtwork) : "") + ")");
     }
     public void Drain()
     {
@@ -537,7 +537,12 @@ public sealed class HostController : IDisposable
         if (!active)
             return;
         if (providerCoverShown && clock() >= streamCoverUntil)
-            HideCover();
+        {
+            if (streamCaptureEnabled)
+                FailCapture(PlaybackStage.CaptureTimeout);
+            else
+                HideCover();
+        }
         if (ProviderMode && chrome.PointerOpacity != (cursorIdle.Visible ? 1 : 0))
             chrome.SetPointerOpacity(cursorIdle.Visible ? 1 : 0);
         if (videoPending)
@@ -555,6 +560,11 @@ public sealed class HostController : IDisposable
                 }
                 catch (Exception ex)
                 {
+                    if (streamCaptureEnabled)
+                    {
+                        FailCapture(PlaybackStage.ProviderError);
+                        return;
+                    }
                     var message = "Video output unavailable: " + ex.GetType().Name + " · Back returns";
                     ShowProviderError(message);
                     remote.ReportNativeInput(message);
