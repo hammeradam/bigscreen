@@ -57,6 +57,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 33  | Avoid random port collisions in native HTTP test fixtures | S | Test reliability | Turbo verification 2026-11-23 |
 | 34  | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
 | 35 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding. Identify affected dependency paths and resolve or document each finding. |
+| 36 | Validate playback provider switching and quality selection on the TV | S | Playback acceptance | [Playback options implementation](completed-work.md#completed-playback-options-popup--2026-12-09) |
 
 
 
@@ -1018,6 +1019,15 @@ Any phone/TV/provider acceptance requires explicit user sign-off.
 Recording complete: proposal and backlog diffs reviewed;
 `git diff --check -- docs/backlog.md docs/superpowers/specs/2026-11-23-story-so-far-proposal.md`
 exited 0. Documentation only; no application tests, builds or device checks run.
+
+### 36. Playback provider and quality popup acceptance
+
+On an authorized TV build, open the top-right playback options with the remote
+and verify focus, scrolling, and Back. Switch to a different provider after
+seeking and confirm the same title resumes near the current position. Select a
+manual quality and return to Auto on adaptive HLS and DASH streams. Confirm a
+single-rendition stream explains that its quality is fixed. Close with explicit
+TV and provider sign-off.
 
 ## Branch integration verification — 2026-11-25
 

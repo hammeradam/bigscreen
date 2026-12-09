@@ -1,3 +1,5 @@
+import { PlaybackOptions } from "./PlaybackOptions";
+import type { WebProvider } from "../../lib/providers";
 import { useSubtitleSession } from "./useSubtitleSession";
 import { AudioMenu } from "./AudioMenu";
 import { introAt, introToSkip } from "../../lib/introSegments";
@@ -31,6 +33,7 @@ export function Player({
   recoverExpired,
   back,
   edit,
+  switchProvider,
   report,
   onProgress,
   next,
@@ -44,6 +47,7 @@ export function Player({
   initialProgress?: Progress;
   back: () => void;
   edit: (position?: number) => void;
+  switchProvider: (provider: WebProvider, position: number) => void;
   resumeAt?: number;
   recoverExpired: (position: number) => void;
   report: (m: string) => void;
@@ -128,8 +132,10 @@ export function Player({
   const focusedCredits = useRef<number>();
   const [skipFocused, setSkipFocused] = useState(false);
   const [subtitleMenuOpen, setSubtitleMenuOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [audioMenuOpen, setAudioMenuOpen] = useState(false);
   useEffect(() => {
+    if (playback.error || playback.ended) setOptionsOpen(false);
     if (stream.audioTracks.length < 2 || playback.error || playback.ended)
       setAudioMenuOpen(false);
   }, [stream.audioTracks.length, playback.error, playback.ended]);
@@ -139,11 +145,12 @@ export function Player({
     !!activeCredits &&
     !subtitleMenuOpen &&
     !audioMenuOpen &&
+    !optionsOpen &&
     !playback.buffering &&
     !playback.error &&
     !playback.ended;
   const { surface, controlsVisible, revealControls } = usePlayerChrome({
-    menuOpen: subtitleMenuOpen || audioMenuOpen,
+    menuOpen: subtitleMenuOpen || audioMenuOpen || optionsOpen,
     keepVisible: skipFocused || creditsVisible,
     playing: playback.playing,
     buffering: playback.buffering,
@@ -187,6 +194,16 @@ export function Player({
     video: playback.video,
     setSubtitleMenuOpen,
   });
+  const closeOptions = () => {
+    setOptionsOpen(false);
+    requestAnimationFrame(() => {
+      if (
+        surface.current &&
+        !surface.current.querySelector("[data-focus-scope]")
+      )
+        focusById("player-source");
+    });
+  };
   const openProvider = () =>
     edit(
       expiredPosition ??
@@ -265,6 +282,7 @@ export function Player({
         !creditsVisible &&
         !subtitleMenuOpen &&
         !audioMenuOpen &&
+        !optionsOpen &&
         !playback.buffering &&
         !playback.error &&
         !playback.ended && (
@@ -299,7 +317,6 @@ export function Player({
         episode={episode}
         next={next}
         onNext={onNext}
-        source={source}
         playing={playback.playing}
         time={playback.timelineTime}
         duration={playback.duration}
@@ -310,7 +327,8 @@ export function Player({
         subtitleSelection={capturedSubtitle.selected}
         subtitleMenuOpen={subtitleMenuOpen}
         back={back}
-        edit={openProvider}
+        onOpenOptions={() => setOptionsOpen(true)}
+        optionsOpen={optionsOpen}
         getSeekTime={playback.getSeekTime}
         onSeekActivity={revealControls}
         seekTo={playback.seekTo}
@@ -332,6 +350,28 @@ export function Player({
         audioMenuOpen={audioMenuOpen}
         onOpenAudio={() => setAudioMenuOpen(true)}
       />
+      {optionsOpen && !playback.error && !playback.ended && (
+        <PlaybackOptions
+          current={captured ? (source.captureProvider ?? "vidsrc") : "native"}
+          quality={stream.quality}
+          onProvider={(provider) => {
+            closeOptions();
+            switchProvider(provider, playback.getRecoveryPosition());
+          }}
+          onQuality={(id) => {
+            if (stream.selectQuality(id)) closeOptions();
+          }}
+          onEdit={
+            !captured
+              ? () => {
+                  closeOptions();
+                  openProvider();
+                }
+              : undefined
+          }
+          onClose={closeOptions}
+        />
+      )}
       {audioMenuOpen &&
         stream.audioTracks.length > 1 &&
         !playback.error &&

@@ -11,7 +11,7 @@ import {
   Settings2,
   SkipForward,
 } from "lucide-react";
-import type { Episode, Media, Source } from "../../types";
+import type { Episode, Media } from "../../types";
 import { clock } from "../../lib/media";
 import { Button } from "../../components/UI";
 import { focusById, focusableElements } from "../../lib/remote";
@@ -20,7 +20,6 @@ export function PlayerControls({
   episode,
   next,
   onNext,
-  source,
   playing,
   time,
   duration,
@@ -31,7 +30,8 @@ export function PlayerControls({
   subtitleSelection,
   subtitleMenuOpen,
   back,
-  edit,
+  onOpenOptions,
+  optionsOpen,
   seek,
   seekTo,
   getSeekTime,
@@ -46,7 +46,6 @@ export function PlayerControls({
   episode?: Episode;
   next?: Episode;
   onNext: () => void;
-  source: Source;
   playing: boolean;
   time: number;
   duration: number;
@@ -57,7 +56,8 @@ export function PlayerControls({
   subtitleSelection: string | null;
   subtitleMenuOpen: boolean;
   back: () => void;
-  edit: () => void;
+  onOpenOptions: () => void;
+  optionsOpen: boolean;
   seek: (delta: number) => void;
   seekTo: (target: number) => void;
   getSeekTime: () => number;
@@ -115,12 +115,10 @@ export function PlayerControls({
           id="player-source"
           className="icon-button"
           onBlur={hold.stop}
-          onClick={edit}
-          aria-label={
-            source.playlist || source.dash || source.hls
-              ? `Open ${source.captureProvider === "vidy" ? "Vidy" : source.captureProvider === "vidlink" ? "VidLink" : "VidSrc"}`
-              : "Edit media source"
-          }
+          onClick={onOpenOptions}
+          aria-label="Playback options"
+          aria-expanded={optionsOpen}
+          aria-controls={optionsOpen ? "player-playback-options" : undefined}
         >
           <Settings2 />
         </Button>

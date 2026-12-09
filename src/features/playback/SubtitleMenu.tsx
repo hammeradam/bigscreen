@@ -66,17 +66,17 @@ export function SubtitleMenu({
   return (
     <>
       <div
-        className="subtitle-popup-dismiss"
+        className="player-popup-dismiss"
         aria-hidden="true"
         onClick={onClose}
       />
       <section
         id="subtitle-popup"
-        className="subtitle-experience subtitle-popup"
+        className="subtitle-experience player-popup"
         aria-label="Subtitles"
         data-focus-scope={subview === "setup" ? undefined : ""}
       >
-        <div className="subtitle-popup-heading">
+        <div className="player-popup-heading">
           <Captions aria-hidden="true" />
           <h2>Subtitles</h2>
           <Button

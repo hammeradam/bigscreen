@@ -619,6 +619,7 @@ export default function App() {
         playback.provider === "cinezo" ? (
           <ExternalPlayer
             restart={playback.restart}
+            recovery={session.kind === "web" ? session.recovery : undefined}
             startAt={
               progress.find(
                 (p) =>
@@ -650,6 +651,9 @@ export default function App() {
             back={back}
             recoverExpired={(position) =>
               controller.reopenExpiredStream(playback.source, { position })
+            }
+            switchProvider={(provider, position) =>
+              controller.switchProvider(playback.source, provider, position)
             }
             edit={(position) => {
               const current = playback;

@@ -32,6 +32,9 @@ export const providerNames = {
   vidy: "Vidy",
 } as const;
 
+export const webProviders = ["cinezo", "vidsrc", "vidlink", "vidy"] as const;
+export type WebProvider = (typeof webProviders)[number];
+
 export function webProviderUrl(
   provider: "vidsrc" | "vidlink" | "vidy",
   media: Pick<Media, "id" | "type">,

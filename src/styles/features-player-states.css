@@ -215,12 +215,12 @@
   margin-right: 0;
 }
 
-.subtitle-popup-dismiss {
+.player-popup-dismiss {
   position: absolute;
   inset: 0;
   z-index: 18;
 }
-.subtitle-popup {
+.player-popup {
   position: absolute;
   z-index: 19;
   bottom: 6rem;
@@ -236,25 +236,56 @@
   border-radius: var(--radius-control);
   box-shadow: 0 0.5rem 2rem #0009;
 }
-.subtitle-popup-heading {
+.player-popup-heading {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
   padding-inline: var(--space-sm);
 }
-.subtitle-popup-heading h2 {
+.player-popup-heading h2 {
   flex: 1;
   font-size: var(--font-lead);
+}
+.playback-options {
+  top: 5.25rem;
+  right: var(--space-4xl);
+  bottom: auto;
+  left: auto;
+  max-height: min(76vh, calc(100% - 6.25rem));
+}
+.playback-options h2,
+.playback-options h3,
+.playback-options p {
+  margin: 0;
+}
+.playback-options-group {
+  padding: var(--space-sm);
+}
+.playback-options-group + .playback-options-group {
+  border-top: var(--border-thin) solid var(--border-subtle);
+}
+.playback-options-group h3 {
+  font-size: var(--font-body);
+}
+.playback-options-group p {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+  margin-block: var(--space-xs);
+}
+.playback-options .subtitle-track-list {
+  margin-top: var(--space-sm);
+  max-height: none;
+  overflow: visible;
 }
 .subtitle-experience h2,
 .subtitle-experience h3,
 .subtitle-experience p {
   margin: 0;
 }
-.subtitle-popup .modal-scrim {
+.subtitle-experience .modal-scrim {
   position: fixed;
 }
-.subtitle-popup .modal {
+.subtitle-experience .modal {
   width: min(34rem, calc(100% - 2rem));
 }
 .opensubtitles-form {

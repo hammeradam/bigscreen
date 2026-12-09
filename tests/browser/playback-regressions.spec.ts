@@ -217,6 +217,9 @@ test("native details resume directly while playback options still allow start ov
     )
     .toBeCloseTo(2, 1);
   await page.locator('[data-focus="player-source"]').click();
+  const options = page.getByRole("region", { name: "Playback options" });
+  await expect(options.getByText("No selectable qualities")).toBeVisible();
+  await options.getByRole("button", { name: "Edit media source" }).click();
   await expect(page.getByLabel("Video URL", { exact: true })).toHaveValue(
     "https://media.test/resume.mp4",
   );

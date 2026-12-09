@@ -8,9 +8,11 @@ for (const transport of ["dash", "hls"] as const) {
     page,
   }) => {
     await asDirectHost(page);
-    await page.route("**/tv/provider", (route) =>
-      route.fulfill({ json: { accepted: true } }),
-    );
+    const launches: string[] = [];
+    await page.route("**/tv/provider", (route) => {
+      launches.push(route.request().postDataJSON().url);
+      return route.fulfill({ json: { accepted: true } });
+    });
     await page.route("**/tv/status", (route) =>
       route.fulfill({ json: { mode: "app", paired: false } }),
     );
@@ -22,7 +24,33 @@ for (const transport of ["dash", "hls"] as const) {
     await page.route(`${prefix}**`, async (route) => {
       const name = new URL(route.request().url()).pathname.split("/").pop()!;
       requested.push(name);
-      const file = name === "manifest.m3u8" ? "master.m3u8" : name;
+      const file =
+        name === "manifest.m3u8"
+          ? "master.m3u8"
+          : name === "alternate.m3u8"
+            ? "media_0.m3u8"
+            : name;
+      let body: string | Buffer = await readFile(
+        `tests/fixtures/multi-audio/${file}`,
+      );
+      // Expose an alternate representation backed by the same small media fixture.
+      if (file === "master.m3u8") {
+        body =
+          body.toString() +
+          '#EXT-X-STREAM-INF:BANDWIDTH=64000,RESOLUTION=214x120,CODECS="avc1.64000a,mp4a.40.2",AUDIO="group_A1"\nalternate.m3u8\n';
+      }
+      if (file === "manifest.mpd") {
+        body = body.toString().replace(
+          /<Representation id="0"[\s\S]*?<\/Representation>/,
+          (video) =>
+            video +
+            video
+              .replace('id="0"', 'id="alternate"')
+              .replace('height="90"', 'height="120"')
+              .replace('bandwidth="6175"', 'bandwidth="12000"')
+              .replace(/\$RepresentationID\$/g, "0"),
+        );
+      }
       await route.fulfill({
         headers: { "Access-Control-Allow-Origin": "*" },
         contentType: name.endsWith("mpd")
@@ -30,7 +58,7 @@ for (const transport of ["dash", "hls"] as const) {
           : name.endsWith("m3u8")
             ? "application/vnd.apple.mpegurl"
             : "video/mp4",
-        body: await readFile(`tests/fixtures/multi-audio/${file}`),
+        body,
       });
     });
     await page.addInitScript(
@@ -178,6 +206,72 @@ for (const transport of ["dash", "hls"] as const) {
     await expect(
       page.getByRole("dialog", { name: "Playback interrupted" }),
     ).toHaveCount(0);
+    const optionsButton = page.getByRole("button", {
+      name: "Playback options",
+      exact: true,
+    });
+    const options = page.getByRole("region", { name: "Playback options" });
+    await expect
+      .poll(() =>
+        page
+          .locator("video")
+          .evaluate((video: HTMLVideoElement) => video.currentTime),
+      )
+      .toBeGreaterThan(3.4);
+    await page.locator("video").evaluate(async (video: HTMLVideoElement) => {
+      video.pause();
+      if (video.currentTime === 4.5) return;
+      const seeked = new Promise((resolve) =>
+        video.addEventListener("seeked", resolve, { once: true }),
+      );
+      video.currentTime = 4.5;
+      await seeked;
+    });
+    await optionsButton.click();
+    await expect(
+      options.getByText(
+        `Current provider · ${transport === "dash" ? "VidLink" : "Vidy"}`,
+      ),
+    ).toBeVisible();
+    await expect(
+      options.getByRole("button", {
+        name: transport === "dash" ? "VidLink" : "Vidy",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await expect(options.getByRole("button", { name: "Auto" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await options.getByRole("button", { name: "120p" }).click();
+    await expect(optionsButton).toBeFocused();
+    expect(
+      await page
+        .locator("video")
+        .evaluate((video: HTMLVideoElement) => video.currentTime),
+    ).toBeCloseTo(4.5, 1);
+    expect(launches).toEqual([]);
+
+    await optionsButton.click();
+    await expect(options.getByRole("button", { name: "120p" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await options.getByRole("button", { name: "Auto" }).click();
+    await optionsButton.click();
+    await expect(options.getByRole("button", { name: "Auto" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await page.keyboard.press("Escape");
+    await expect(optionsButton).toBeFocused();
+    await optionsButton.click();
+    await options.getByRole("button", { name: "VidSrc", exact: true }).click();
+    await expect
+      .poll(() => launches[0])
+      .toBe(
+        "https://vidsrc.buzz/embed/movie/693134?autoplay=true&startAt=4&nativeStream=1",
+      );
   });
 }
 

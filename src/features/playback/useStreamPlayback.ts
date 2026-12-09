@@ -6,6 +6,12 @@ import {
   bindNativeAudio,
   type AudioBinding,
 } from "./streamAudio";
+import {
+  bindDashQuality,
+  bindHlsQuality,
+  type QualityBinding,
+  type QualityState,
+} from "./streamQuality";
 import type { AudioState } from "../../lib/audioTracks";
 import { MediaPlayer, type MediaPlayerClass } from "dashjs";
 import Hls, {
@@ -67,16 +73,26 @@ export function useStreamPlayback(
     tracks: [],
     selectedId: null,
   });
+  const [quality, setQuality] = useState<QualityState>({
+    options: [],
+    selected: null,
+  });
+  const qualityBinding = useRef<QualityBinding>();
   const audioBinding = useRef<AudioBinding>();
   const latestReport = useLatest(report);
   const expire = useLatest(onExpired);
   useEffect(() => {
     setAudio({ tracks: [], selectedId: null });
+    setQuality({ options: [], selected: null });
     if (!video.current) return;
-    const connect = (binding: AudioBinding) => {
+    const connect = (binding: AudioBinding, videoQuality?: QualityBinding) => {
+      qualityBinding.current = videoQuality;
       audioBinding.current = binding;
       return () => {
         binding.dispose();
+        videoQuality?.dispose();
+        if (qualityBinding.current === videoQuality)
+          qualityBinding.current = undefined;
         if (audioBinding.current === binding) audioBinding.current = undefined;
       };
     };
@@ -97,14 +113,14 @@ export function useStreamPlayback(
       let disposed = false;
       let expiryTimer: ReturnType<typeof setTimeout> | undefined;
       let engine: MediaPlayerClass | undefined;
-      let disconnectAudio: (() => void) | undefined;
+      let disconnectTracks: (() => void) | undefined;
       const stop = (onStop: () => void) => {
         if (disposed) return;
         disposed = true;
         clearTimeout(timeout);
         clearTimeout(expiryTimer);
         onStop();
-        disconnectAudio?.();
+        disconnectTracks?.();
         engine?.destroy();
         engine = undefined;
       };
@@ -125,7 +141,10 @@ export function useStreamPlayback(
       element.addEventListener("playing", started);
       try {
         engine = MediaPlayer().create();
-        disconnectAudio = connect(bindDashAudio(engine, setAudio));
+        disconnectTracks = connect(
+          bindDashAudio(engine, setAudio),
+          bindDashQuality(engine, setQuality),
+        );
         engine.addRequestInterceptor((request) => {
           // The relay retains the same trusted-app authorization as all TV APIs.
           if (request.url.startsWith(prefix))
@@ -164,7 +183,7 @@ export function useStreamPlayback(
         clearTimeout(timeout);
         clearTimeout(expiryTimer);
         element.removeEventListener("playing", started);
-        disconnectAudio?.();
+        disconnectTracks?.();
         engine?.destroy();
       };
     }
@@ -196,12 +215,15 @@ export function useStreamPlayback(
           xhr.setRequestHeader("X-CineSphere-TV", "1");
         },
       });
-      const disconnectAudio = connect(bindHlsAudio(engine, setAudio));
+      const disconnectTracks = connect(
+        bindHlsAudio(engine, setAudio),
+        bindHlsQuality(engine, setQuality),
+      );
       const stop = (onStop: () => void) => {
         if (disposed) return;
         disposed = true;
         onStop();
-        disconnectAudio();
+        disconnectTracks();
         engine.stopLoad();
         clearTimeout(timeout);
       };
@@ -232,7 +254,7 @@ export function useStreamPlayback(
         disposed = true;
         clearTimeout(timeout);
         element.removeEventListener("playing", started);
-        disconnectAudio();
+        disconnectTracks();
         engine.destroy();
       };
     }
@@ -252,7 +274,10 @@ export function useStreamPlayback(
       maxMaxBufferLength: 30,
       backBufferLength: 30,
     });
-    const disconnectAudio = connect(bindHlsAudio(engine, setAudio));
+    const disconnectTracks = connect(
+      bindHlsAudio(engine, setAudio),
+      bindHlsQuality(engine, setQuality),
+    );
     const timeout = setTimeout(() => {
       engine.stopLoad();
       fail("The stream did not start. Retry or open VidSrc.");
@@ -271,13 +296,24 @@ export function useStreamPlayback(
     return () => {
       clearTimeout(timeout);
       element.removeEventListener("playing", started);
-      disconnectAudio();
+      disconnectTracks();
       engine.destroy();
       source.release();
     };
   }, [video, playlist, fail, attempt, variants, dash, hls, expire]);
   return {
     retry: () => setAttempt((value) => value + 1),
+    quality,
+    selectQuality: (id: string | null) => {
+      try {
+        if (!qualityBinding.current) return false;
+        qualityBinding.current.select(id);
+        return true;
+      } catch {
+        latestReport.current("That video quality could not be selected.");
+        return false;
+      }
+    },
     audioTracks: audio.tracks,
     selectedAudioId: audio.selectedId,
     selectAudio: (id: string) => {

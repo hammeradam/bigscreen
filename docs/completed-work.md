@@ -3,6 +3,29 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Completed playback options popup — 2026-12-09
+
+- [x] Replaced the top-right provider shortcut with a popup that shows the
+  current provider and offers the alternatives. A switch passes the confirmed
+  position through the existing provider handoff. The local source editor
+  remains available for direct video URLs.
+- [x] Added Auto and manual quality selection for adaptive HLS and DASH.
+  A fixed-quality source displays its available quality when the manifest
+  declares it. Switching quality uses the active player engine.
+- [x] Ran `npm run test:browser -- tests/browser/audio-tracks.spec.ts --workers=1`
+  and the five-suite regression command below. Both exited 0 with 3 and 45
+  passes respectively. The tests cover manual quality, return to Auto,
+  provider exclusion, position handoff and focus restoration.
+- [x] Ran `npm run test:browser -- tests/browser/audio-tracks.spec.ts tests/browser/playback-regressions.spec.ts tests/browser/stream-handoff.spec.ts tests/browser/stream-expiry.spec.ts tests/browser/opensubtitles.spec.ts --workers=2`.
+  The final run passed all 45 tests. An earlier run exposed a seek confirmation
+  gap and a native audio focus assertion that passed on both reruns.
+- [x] Ran `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm test`, `npm run build`, and `git diff --check`. All exited 0.
+  Unit tests passed 349 of 349. The web build reported a bundle-size warning.
+
+Physical TV and live provider acceptance remain in
+[backlog item 36](backlog.md#36-playback-provider-and-quality-popup-acceptance).
+
 ## Completed subtitle popup — 2026-12-09
 
 - [x] Replaced the playback subtitle dialog with a popup. Off and built-in

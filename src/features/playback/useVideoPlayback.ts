@@ -220,6 +220,7 @@ export function useVideoPlayback({
     onSeeked: () => {
       const v = video.current!;
       if (v.seeking) return;
+      if (initialized.current) confirmedPosition.current = v.currentTime;
       setTime(v.currentTime);
       setPendingSeek(undefined);
     },

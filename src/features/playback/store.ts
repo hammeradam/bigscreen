@@ -7,7 +7,7 @@ import {
 } from "../../types";
 import { validateMediaUrl } from "../../lib/media";
 import { messageOf } from "../../lib/errors";
-import { webProviderUrl } from "../../lib/providers";
+import { webProviderUrl, type WebProvider } from "../../lib/providers";
 import { providerCapabilities } from "./capabilities";
 import type { PlayableTarget, PlaybackState, StreamRecovery } from "./session";
 type Provider = Preferences["playbackProvider"];
@@ -162,6 +162,34 @@ export function createPlaybackController(ports: PlaybackPorts) {
           subtitleLabels: stream?.subtitleLabels,
         },
       });
+    },
+    switchProvider(source: Source, provider: WebProvider, position: number) {
+      const current = store.state;
+      if (
+        current.kind !== "native" ||
+        current.source !== source ||
+        source.captureProvider === provider
+      )
+        return;
+      try {
+        if (provider !== "cinezo")
+          webProviderUrl(
+            provider,
+            current.target.media,
+            current.target.episode,
+            position,
+          );
+        transition({
+          kind: "web",
+          target: current.target,
+          provider,
+          recovery: { position },
+        });
+      } catch (error) {
+        ports.report(
+          messageOf(error, "The selected provider could not be opened."),
+        );
+      }
     },
     reopenExpiredStream(source: Source, recovery: StreamRecovery) {
       const current = store.state;
