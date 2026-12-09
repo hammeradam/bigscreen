@@ -146,6 +146,7 @@ export function createPlaybackController(ports: PlaybackPorts) {
         hls?: Source["hls"];
         provider?: Source["captureProvider"];
         resumeAt?: number;
+        failedSources?: CaptureProvider[];
       },
     ) {
       transition({
@@ -154,6 +155,7 @@ export function createPlaybackController(ports: PlaybackPorts) {
         target,
         restart,
         resumeAt: stream?.resumeAt,
+        failedSources: stream?.failedSources,
         source: {
           key: playbackKey(target.media, target.episode),
           url: "",
@@ -167,7 +169,12 @@ export function createPlaybackController(ports: PlaybackPorts) {
         },
       });
     },
-    switchProvider(source: Source, provider: WebProvider, position: number) {
+    switchProvider(
+      source: Source,
+      provider: WebProvider,
+      position: number,
+      failed = false,
+    ) {
       const current = store.state;
       if (
         current.kind !== "native" ||
@@ -187,7 +194,18 @@ export function createPlaybackController(ports: PlaybackPorts) {
           kind: "web",
           target: current.target,
           provider,
-          recovery: { position },
+          recovery: {
+            position,
+            failedSources:
+              failed && source.captureProvider
+                ? [
+                    ...new Set([
+                      ...(current.failedSources ?? []),
+                      source.captureProvider,
+                    ]),
+                  ]
+                : current.failedSources,
+          },
         });
       } catch (error) {
         ports.report(
@@ -204,7 +222,15 @@ export function createPlaybackController(ports: PlaybackPorts) {
         (provider !== "vidy" && provider !== "vidlink")
       )
         return;
-      transition({ kind: "web", target: current.target, provider, recovery });
+      transition({
+        kind: "web",
+        target: current.target,
+        provider,
+        recovery: {
+          ...recovery,
+          failedSources: current.failedSources,
+        },
+      });
     },
     openSourcePicker(
       target: PlayableTarget,
@@ -212,10 +238,20 @@ export function createPlaybackController(ports: PlaybackPorts) {
       position: number,
       error: string,
       expected?: PlaybackState,
+      failedSources = expected?.kind === "web"
+        ? expected.recovery?.failedSources
+        : undefined,
     ) {
       if (expected ? store.state !== expected : store.state.kind !== "idle")
         return;
-      transition({ kind: "source-picker", target, provider, position, error });
+      transition({
+        kind: "source-picker",
+        target,
+        provider,
+        position,
+        error,
+        failedSources: [...new Set([...(failedSources ?? []), provider])],
+      });
     },
     chooseRecoverySource(
       expected: Extract<PlaybackState, { kind: "source-picker" }>,
@@ -226,7 +262,10 @@ export function createPlaybackController(ports: PlaybackPorts) {
         kind: "web",
         target: expected.target,
         provider,
-        recovery: { position: expected.position },
+        recovery: {
+          position: expected.position,
+          failedSources: expected.failedSources,
+        },
       });
     },
     requestPlay,

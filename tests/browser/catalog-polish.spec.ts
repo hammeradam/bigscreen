@@ -107,3 +107,39 @@ for (const year of ["", "2024"]) {
     }
   });
 }
+
+test("recent searches persist, rerun with the remote and can be cleared", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const search = page.getByRole("button", { name: "Search", exact: true });
+  const input = page.getByRole("textbox", {
+    name: "Search movies and TV shows",
+  });
+  await search.click();
+  await input.fill("dune");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.reload();
+  await search.click();
+  await expect(
+    page.getByRole("heading", { name: "Recent searches" }),
+  ).toBeVisible();
+  await page.locator('[data-focus="key-F"]').focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("button", { name: "dune", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(input).toHaveValue("dune");
+  await expect(
+    page.getByRole("button", { name: "Details for Dune: Part Two" }),
+  ).toBeFocused();
+  await input.fill("");
+  await page.getByRole("button", { name: "Clear recent searches" }).click();
+  await expect(input).toBeFocused();
+  await page.reload();
+  await search.click();
+  await expect(
+    page.getByRole("heading", { name: "Recent searches" }),
+  ).toHaveCount(0);
+});

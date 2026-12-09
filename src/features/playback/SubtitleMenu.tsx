@@ -17,6 +17,7 @@ export function SubtitleMenu({
   onLoad,
   selected,
   onChoose,
+  timing,
   onClose,
 }: {
   labels: string[];
@@ -25,6 +26,7 @@ export function SubtitleMenu({
   language: string;
   onLoad: (download: SubtitleDownload, signal: AbortSignal) => Promise<void>;
   selected: string | null;
+  timing?: { offset: number; adjust: (delta: number | null) => void };
   onChoose: (label: string | null) => void;
   onClose: () => void;
 }) {
@@ -134,6 +136,30 @@ export function SubtitleMenu({
             </Button>
           )}
         </div>
+        {timing && subview === "search" && (
+          <section aria-label="Subtitle timing">
+            <h3>Subtitle timing</h3>
+            <p role="status">
+              {timing.offset === 0
+                ? "Original timing"
+                : `${Math.abs(timing.offset / 1000).toFixed(1)} s ${timing.offset < 0 ? "earlier" : "later"}`}
+            </p>
+            <div className="actions">
+              <Button id="subtitle-earlier" onClick={() => timing.adjust(-500)}>
+                Earlier
+              </Button>
+              <Button id="subtitle-later" onClick={() => timing.adjust(500)}>
+                Later
+              </Button>
+              <Button
+                id="subtitle-reset-timing"
+                onClick={() => timing.adjust(null)}
+              >
+                Reset
+              </Button>
+            </div>
+          </section>
+        )}
         {isDirectHost() && (
           <OpenSubtitlesSearch
             media={media}

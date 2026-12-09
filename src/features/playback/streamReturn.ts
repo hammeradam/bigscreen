@@ -20,6 +20,7 @@ export function rememberStreamTarget(
   provider: CaptureProvider = "vidsrc",
   resumeAt?: number,
   startAt?: number,
+  failedSources?: CaptureProvider[],
 ): boolean {
   try {
     sessionStorage.setItem(
@@ -32,6 +33,7 @@ export function rememberStreamTarget(
         provider,
         resumeAt,
         startAt,
+        failedSources,
         at: Date.now(),
       }),
     );
@@ -85,9 +87,21 @@ export function useStreamReturn(
           (Number.isFinite(saved.startAt) && saved.startAt >= 0
             ? saved.startAt
             : 0);
+        const failedSources = captureProviders.filter(
+          (source) =>
+            Array.isArray(saved.failedSources) &&
+            saved.failedSources.includes(source),
+        );
         const recoverSource = (message: string) => {
           sessionStorage.removeItem(targetKey);
-          controller.openSourcePicker(target, provider, position, message);
+          controller.openSourcePicker(
+            target,
+            provider,
+            position,
+            message,
+            undefined,
+            failedSources,
+          );
         };
         if (payload.failed === true) {
           recover = recoverSource;
@@ -144,6 +158,7 @@ export function useStreamReturn(
           hls,
           provider,
           resumeAt,
+          failedSources,
         });
       } catch (error) {
         const launchId = (event as CustomEvent).detail?.launchId;

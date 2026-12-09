@@ -1,6 +1,7 @@
 import { SourcePicker } from "./SourcePicker";
 import type { CaptureProvider } from "../../lib/providers";
 import { SubtitleMenu } from "./SubtitleMenu";
+import type { ComponentProps } from "react";
 import { Check } from "lucide-react";
 import type { Episode, Media } from "../../types";
 import type { SubtitleDownload } from "../../lib/openSubtitles";
@@ -19,6 +20,8 @@ export function PlayerModals({
   language,
   onLoadSubtitle,
   subtitleSelection,
+  subtitleTiming,
+  failedSources,
   subtitleMenuOpen,
   onChooseSubtitle,
   onCloseSubtitles,
@@ -45,6 +48,8 @@ export function PlayerModals({
     download: SubtitleDownload,
     signal: AbortSignal,
   ) => Promise<void>;
+  subtitleTiming?: ComponentProps<typeof SubtitleMenu>["timing"];
+  failedSources?: CaptureProvider[];
   subtitleSelection: string | null;
   subtitleMenuOpen: boolean;
   onChooseSubtitle: (label: string | null) => void;
@@ -67,6 +72,7 @@ export function PlayerModals({
           language={language}
           onLoad={onLoadSubtitle}
           selected={subtitleSelection}
+          timing={subtitleTiming}
           onChoose={onChooseSubtitle}
           onClose={onCloseSubtitles}
         />
@@ -76,6 +82,7 @@ export function PlayerModals({
           media={media}
           episode={episode}
           failedProvider={streamProvider}
+          failedSources={failedSources}
           error={error}
           edit={edit}
           onChoose={chooseSource}

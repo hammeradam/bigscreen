@@ -243,8 +243,14 @@ for (const transport of ["dash", "hls"] as const) {
       "aria-pressed",
       "true",
     );
+    await expect(options.getByRole("status")).toHaveText(
+      /Auto · playing at \d+p/,
+    );
     await options.getByRole("button", { name: "120p" }).click();
-    await expect(optionsButton).toBeFocused();
+    await expect(options.getByRole("status")).toHaveText(
+      /120p selected · playing at \d+p/,
+    );
+    await expect(options.getByRole("button", { name: "120p" })).toBeFocused();
     expect(
       await page
         .locator("video")
@@ -252,16 +258,21 @@ for (const transport of ["dash", "hls"] as const) {
     ).toBeCloseTo(4.5, 1);
     expect(launches).toEqual([]);
 
-    await optionsButton.click();
     await expect(options.getByRole("button", { name: "120p" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await options.getByRole("button", { name: "Auto" }).click();
-    await optionsButton.click();
     await expect(options.getByRole("button", { name: "Auto" })).toHaveAttribute(
       "aria-pressed",
       "true",
+    );
+    await page.locator("video").evaluate((video) => {
+      Object.defineProperty(video, "videoHeight", { value: 720 });
+      video.dispatchEvent(new Event("resize"));
+    });
+    await expect(options.getByRole("status")).toHaveText(
+      "Auto · playing at 720p",
     );
     await page.keyboard.press("Escape");
     await expect(optionsButton).toBeFocused();

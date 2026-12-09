@@ -32,6 +32,8 @@ export function PlayerControls({
   back,
   onOpenOptions,
   optionsOpen,
+  episodeMenuOpen,
+  onOpenEpisodes,
   seek,
   seekTo,
   getSeekTime,
@@ -58,6 +60,8 @@ export function PlayerControls({
   back: () => void;
   onOpenOptions: () => void;
   optionsOpen: boolean;
+  episodeMenuOpen: boolean;
+  onOpenEpisodes: () => void;
   seek: (delta: number) => void;
   seekTo: (target: number) => void;
   getSeekTime: () => number;
@@ -111,6 +115,17 @@ export function PlayerControls({
               : "Movie"}
           </span>
         </div>
+        {episode && (
+          <Button
+            id="player-episodes"
+            className="player-episodes"
+            onClick={onOpenEpisodes}
+            aria-haspopup="dialog"
+            aria-expanded={episodeMenuOpen}
+          >
+            Episodes
+          </Button>
+        )}
         <Button
           id="player-source"
           className="icon-button"

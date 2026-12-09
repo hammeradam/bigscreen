@@ -656,5 +656,44 @@ acceptance remains in [backlog item 36](backlog.md#36-playback-options-and-sourc
   were reproduced on
   `0c8ba76` with
   `npm run test:browser -- tests/browser/skip-intro.spec.ts --grep 'credits defer focus|Skip intro takes focus after a subtitle menu closes' --workers=2`
-  (exit 1, two failures). See [backlog item 37](backlog.md#37-update-subtitle-popup-focus-tests).
+  (exit 1, two failures). See the [subsequent focus-test repair](#tv-player-and-search-improvements--2026-12-09).
+- `git diff --check` and `git diff --cached --check` exited 0.
+
+## TV player and search improvements — 2026-12-09
+
+- The Subtitles popup adjusts the active OpenSubtitles download in 0.5-second
+  steps up to 10 seconds either way. Reset restores the original cues. The
+  adjustment belongs to the loaded track and resets when a track is loaded.
+- Playback options show the resolution reported by the video element, alongside
+  Auto or the requested quality for adaptive streams. The popup stays open
+  during selection so the viewer can see when the displayed resolution changes.
+- Direct carries failed provider choices through reloads during recovery of the
+  same title or episode. The picker focuses an untried source when available and
+  keeps tried sources selectable.
+- The native player opens a remote-friendly list of the current season's
+  available episodes, focused on the one playing. Back returns to the player
+  without seeking. Selecting an episode uses the current provider and the
+  standard playback and resume flow.
+- TV Search keeps the five most recent submitted or opened searches on the
+  device. The remote can rerun a query or clear the history.
+- The credits and Skip intro browser tests now check the Subtitles popup and its
+  focus behavior, covering the regressions previously tracked in backlog item 37.
+
+Verification started from a clean worktree at `9f51d7e`
+(`git status --short --branch`). Live TV and provider acceptance requires
+explicit sign-off.
+
+- `npm ci` exited 0 with dependency warnings and the six audit findings already
+  tracked in backlog item 35.
+- `npm run check:types` exited 0.
+- `npm run lint && npm run check:format && npm test` exited 0 with lint and
+  formatting clean and 348 unit tests passed.
+- `npm run test:browser -- --grep 'OpenSubtitles works with no provider|player episode picker|recent searches persist|Direct stream expiry recovery \(capture-failed\)|credits defer focus|Skip intro takes focus|audio track' --workers=3`
+  exited 0 with six browser tests passed.
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run check`
+  exited 0 with all eight tasks successful. Type checking, lint, formatting,
+  and web and phone builds passed. Verification included 348 unit tests,
+  277 TV browser tests, 62 Direct browser tests, 1,129 native HTTP integration
+  checks, and 37 native policy/bounds checks. The web build reported a chunk
+  size warning.
 - `git diff --check` and `git diff --cached --check` exited 0.

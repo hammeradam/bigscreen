@@ -1,6 +1,8 @@
 import { PlaybackOptions } from "./PlaybackOptions";
 import { isDirectHost } from "../../platform/runtime";
-import type { WebProvider } from "../../lib/providers";
+import { EpisodeMenu } from "./EpisodeMenu";
+import type { CatalogClient } from "../../lib/tmdb";
+import type { CaptureProvider, WebProvider } from "../../lib/providers";
 import { useSubtitleSession } from "./useSubtitleSession";
 import { AudioMenu } from "./AudioMenu";
 import { introAt, introToSkip } from "../../lib/introSegments";
@@ -31,6 +33,9 @@ export function Player({
   preferences,
   initialProgress,
   resumeAt,
+  failedSources,
+  client,
+  onEpisode,
   recoverExpired,
   back,
   edit,
@@ -48,7 +53,14 @@ export function Player({
   initialProgress?: Progress;
   back: () => void;
   edit: () => void;
-  switchProvider: (provider: WebProvider, position: number) => void;
+  switchProvider: (
+    provider: WebProvider,
+    position: number,
+    failed?: boolean,
+  ) => void;
+  failedSources?: CaptureProvider[];
+  client: CatalogClient;
+  onEpisode: (episode: Episode) => void;
   resumeAt?: number;
   recoverExpired: (position: number) => void;
   report: (m: string) => void;
@@ -69,6 +81,22 @@ export function Player({
       : undefined,
     report,
   });
+  const [activeHeight, setActiveHeight] = useState(0);
+  const videoRef = playback.video;
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const update = () => setActiveHeight(video.videoHeight);
+    update();
+    video.addEventListener("resize", update);
+    video.addEventListener("loadedmetadata", update);
+    video.addEventListener("emptied", update);
+    return () => {
+      video.removeEventListener("resize", update);
+      video.removeEventListener("loadedmetadata", update);
+      video.removeEventListener("emptied", update);
+    };
+  }, [videoRef]);
   const [expiredPosition, setExpiredPosition] = useState<number>();
   const stream = useStreamPlayback(
     playback.video,
@@ -131,10 +159,14 @@ export function Player({
   const focusedCredits = useRef<number>();
   const [skipFocused, setSkipFocused] = useState(false);
   const [subtitleMenuOpen, setSubtitleMenuOpen] = useState(false);
+  const [episodeMenuOpen, setEpisodeMenuOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [audioMenuOpen, setAudioMenuOpen] = useState(false);
   useEffect(() => {
-    if (playback.error || playback.ended) setOptionsOpen(false);
+    if (playback.error || playback.ended) {
+      setOptionsOpen(false);
+      setEpisodeMenuOpen(false);
+    }
     if (stream.audioTracks.length < 2 || playback.error || playback.ended)
       setAudioMenuOpen(false);
   }, [stream.audioTracks.length, playback.error, playback.ended]);
@@ -145,11 +177,13 @@ export function Player({
     !subtitleMenuOpen &&
     !audioMenuOpen &&
     !optionsOpen &&
+    !episodeMenuOpen &&
     !playback.buffering &&
     !playback.error &&
     !playback.ended;
   const { surface, controlsVisible, revealControls } = usePlayerChrome({
-    menuOpen: subtitleMenuOpen || audioMenuOpen || optionsOpen,
+    menuOpen:
+      subtitleMenuOpen || audioMenuOpen || optionsOpen || episodeMenuOpen,
     keepVisible: skipFocused || creditsVisible,
     playing: playback.playing,
     buffering: playback.buffering,
@@ -277,6 +311,7 @@ export function Player({
         !subtitleMenuOpen &&
         !audioMenuOpen &&
         !optionsOpen &&
+        !episodeMenuOpen &&
         !playback.buffering &&
         !playback.error &&
         !playback.ended && (
@@ -323,6 +358,8 @@ export function Player({
         back={back}
         onOpenOptions={() => setOptionsOpen(true)}
         optionsOpen={optionsOpen}
+        episodeMenuOpen={episodeMenuOpen}
+        onOpenEpisodes={() => setEpisodeMenuOpen(true)}
         getSeekTime={playback.getSeekTime}
         onSeekActivity={revealControls}
         seekTo={playback.seekTo}
@@ -348,13 +385,12 @@ export function Player({
         <PlaybackOptions
           current={captured ? (source.captureProvider ?? "vidsrc") : "native"}
           quality={stream.quality}
+          activeHeight={activeHeight}
           onProvider={(provider) => {
             closeOptions();
             switchProvider(provider, playback.getRecoveryPosition());
           }}
-          onQuality={(id) => {
-            if (stream.selectQuality(id)) closeOptions();
-          }}
+          onQuality={stream.selectQuality}
           onEdit={
             !captured
               ? () => {
@@ -379,6 +415,18 @@ export function Player({
             }}
           />
         )}
+      {episodeMenuOpen && episode && !playback.error && !playback.ended && (
+        <EpisodeMenu
+          media={media}
+          episode={episode}
+          client={client}
+          onChoose={onEpisode}
+          onClose={() => {
+            revealControls();
+            setEpisodeMenuOpen(false);
+          }}
+        />
+      )}
       <PlayerModals
         streamProvider={source.captureProvider}
         error={playback.error}
@@ -396,6 +444,8 @@ export function Player({
         ]}
         onLoadSubtitle={loadSubtitle}
         subtitleSelection={capturedSubtitle.selected}
+        subtitleTiming={capturedSubtitle.timing}
+        failedSources={failedSources}
         subtitleMenuOpen={subtitleMenuOpen}
         onChooseSubtitle={chooseSubtitle}
         onCloseSubtitles={closeSubtitles}
@@ -407,6 +457,7 @@ export function Player({
                 switchProvider(
                   provider,
                   expiredPosition ?? playback.getRecoveryPosition(),
+                  true,
                 )
             : undefined
         }

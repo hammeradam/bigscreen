@@ -299,16 +299,22 @@ test("credits defer focus while subtitles are open and focus after closing", asy
   await page.route(api, (route) => route.fulfill({ json: creditsMarkers() }));
   await start(page);
   await page.locator('[data-focus="player-subtitles"]').click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Subtitles", exact: true }),
+  ).toBeVisible();
   await setTime(page, 900);
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Subtitles", exact: true }),
+  ).toBeVisible();
   expect(
     await page.evaluate(
-      () => !!document.activeElement?.closest('[role="dialog"]'),
+      () => !!document.activeElement?.closest("#subtitle-popup"),
     ),
   ).toBe(true);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Subtitles", exact: true }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Next episode", exact: true }),
   ).toBeFocused();
@@ -409,7 +415,9 @@ test("Skip intro takes focus after a subtitle menu closes", async ({
   await start(page);
   await page.locator('[data-focus="player-subtitles"]').click();
   await setTime(page, 40);
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Subtitles", exact: true }),
+  ).toBeVisible();
   await expect(page.locator('[data-focus="player-skip-intro"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator('[data-focus="player-skip-intro"]')).toBeFocused();
@@ -456,4 +464,30 @@ test("early Skip intro stays visible with idle controls and takes focus only at 
   await page.clock.runFor(1);
   await expect(skip).toBeFocused();
   await expect(page.locator(".player-top")).toBeVisible();
+});
+
+test("the player episode picker preserves playback on Back and opens a nearby episode", async ({
+  page,
+}) => {
+  await start(page);
+  await setTime(page, 12);
+  const episodes = page.getByRole("button", { name: "Episodes", exact: true });
+  await episodes.focus();
+  await page.keyboard.press("Enter");
+  const picker = page.getByRole("dialog", { name: "Episodes" });
+  await expect(
+    picker.getByRole("button", { name: /Now playing/ }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(episodes).toBeFocused();
+  await expect(page.locator("video")).toHaveJSProperty("currentTime", 12);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await expect(picker.locator('[data-focus="player-episode-2"]')).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("video")).toHaveAttribute(
+    "src",
+    "https://media.test/intro-2.mp4",
+  );
 });

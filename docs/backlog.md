@@ -58,7 +58,6 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 34  | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
 | 35 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding. Identify affected dependency paths and resolve or document each finding. |
 | 36 | Validate playback provider switching, quality, and source recovery on the TV | S | Playback acceptance | [Playback options](completed-work.md#completed-playback-options-popup--2026-12-09) · [Source picker](completed-work.md#completed-playback-source-picker--2026-12-09) |
-| 37 | Update Skip intro and credits focus tests for the subtitle popup | S | Test reliability | Both tests still expect a subtitle dialog and fail on main at `0c8ba76`. |
 
 
 
@@ -169,7 +168,9 @@ history, the single retry for a failed season request, and return to the same
 episode after native playback and a failed stream. Also check Home's recovery
 panel, Right from the Search keyboard to results, the focused full title at
 larger text, and Details with missing metadata. Record the build ID and explicit
-user sign-off. Desktop/browser checks do not close this item.
+user sign-off. In native series playback, open Episodes and confirm the current
+episode receives focus, Back returns to the same playback position, and
+selecting another episode opens it with the current provider.
 
 ### 8. Continuous mobile and TV design iteration
 
@@ -718,7 +719,9 @@ verified locally; see [completed implementation evidence](reviews/2026-11-14-sea
 On an updated build search for “tro”, confirm Troy is available and navigation
 remains responsive, then try a full title and Back restoration. No TV was
 connected or installed during this repair. Physical acceptance needs explicit
-user sign-off.
+user sign-off. With the remote, submit two searches, reopen Search with an
+empty field, rerun one recent query, and confirm Clear recent searches removes
+the list after relaunch.
 
 ### 23. Contextual playback action focus on the TV
 
@@ -749,8 +752,9 @@ After a future authorized installation, verify popup placement and readability,
 long-list remote focus, automatic lookup below the built-in tracks, automatic
 refresh after language or setup changes, and Back returning to the subtitle
 control. Try real OpenSubtitles downloads and errors, and confirm a failed
-replacement preserves the working subtitles. Close with explicit TV/provider
-sign-off.
+replacement preserves the working subtitles. With a downloaded track, adjust
+timing in both directions while the video plays and confirm Reset restores the
+original timing. Close with explicit TV/provider sign-off.
 
 ### 25. Volume changes during playback
 
@@ -1031,16 +1035,10 @@ single-rendition stream explains that its quality is fixed. Force a capture or
 playback failure and verify the source picker opens over CineSphere. Choose
 another provider with the remote and confirm the same title or episode resumes
 in the native player at the last confirmed position. Verify retry and Back.
-Close with explicit TV and provider sign-off.
-
-### 37. Update subtitle popup focus tests
-
-The credits and Skip intro cases in `tests/browser/skip-intro.spec.ts` still
-look for a dialog after opening the subtitle popup. Both fail on the unchanged
-`0c8ba76` commit. Assert against the current popup and preserve coverage for
-focus staying inside while it is open and returning to the appropriate
-contextual action after Back. Close when both cases and the full browser suite
-pass.
+After two providers fail in the same recovery sequence, confirm earlier
+failures are labeled and focus starts on an untried source. Compare the
+resolution reported in Playback options with the rendered video in Auto and
+after a manual selection. Close with explicit TV and provider sign-off.
 
 ## Branch integration verification — 2026-11-25
 

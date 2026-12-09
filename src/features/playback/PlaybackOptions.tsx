@@ -13,6 +13,7 @@ import type { QualityState } from "./streamQuality";
 export function PlaybackOptions({
   current,
   quality,
+  activeHeight,
   onProvider,
   onQuality,
   onEdit,
@@ -20,6 +21,7 @@ export function PlaybackOptions({
 }: {
   current: WebProvider | "native";
   quality: QualityState;
+  activeHeight: number;
   onProvider: (provider: WebProvider) => void;
   onQuality: (id: string | null) => void;
   onEdit?: () => void;
@@ -42,6 +44,15 @@ export function PlaybackOptions({
   const qualities = [...quality.options].sort(
     (a, b) => b.height - a.height || b.bitrate - a.bitrate,
   );
+  const selectedHeight = qualities.find(
+    ({ id }) => id === quality.selected,
+  )?.height;
+  const qualityMode =
+    quality.selected === null
+      ? "Auto"
+      : selectedHeight
+        ? `${selectedHeight}p selected`
+        : "Manual";
   return (
     <>
       <div
@@ -96,6 +107,14 @@ export function PlaybackOptions({
           aria-labelledby="playback-quality-heading"
         >
           <h3 id="playback-quality-heading">Quality</h3>
+          {activeHeight > 0 && (
+            <p role="status">
+              {qualities.length > 1
+                ? `${qualityMode} · playing at `
+                : "Playing at "}
+              {activeHeight}p
+            </p>
+          )}
           {qualities.length > 1 ? (
             <div className="subtitle-options subtitle-track-list">
               <Button

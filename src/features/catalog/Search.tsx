@@ -13,6 +13,28 @@ import type { Media } from "../../types";
 import { CatalogClient } from "../../lib/tmdb";
 import { focusById } from "../../lib/remote";
 import { Button, Card, Empty, Loading } from "../../components/UI";
+const recentSearchKey = "cinesphere-recent-searches";
+
+function readRecentSearches(): string[] {
+  try {
+    const saved: unknown = JSON.parse(
+      localStorage.getItem(recentSearchKey) ?? "[]",
+    );
+    return Array.isArray(saved)
+      ? saved
+          .filter(
+            (value): value is string =>
+              typeof value === "string" &&
+              value.trim().length > 0 &&
+              value.length <= 100,
+          )
+          .slice(0, 5)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 export function Search({
   client,
   open,
@@ -25,6 +47,8 @@ export function Search({
   memory: ViewMemory;
 }) {
   const initial = useRef(memory.search);
+  const [recent, setRecent] = useState(readRecentSearches);
+  const recalled = useRef<string>();
   const [query, setQuery] = useState(initial.current?.query ?? "");
   const [symbols, setSymbols] = useState(initial.current?.symbols ?? false);
   const [keyboard, setKeyboard] = useState(initial.current?.keyboard ?? true);
@@ -46,6 +70,18 @@ export function Search({
   const firstResultFocus = firstResult
     ? `result-${firstResult.type}-${firstResult.id}`
     : undefined;
+  const rightFocus =
+    firstResultFocus ??
+    (!query.trim() && recent.length ? "recent-search-0" : undefined);
+  useEffect(() => {
+    if (recalled.current !== query || loading) return;
+    recalled.current = undefined;
+    if (
+      firstResultFocus &&
+      document.activeElement?.getAttribute("data-focus") === "search-input"
+    )
+      focusById(firstResultFocus);
+  }, [firstResultFocus, loading, query]);
   useLayoutEffect(() => {
     memory.search = { query, symbols, keyboard };
   }, [memory, query, symbols, keyboard]);
@@ -62,11 +98,35 @@ export function Search({
   const keys = symbols
     ? "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝß&-".split("")
     : "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890".split("");
+  const saveRecent = (items: string[]) => {
+    setRecent(items);
+    try {
+      if (items.length)
+        localStorage.setItem(recentSearchKey, JSON.stringify(items));
+      else localStorage.removeItem(recentSearchKey);
+    } catch {
+      // The list remains usable on this screen when browser storage is unavailable.
+    }
+  };
+  const remember = (value: string) => {
+    const term = value.trim();
+    if (!term) return;
+    saveRecent(
+      [
+        term,
+        ...recent.filter((item) => item.toLowerCase() !== term.toLowerCase()),
+      ].slice(0, 5),
+    );
+  };
   const finish = () => {
+    remember(query);
     setKeyboard(false);
     setTimeout(() => focusById(firstResultFocus ?? "search-input"), 0);
   };
-  const change = (value: string) => setQuery(value.slice(0, 100));
+  const change = (value: string) => {
+    recalled.current = undefined;
+    setQuery(value.slice(0, 100));
+  };
   return (
     <main
       className="search-page page"
@@ -117,7 +177,7 @@ export function Search({
                   id={`key-${key}`}
                   data-focus-right={
                     (index + 1) % 6 === 0 || index === keys.length - 1
-                      ? firstResultFocus
+                      ? rightFocus
                       : undefined
                   }
                   onClick={() => change(query + key.toLowerCase())}
@@ -138,7 +198,7 @@ export function Search({
               </Button>
               <Button
                 id="key-clear"
-                data-focus-right={firstResultFocus}
+                data-focus-right={rightFocus}
                 onClick={() => change("")}
               >
                 <X size={22} /> Clear
@@ -157,7 +217,7 @@ export function Search({
               <Button
                 id="key-done"
                 className="primary"
-                data-focus-right={firstResultFocus}
+                data-focus-right={rightFocus}
                 onClick={finish}
               >
                 Done
@@ -171,7 +231,11 @@ export function Search({
         )}
         <section className="search-results" aria-live="polite">
           <h2>
-            {query ? `Results for “${query}”` : "Find your next favorite"}
+            {query.trim()
+              ? `Results for “${query}”`
+              : recent.length
+                ? "Recent searches"
+                : "Find your next favorite"}
           </h2>
           {!loading && !error && !!results.length && (
             <p className="result-count">
@@ -201,9 +265,39 @@ export function Search({
                   media={media}
                   saved={saved.has(`${media.type}:${media.id}`)}
                   revealTitleOnFocus
-                  open={() => open(media)}
+                  open={() => {
+                    remember(query);
+                    open(media);
+                  }}
                 />
               ))}
+            </div>
+          ) : !query.trim() && recent.length ? (
+            <div className="recent-searches">
+              {recent.map((term, index) => (
+                <Button
+                  key={term}
+                  id={`recent-search-${index}`}
+                  onClick={() => {
+                    remember(term);
+                    recalled.current = term;
+                    setQuery(term);
+                    setKeyboard(false);
+                    focusById("search-input");
+                  }}
+                >
+                  {term}
+                </Button>
+              ))}
+              <Button
+                id="recent-search-clear"
+                onClick={() => {
+                  saveRecent([]);
+                  focusById("search-input");
+                }}
+              >
+                Clear recent searches
+              </Button>
             </div>
           ) : (
             <Empty

@@ -14,7 +14,10 @@ export function toPlayableTarget(
   }
   return { media: { ...media, type: "movie" } };
 }
-export type StreamRecovery = { position: number };
+export type StreamRecovery = {
+  position: number;
+  failedSources?: CaptureProvider[];
+};
 export type PlaybackState =
   | { kind: "idle" }
   | { kind: "preparing"; target: PlayableTarget }
@@ -24,6 +27,7 @@ export type PlaybackState =
       provider: CaptureProvider;
       position: number;
       error: string;
+      failedSources: CaptureProvider[];
     }
   | { kind: "setup"; target: PlayableTarget }
   | { kind: "source-edit"; target: PlayableTarget; existing?: Source }
@@ -34,6 +38,7 @@ export type PlaybackState =
       source: Source;
       restart: boolean;
       resumeAt?: number;
+      failedSources?: CaptureProvider[];
     }
   | {
       kind: "web-resume";

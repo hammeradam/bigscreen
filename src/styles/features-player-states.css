@@ -394,3 +394,22 @@
   background: var(--focus-surface);
   border-color: var(--focus-surface);
 }
+
+.player-top .player-episodes {
+  margin-inline: var(--space-md);
+}
+
+.player-episode-list {
+  max-height: 45vh;
+  overflow-y: auto;
+  padding: var(--space-sm);
+}
+
+.player-episode-list > .button {
+  text-align: start;
+  white-space: normal;
+}
+
+.subtitle-experience [aria-label="Subtitle timing"] .actions {
+  margin-block: var(--space-sm);
+}

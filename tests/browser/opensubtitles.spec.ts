@@ -170,6 +170,20 @@ test("OpenSubtitles works with no provider tracks and Off clears downloaded cues
   const downloaded = page.locator('[data-focus="subtitle-downloaded"]');
   await expect(downloaded).toHaveAttribute("aria-pressed", "true");
   await expect(downloaded).toBeFocused();
+  const timing = page.getByRole("region", { name: "Subtitle timing" });
+  const cueTimes = () =>
+    page.locator("video track").evaluate((element: HTMLTrackElement) => {
+      const cue = element.track.cues?.[0];
+      return cue ? [cue.startTime, cue.endTime] : null;
+    });
+  await timing.getByRole("button", { name: "Later" }).click();
+  await expect(timing.getByRole("status")).toHaveText("0.5 s later");
+  await expect.poll(cueTimes).toEqual([0.5, 2.5]);
+  await timing.getByRole("button", { name: "Earlier" }).click();
+  await timing.getByRole("button", { name: "Earlier" }).click();
+  await expect.poll(cueTimes).toEqual([0, 1.5]);
+  await timing.getByRole("button", { name: "Reset" }).click();
+  await expect.poll(cueTimes).toEqual([0, 2]);
   await downloaded.click();
   expect(
     await page.evaluate(

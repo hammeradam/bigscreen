@@ -196,6 +196,18 @@ for (const scenario of [
     await page.goto("/?playerReturn=1&streamReturn=1");
     if (scenario === "invalid" || scenario === "capture-failed") {
       await chooseAlternative(1);
+      if (scenario === "capture-failed") {
+        await page.goto("/?playerReturn=1&streamReturn=1");
+        await expect(
+          picker.getByRole("button", { name: "VidLink", exact: true }),
+        ).toBeFocused();
+        await expect(
+          picker.getByRole("button", { name: "Vidy · Already tried" }),
+        ).toBeEnabled();
+        await expect(
+          picker.getByRole("button", { name: "Try again" }),
+        ).toBeEnabled();
+      }
       return;
     }
     if (scenario === "repeat") {

@@ -12,6 +12,7 @@ export function SourcePicker({
   episode,
   error,
   failedProvider,
+  failedSources = [],
   onChoose,
   edit,
   retry,
@@ -21,6 +22,7 @@ export function SourcePicker({
   episode?: Episode;
   error: string;
   failedProvider?: CaptureProvider;
+  failedSources?: CaptureProvider[];
   onChoose?: (provider: CaptureProvider) => void;
   edit?: () => void;
   retry: () => void;
@@ -29,10 +31,15 @@ export function SourcePicker({
   const alternatives = captureProviders.filter(
     (provider) => provider !== failedProvider,
   );
+  const untried = alternatives.find(
+    (provider) => !failedSources.includes(provider),
+  );
   return (
     <Modal
       label="Playback interrupted"
-      initial={onChoose ? `player-recovery-${alternatives[0]}` : "player-retry"}
+      initial={
+        onChoose && untried ? `player-recovery-${untried}` : "player-retry"
+      }
       onClose={back}
     >
       <div className="playback-dialog-heading error">
@@ -67,6 +74,7 @@ export function SourcePicker({
                 onClick={() => onChoose(provider)}
               >
                 {providerNames[provider]}
+                {failedSources.includes(provider) && " · Already tried"}
               </Button>
             ))}
           </div>

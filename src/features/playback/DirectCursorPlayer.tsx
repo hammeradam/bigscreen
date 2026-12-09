@@ -107,6 +107,7 @@ export function DirectCursorPlayer({
             provider,
             recovery?.position,
             position,
+            recovery?.failedSources,
           )
         )
           throw new Error("The source could not be prepared for playback.");

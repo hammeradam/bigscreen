@@ -178,6 +178,7 @@ export default function App() {
             source: session.source,
             restart: session.restart,
             resumeAt: session.resumeAt,
+            failedSources: session.failedSources,
           }
         : session.kind === "web" && session.provider === "cinezo"
           ? {
@@ -653,6 +654,18 @@ export default function App() {
             key={`${playback.source.key}-${playback.source.streamId ?? playback.source.url}`}
             {...playback}
             preferences={preferences}
+            client={client}
+            onEpisode={(episode) => {
+              const { media, source } = playback;
+              const provider =
+                source.captureProvider ??
+                (source.playlist ? "vidsrc" : "native");
+              void controller.requestPlay(
+                toPlayableTarget(media, episode),
+                provider,
+                true,
+              );
+            }}
             initialProgress={progress.find(
               (p) => p.key === playback.source.key,
             )}
@@ -662,8 +675,13 @@ export default function App() {
             recoverExpired={(position) =>
               controller.reopenExpiredStream(playback.source, { position })
             }
-            switchProvider={(provider, position) =>
-              controller.switchProvider(playback.source, provider, position)
+            switchProvider={(provider, position, failed) =>
+              controller.switchProvider(
+                playback.source,
+                provider,
+                position,
+                failed,
+              )
             }
             edit={() => void configureNative(playback.media, playback.episode)}
             report={report}
@@ -798,6 +816,7 @@ export default function App() {
           {...session.target}
           error={session.error}
           failedProvider={session.provider}
+          failedSources={session.failedSources}
           retry={() =>
             controller.chooseRecoverySource(session, session.provider)
           }
