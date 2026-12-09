@@ -263,8 +263,7 @@ export function PlayerControls({
 
             aria-expanded={subtitleMenuOpen}
             onBlur={hold.stop}
-            aria-haspopup="dialog"
-
+            aria-controls={subtitleMenuOpen ? "subtitle-popup" : undefined}
             onClick={onOpenSubtitles}
           >
             <Captions aria-hidden="true" />

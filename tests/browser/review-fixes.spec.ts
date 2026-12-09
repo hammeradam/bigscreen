@@ -325,7 +325,7 @@ test("timeline enters subtitles before Next and footer arrows preserve control o
   await expect(captions).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("dialog", { name: "Subtitles", exact: true }),
+    page.getByRole("region", { name: "Subtitles", exact: true }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Attached subtitles", exact: true })

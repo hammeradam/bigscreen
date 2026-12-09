@@ -3,6 +3,28 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Completed subtitle popup — 2026-12-09
+
+- [x] Replaced the playback subtitle dialog with a popup. Off and built-in
+  tracks come first. CineSphere Direct automatically loads OpenSubtitles
+  results on open and refreshes them after language or credential changes.
+  The credential form opens in its own dialog.
+- [x] Resolved the former backlog item 35. The November 25 full check stopped
+  after 254 browser passes when a search result did not receive focus, while
+  the isolated retry passed. The popup keeps focus where the viewer left it
+  as results arrive. The first implementation run exposed a delayed player
+  focus change, and the playback route now respects the open focus scope.
+- [x] Ran `npm run test:browser -- tests/browser/opensubtitles.spec.ts tests/browser/stream-subtitles.spec.ts tests/browser/subtitle-preferences.spec.ts tests/browser/review-fixes.spec.ts --workers=2`.
+  Both verification runs exited 0 with 29 tests passed, including remote
+  navigation, automatic lookup and ordering, setup, pending requests, and
+  long release names at a 375 px viewport.
+- [x] Ran `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm test`, `npm run build`, and `git diff --check`. All exited 0.
+  Unit tests passed 349 of 349. The web build reported a bundle-size warning.
+
+Physical TV and live provider acceptance remain in
+[backlog item 24](backlog.md#24-redesigned-subtitle-experience-acceptance).
+
 ## Completed TV details episode layout — 2026-12-05
 
 The season actions now have space for the remote focus outline above the

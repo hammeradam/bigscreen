@@ -119,7 +119,7 @@ async function open(
 async function choose(page: Page, label: string) {
   await page.locator('[data-focus="player-subtitles"]').click();
   await page
-    .getByRole("dialog", { name: "Subtitles" })
+    .getByRole("region", { name: "Subtitles" })
     .getByRole("button", { name: label, exact: true })
     .click();
 }

@@ -1,12 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowLeft,
-  Check,
-  ChevronRight,
-  Search,
-  Settings2,
-} from "lucide-react";
-import { Button } from "../../components/UI";
+import { ArrowLeft, Check, ChevronRight, Settings2 } from "lucide-react";
+import { Button, Modal } from "../../components/UI";
 import { isBackKey } from "../../lib/keys";
 import { focusById } from "../../lib/remote";
 import {
@@ -27,21 +21,24 @@ export function OpenSubtitlesSearch({
   episode,
   language: initialLanguage,
   onLoad,
-  onBack,
+  view,
+  setView,
 }: {
   media: Media;
   episode?: Episode;
   language: string;
   onLoad: (download: SubtitleDownload, signal: AbortSignal) => Promise<void>;
-  onBack: () => void;
+  view: "search" | "languages" | "setup";
+  setView: (view: "search" | "languages" | "setup") => void;
 }) {
   const [language, setLanguage] = useState(() =>
     subtitleSearchLanguage(initialLanguage),
   );
-  const [results, setResults] = useState<OpenSubtitleResult[] | null>(null);
+  const [matches, setMatches] = useState<OpenSubtitleResult[] | null>(null);
   const [operation, setOperation] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const [view, setView] = useState<"search" | "languages" | "setup">("search");
+  const [revision, setRevision] = useState(0);
+  const [searchFailed, setSearchFailed] = useState(false);
   const lifetime = useRef(new AbortController());
   const setupLifetime = useRef(new AbortController());
   const busy = operation !== null;
@@ -54,10 +51,6 @@ export function OpenSubtitlesSearch({
     };
   }, []);
   const back = () => {
-    if (view === "search") {
-      onBack();
-      return;
-    }
     setupLifetime.current.abort();
     setView("search");
     requestAnimationFrame(() =>
@@ -65,6 +58,7 @@ export function OpenSubtitlesSearch({
     );
   };
   useEffect(() => {
+    if (view === "search") return;
     const onKey = (event: KeyboardEvent) => {
       if (!isBackKey(event)) return;
       event.preventDefault();
@@ -74,49 +68,35 @@ export function OpenSubtitlesSearch({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   });
-  const search = async () => {
-    if (busy) return;
-    const signal = lifetime.current.signal;
-    setOperation("Searching OpenSubtitles…");
+  const { type, id } = media;
+  const season = episode?.season;
+  const episodeNumber = episode?.number;
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     setMessage("");
-    setResults(null);
-    requestAnimationFrame(() => focusById("opensubs-back"));
-    let target = "opensubs-search";
-    try {
-      const response = await openSubtitlesRequest<{
-        results: OpenSubtitleResult[];
-      }>(
-        "search",
-        {
-          type: media.type,
-          id: media.id,
-          season: episode?.season,
-          episode: episode?.number,
-          language,
-        },
-        signal,
-      );
-      if (!signal.aborted) {
-        setResults(response.results);
-        if (response.results.length) target = "opensubs-result-0";
-      }
-    } catch (error) {
-      if (!signal.aborted) setMessage((error as Error).message);
-    } finally {
-      if (!signal.aborted) {
-        setOperation(null);
-        requestAnimationFrame(() => {
-          if (!signal.aborted) focusById(target);
-        });
-      }
-    }
-  };
-  const load = async (result: OpenSubtitleResult, index: number) => {
+    setMatches(null);
+    setSearchFailed(false);
+    void openSubtitlesRequest<{ results: OpenSubtitleResult[] }>(
+      "search",
+      { type, id, season, episode: episodeNumber, language },
+      signal,
+    )
+      .then((response) => {
+        if (!signal.aborted) setMatches(response.results);
+      })
+      .catch((error: Error) => {
+        if (signal.aborted) return;
+        setMessage(error.message);
+        setSearchFailed(true);
+      });
+    return () => controller.abort();
+  }, [type, id, season, episodeNumber, language, revision]);
+  const load = async (result: OpenSubtitleResult) => {
     if (busy) return;
     const signal = lifetime.current.signal;
     setOperation(`Loading ${result.label}…`);
     setMessage("");
-    requestAnimationFrame(() => focusById("opensubs-back"));
     try {
       const response = await openSubtitlesRequest<{ text: string }>(
         "download",
@@ -138,20 +118,13 @@ export function OpenSubtitlesSearch({
     } finally {
       if (!signal.aborted) {
         setOperation(null);
-        requestAnimationFrame(() => {
-          if (!signal.aborted) focusById(`opensubs-result-${index}`);
-        });
       }
     }
   };
   return (
     <div className="opensubtitles-search">
       <h3 className="subtitle-section-title">
-        {view === "languages"
-          ? "Choose a language"
-          : view === "setup"
-            ? "OpenSubtitles setup"
-            : "Find subtitles"}
+        {view === "languages" ? "Choose a language" : "OpenSubtitles"}
       </h3>
       {view === "languages" ? (
         <div
@@ -166,8 +139,6 @@ export function OpenSubtitlesSearch({
               aria-pressed={code === language}
               onClick={() => {
                 setLanguage(code);
-                setResults(null);
-                setMessage("");
                 setView("search");
                 requestAnimationFrame(() => focusById("opensubs-language"));
               }}
@@ -178,24 +149,34 @@ export function OpenSubtitlesSearch({
           ))}
         </div>
       ) : view === "setup" ? (
-        <OpenSubtitlesSetup
-          signal={setupLifetime.current.signal}
-          onSaved={() => {
-            if (setupLifetime.current.signal.aborted) return;
-            setView("search");
-            setMessage("");
-            requestAnimationFrame(() => focusById("opensubs-search"));
-          }}
-        />
+        <Modal
+          label="OpenSubtitles setup"
+          initial="opensubs-key"
+          onClose={back}
+        >
+          <h2>OpenSubtitles setup</h2>
+          <OpenSubtitlesSetup
+            signal={setupLifetime.current.signal}
+            onDisconnected={() => setRevision((value) => value + 1)}
+            onSaved={() => {
+              if (setupLifetime.current.signal.aborted) return;
+              back();
+              setRevision((value) => value + 1);
+            }}
+          />
+          <Button id="opensubs-setup-back" onClick={back}>
+            Back to subtitles
+          </Button>
+        </Modal>
       ) : (
         <>
           <Button
             id="opensubs-language"
             className="subtitle-language-control"
             aria-label={`Subtitle language, ${subtitleLanguageName(language)}`}
-            aria-expanded="false"
-            disabled={busy}
+            aria-disabled={busy}
             onClick={() => {
+              if (busy) return;
               setView("languages");
               requestAnimationFrame(() => {
                 focusById(`opensubs-lang-${language}`);
@@ -209,31 +190,19 @@ export function OpenSubtitlesSearch({
             </span>
             <ChevronRight aria-hidden="true" />
           </Button>
-          <Button
-            id="opensubs-search"
-            className="primary"
-            disabled={busy}
-            onClick={() => void search()}
-          >
-            <Search aria-hidden="true" /> Search subtitles
-          </Button>
-          {results === null && !busy && !message && (
-            <p className="subtitle-hint">
-              Choose your language, then search for this{" "}
-              {episode ? "episode" : "movie"}. Select a release that matches
-              your video.
-            </p>
-          )}
           <div
             className="subtitle-search-feedback"
             role="status"
             aria-live="polite"
           >
             {operation ||
-              (results?.length === 0
+              (matches === null && !searchFailed
+                ? "Searching OpenSubtitles…"
+                : "") ||
+              (matches?.length === 0
                 ? "No subtitles found in this language."
-                : results
-                  ? `${results.length} ${results.length === 1 ? "subtitle" : "subtitles"} found · ${subtitleLanguageName(language)}`
+                : matches
+                  ? `${matches.length} ${matches.length === 1 ? "subtitle" : "subtitles"} found · ${subtitleLanguageName(language)}`
                   : "")}
           </div>
           {message && (
@@ -241,20 +210,33 @@ export function OpenSubtitlesSearch({
               {message}
             </p>
           )}
-          {!!results?.length && (
+          {searchFailed &&
+            !busy &&
+            !message.toLowerCase().includes("setup required") && (
+              <Button
+                id="opensubs-retry"
+                onClick={() => {
+                  focusById("opensubs-language");
+                  setRevision((value) => value + 1);
+                }}
+              >
+                Retry OpenSubtitles
+              </Button>
+            )}
+          {!!matches?.length && (
             <div
               className="subtitle-options subtitle-track-list subtitle-results"
               aria-label="Search results"
               role="group"
               aria-busy={busy}
             >
-              {results.map((result, index) => (
+              {matches.map((result, index) => (
                 <Button
                   key={result.fileId}
                   id={`opensubs-result-${index}`}
                   aria-label={`${subtitleLanguageName(result.language)} · ${result.label}`}
-                  disabled={busy}
-                  onClick={() => void load(result, index)}
+                  aria-disabled={busy}
+                  onClick={() => void load(result)}
                 >
                   <span className="subtitle-row-copy">
                     <strong>{subtitleLanguageName(result.language)}</strong>
@@ -273,12 +255,11 @@ export function OpenSubtitlesSearch({
               id="opensubs-setup"
               className="subtitle-setup-link"
               aria-label="OpenSubtitles setup"
-              disabled={busy}
+              aria-disabled={busy}
               onClick={() => {
+                if (busy) return;
                 setupLifetime.current = new AbortController();
                 setView("setup");
-                setMessage("");
-                requestAnimationFrame(() => focusById("opensubs-key"));
               }}
             >
               <Settings2 aria-hidden="true" /> Setup
@@ -286,10 +267,11 @@ export function OpenSubtitlesSearch({
           </div>
         </>
       )}
-      <Button id="opensubs-back" className="subtitle-back" onClick={back}>
-        <ArrowLeft aria-hidden="true" />
-        {view === "search" ? "Back to subtitles" : "Back to search"}
-      </Button>
+      {view === "languages" && (
+        <Button id="opensubs-back" className="subtitle-back" onClick={back}>
+          <ArrowLeft aria-hidden="true" /> Back to subtitles
+        </Button>
+      )}
     </div>
   );
 }

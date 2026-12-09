@@ -45,7 +45,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 21  | Validate OpenSubtitles setup, search and subtitle switching on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-14-opensubtitles.md) |
 | 22  | Validate expanded search results on the TV | S | Catalog acceptance | [Implementation evidence](reviews/2026-11-14-search-candidates.md) |
 | 23  | Validate credits Next episode, Skip intro, and intro dismissal on the TV | S | Playback acceptance | [Contextual action evidence](superpowers/plans/2026-11-14-contextual-playback-actions.md) and [dismissal evidence](completed-work.md#completed-skip-intro-dismissal--2026-12-05) |
-| 24  | Validate redesigned subtitle selection and search on the TV | S | Playback acceptance | [Implementation and screenshots](reviews/2026-11-14-subtitle-experience.md); build not installed |
+| 24  | Validate redesigned subtitle selection and search on the TV | S | Playback acceptance | [Subtitle popup implementation](completed-work.md#completed-subtitle-popup--2026-12-09); TV acceptance pending |
 | 25  | Validate volume changes leave playback controls hidden on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-14-volume-controls.md); not installed |
 | 26  | Validate Continue Watching resume repair on the TV | S | Playback reliability | User report 2026-11-15 |
 | 27  | Validate faster, smoother held seeking on the TV | S | Playback acceptance | [Implementation evidence](reviews/2026-11-15-fast-forward.md); not installed |
@@ -56,8 +56,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 32  | Verify hosted Turbo cache save/restore across two workflow runs | S | CI acceptance | Remote unavailable; local implementation complete 2026-11-23 |
 | 33  | Avoid random port collisions in native HTTP test fixtures | S | Test reliability | Turbo verification 2026-11-23 |
 | 34  | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
-| 35 | Investigate intermittent OpenSubtitles search-result focus | S | Browser reliability | Full check failure on 2026-11-25; isolated retry passed |
-| 36 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding. Identify affected dependency paths and resolve or document each finding. |
+| 35 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding. Identify affected dependency paths and resolve or document each finding. |
 
 
 
@@ -744,10 +743,12 @@ Implementation completed and automatically verified 2026-11-14; see
 production build and whitespace checks returned 0. The user explicitly
 prohibited installation, so the installed build was not changed.
 
-After a future authorized installation, check viewing-distance readability,
-long-list remote focus, direct language selection, setup/search Back behavior,
-real OpenSubtitles downloads/errors and preservation of working subtitles on
-replacement failures. Close only with explicit user TV/provider sign-off.
+After a future authorized installation, verify popup placement and readability,
+long-list remote focus, automatic lookup below the built-in tracks, automatic
+refresh after language or setup changes, and Back returning to the subtitle
+control. Try real OpenSubtitles downloads and errors, and confirm a failed
+replacement preserves the working subtitles. Close with explicit TV/provider
+sign-off.
 
 ### 25. Volume changes during playback
 
@@ -1018,16 +1019,6 @@ Recording complete: proposal and backlog diffs reviewed;
 `git diff --check -- docs/backlog.md docs/superpowers/specs/2026-11-23-story-so-far-proposal.md`
 exited 0. Documentation only; no application tests, builds or device checks run.
 
-### 35. Investigate intermittent OpenSubtitles search-result focus
-
-On 2026-11-25, `npm run check -- --summarize` exited 1 after 254 browser
-tests passed. The OpenSubtitles search-and-download test at
-`tests/browser/opensubtitles.spec.ts:392` found the result button without
-focus. The isolated retry
-`npm run test:browser -- tests/browser/opensubtitles.spec.ts -g 'search and download keep focus'`
-exited 0 with one pass. Reproduce the focus loss under suite load, determine
-whether app focus or the test is responsible, and verify repeated browser runs.
-
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.
@@ -1036,8 +1027,9 @@ whether app focus or the test is responsible, and verify repeated browser runs.
   exited 0 with six successful tasks and 349 unit tests passed.
 - `npm run check:turbo -- --warm` exited 0 with all six cacheable tasks warm.
 - `npm run check -- --summarize` with the local .NET 6 SDK exited 1 at
-  browser verification as recorded in #35. Native verification reported
-  1,120 Direct HTTP checks and 37 policy/bounds checks passed.
+  browser verification as recorded in the
+  [subtitle popup archive](completed-work.md#completed-subtitle-popup--2026-12-09).
+  Native verification reported 1,120 Direct HTTP checks and 37 policy/bounds checks passed.
 - `npm run test:direct` initially exited 1 because the Direct web server
   could not find `dotnet`. With `DOTNET_BIN` set to the local .NET 6 SDK,
   the retry exited 0 with all 62 tests passed.

@@ -91,13 +91,14 @@ export function useRouteFocus({
       if (!focusClient.live)
         focusById(onboardingStarted ? "onboarding-token" : "onboarding-start");
       else if (embedded) focusById(externalFocus("embed-enter"));
-      else if (playback)
+      else if (playback) {
+        if (document.querySelector("[data-focus-scope]")) return;
         focusById(
           playback.provider === "cinezo"
             ? externalFocus("external-enter")
             : "player-toggle",
         );
-      else {
+      } else {
         if (document.querySelector("[data-focus-scope]")) return;
         const origin = playbackOrigin.current;
         if (!homeLoading) playbackOrigin.current = undefined;

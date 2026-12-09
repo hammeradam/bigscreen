@@ -111,8 +111,8 @@ test("captured subtitles start off and switch on demand", async ({ page }) => {
   ).toBe(0);
 
   await subtitlesButton.click();
-  const dialog = page.getByRole("dialog", { name: "Subtitles" });
-  await expect(dialog).toBeVisible();
+  const popup = page.getByRole("region", { name: "Subtitles" });
+  await expect(popup).toBeVisible();
   await expect(subtitlesButton).toHaveAttribute("aria-expanded", "true");
   await page.locator("video").evaluate((v: HTMLVideoElement) => v.pause());
   const beforeMediaKey = await page
@@ -135,14 +135,16 @@ test("captured subtitles start off and switch on demand", async ({ page }) => {
       .evaluate((v: HTMLVideoElement) => v.currentTime),
   ).toBe(beforeMediaKey);
 
-  await expect(dialog.getByRole("button", { name: "Off" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "English" })).toBeVisible();
+  await expect(popup.getByRole("button", { name: "Off" })).toBeVisible();
   await expect(
-    dialog.getByRole("button", { name: "Português (BR)" }),
+    popup.getByRole("button", { name: "English", exact: true }),
+  ).toBeVisible();
+  await expect(
+    popup.getByRole("button", { name: "Português (BR)", exact: true }),
   ).toBeVisible();
   await expect(page.locator('[data-focus="subtitle-off"]')).toBeFocused();
 
-  await dialog.getByRole("button", { name: "English" }).click();
+  await popup.getByRole("button", { name: "English", exact: true }).click();
   await expect
     .poll(() =>
       page.evaluate(
@@ -177,8 +179,8 @@ test("captured subtitles start off and switch on demand", async ({ page }) => {
   );
   await subtitlesButton.click();
   await page
-    .getByRole("dialog", { name: "Subtitles" })
-    .getByRole("button", { name: "Português (BR)" })
+    .getByRole("region", { name: "Subtitles" })
+    .getByRole("button", { name: "Português (BR)", exact: true })
     .click();
   await expect
     .poll(() =>
@@ -211,7 +213,7 @@ test("captured subtitles start off and switch on demand", async ({ page }) => {
 
   await subtitlesButton.click();
   await page
-    .getByRole("dialog", { name: "Subtitles" })
+    .getByRole("region", { name: "Subtitles" })
     .getByRole("button", { name: "Off" })
     .click();
   expect(
@@ -231,9 +233,9 @@ test("captured subtitles start off and switch on demand", async ({ page }) => {
     .toEqual([englishUrl, portugueseUrl]);
 
   await subtitlesButton.click();
-  await expect(page.getByRole("dialog", { name: "Subtitles" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Subtitles" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Subtitles" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Subtitles" })).toHaveCount(0);
   await expect(page.locator(".player-page")).toBeVisible();
   await expect(page.locator('[data-focus="player-subtitles"]')).toBeFocused();
 });

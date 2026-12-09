@@ -13,6 +13,9 @@ const movie = {
 };
 test.beforeEach(async ({ page }) => {
   await asDirectHost(page);
+  await page.route("**/tv/opensubtitles/search", (route) =>
+    route.fulfill({ json: { results: [] } }),
+  );
   await page.route("**/tv/provider", (route) =>
     route.fulfill({ json: { accepted: true } }),
   );
@@ -143,12 +146,9 @@ test("OpenSubtitles works with no provider tracks and Off clears downloaded cues
   });
   await button.click();
   await expect(
-    page.getByText("No subtitles supplied for this video."),
+    page.getByRole("region", { name: "Subtitles", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Find on OpenSubtitles" }).click();
-  await page
-    .getByRole("button", { name: "Search subtitles", exact: true })
-    .click();
+
   await page.getByRole("button", { name: "English · Dune WEB" }).click();
   await expect(page.locator("video track")).toHaveAttribute(
     "label",
@@ -208,30 +208,19 @@ test("OpenSubtitles setup, empty results, errors and Back keep provider tracks",
   await page
     .getByRole("button", { name: "Subtitles, English", exact: true })
     .click();
-  await page.getByRole("button", { name: "Find on OpenSubtitles" }).click();
-  await page
-    .getByRole("button", { name: "Search subtitles", exact: true })
-    .click();
+
   await expect(page.getByRole("alert")).toContainText("setup required");
   await page
     .getByRole("button", { name: "OpenSubtitles setup", exact: true })
     .click();
   await page.getByLabel("API key", { exact: true }).fill("private-key");
-  await page.getByRole("button", { name: "Save OpenSubtitles setup" }).click();
-  await expect(page.getByLabel("API key", { exact: true })).toHaveCount(0);
   await page.route("**/tv/opensubtitles/search", (route) =>
     route.fulfill({ json: { results: [] } }),
   );
-  await page
-    .getByRole("button", { name: "Search subtitles", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Save OpenSubtitles setup" }).click();
   await expect(
     page.getByText("No subtitles found in this language."),
   ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("button", { name: "Find on OpenSubtitles" }),
-  ).toBeFocused();
   await expect(page.locator("video track")).toHaveAttribute("label", "English");
   await page.keyboard.press("Escape");
   await expect(
@@ -247,10 +236,7 @@ test("failed OpenSubtitles download preserves active provider cues and ignores l
     .getByRole("button", { name: "Subtitles, off", exact: true })
     .click();
   await page.getByRole("button", { name: "English", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Subtitles, English", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Find on OpenSubtitles" }).click();
+
   await page.route("**/tv/opensubtitles/search", (route) =>
     route.fulfill({
       json: { results: [{ fileId: 42, language: "en", label: "Dune WEB" }] },
@@ -260,7 +246,7 @@ test("failed OpenSubtitles download preserves active provider cues and ignores l
     route.fulfill({ json: { error: "OpenSubtitles download limit reached." } }),
   );
   await page
-    .getByRole("button", { name: "Search subtitles", exact: true })
+    .getByRole("button", { name: "Subtitles, English", exact: true })
     .click();
   await page.getByRole("button", { name: "English · Dune WEB" }).click();
   await expect(page.getByRole("alert")).toContainText("limit reached");
@@ -272,7 +258,7 @@ test("failed OpenSubtitles download preserves active provider cues and ignores l
   await expect(page.getByRole("alert")).toContainText("could not be loaded");
   await expect(page.locator("video track")).toHaveAttribute("label", "English");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Find on OpenSubtitles" }).click();
+
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -288,7 +274,7 @@ test("failed OpenSubtitles download preserves active provider cues and ignores l
       .catch(() => {});
   });
   await page
-    .getByRole("button", { name: "Search subtitles", exact: true })
+    .getByRole("button", { name: "Subtitles, English", exact: true })
     .click();
   await expect(
     page.getByText("Searching OpenSubtitles…", { exact: true }),
@@ -296,7 +282,7 @@ test("failed OpenSubtitles download preserves active provider cues and ignores l
   await page.keyboard.press("Escape");
   release();
   await expect(
-    page.getByRole("button", { name: "Find on OpenSubtitles" }),
+    page.getByRole("button", { name: "Subtitles, English" }),
   ).toBeFocused();
   await expect(page.getByText("en · Late result")).toHaveCount(0);
   await expect(page.locator("video track")).toHaveAttribute("label", "English");
@@ -307,10 +293,9 @@ test("subtitle language changes using remote keys", async ({ page }) => {
   await page
     .getByRole("button", { name: "Subtitles, off", exact: true })
     .click();
-  await page.getByRole("button", { name: "Find on OpenSubtitles" }).click();
-  // Wait for the menu's initial animation-frame focus before moving it.
+
   await expect(
-    page.getByRole("button", { name: "Search subtitles", exact: true }),
+    page.getByRole("button", { name: "Off", exact: true }),
   ).toBeFocused();
   await page
     .getByRole("button", { name: "Subtitle language, English" })
@@ -323,19 +308,14 @@ test("subtitle language changes using remote keys", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Magyar", exact: true }),
   ).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("button", { name: "Subtitle language, Magyar" }),
-  ).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(
-    page.getByRole("button", { name: "Search subtitles", exact: true }),
-  ).toBeFocused();
   await page.route("**/tv/opensubtitles/search", (route) => {
     expect(route.request().postDataJSON().language).toBe("hu");
     return route.fulfill({ json: { results: [] } });
   });
   await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Subtitle language, Magyar" }),
+  ).toBeFocused();
   await expect(
     page.getByText("No subtitles found in this language."),
   ).toBeVisible();
@@ -346,7 +326,7 @@ test("nested language and setup Back restore the search controls", async ({
 }) => {
   await open(page);
   await page.locator('[data-focus="player-subtitles"]').click();
-  await page.getByRole("button", { name: "Find on OpenSubtitles" }).click();
+
   await page.locator('[data-focus="opensubs-language"]').click();
   await page
     .getByRole("button", { name: "Português (Brasil)", exact: true })
@@ -364,7 +344,7 @@ test("nested language and setup Back restore the search controls", async ({
   await page.keyboard.press("Escape");
   await expect(page.locator('[data-focus="opensubs-setup"]')).toBeFocused();
   await expect(
-    page.getByRole("button", { name: "Search subtitles", exact: true }),
+    page.getByRole("heading", { name: "OpenSubtitles", exact: true }),
   ).toBeVisible();
 });
 
@@ -382,7 +362,7 @@ for (const [language, name] of [
     }, language);
     await open(page);
     await page.locator('[data-focus="player-subtitles"]').click();
-    await page.getByRole("button", { name: "Find on OpenSubtitles" }).click();
+
     await expect(
       page.locator('[data-focus="opensubs-language"]'),
     ).toHaveAccessibleName(`Subtitle language, ${name}`);
@@ -393,8 +373,7 @@ test("search and download keep focus usable and a failed file can be retried", a
   page,
 }) => {
   await open(page);
-  await page.locator('[data-focus="player-subtitles"]').click();
-  await page.getByRole("button", { name: "Find on OpenSubtitles" }).click();
+
   let finishSearch!: () => void;
   const search = new Promise<void>((resolve) => {
     finishSearch = resolve;
@@ -405,21 +384,32 @@ test("search and download keep focus usable and a failed file can be retried", a
       json: { results: [{ fileId: 42, language: "en", label: "Dune WEB" }] },
     });
   });
-  await page
-    .getByRole("button", { name: "Search subtitles", exact: true })
-    .click();
+  await page.locator('[data-focus="player-subtitles"]').click();
   await expect(
     page.getByText("Searching OpenSubtitles…", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Back to subtitles", exact: true }),
+    page.getByRole("button", { name: "Off", exact: true }),
   ).toBeFocused();
   finishSearch();
   const result = page.getByRole("button", {
     name: "English · Dune WEB",
     exact: true,
   });
-  await expect(result).toBeFocused();
+  await expect(result).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Off", exact: true }),
+  ).toBeFocused();
+  const builtIn = page.getByRole("button", { name: "English", exact: true });
+  expect(
+    await builtIn.evaluate((element) =>
+      Boolean(
+        element.compareDocumentPosition(
+          document.querySelector('[data-focus="opensubs-result-0"]')!,
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ),
+  ).toBe(true);
   let finishDownload!: () => void;
   const download = new Promise<void>((resolve) => {
     finishDownload = resolve;
@@ -432,9 +422,7 @@ test("search and download keep focus usable and a failed file can be retried", a
   await expect(
     page.getByText("Loading Dune WEB…", { exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Back to subtitles", exact: true }),
-  ).toBeFocused();
+  await expect(result).toBeFocused();
   finishDownload();
   await expect(page.getByRole("alert")).toContainText(
     "Download limit reached.",
@@ -476,6 +464,7 @@ test("focused subtitle rows keep readable text contrast", async ({ page }) => {
 test("long release labels stay inside their rows in a scrollable list", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
   const long = "Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.H.265.".repeat(6);
   await page.route("**/tv/opensubtitles/search", (route) =>
     route.fulfill({
@@ -490,17 +479,19 @@ test("long release labels stay inside their rows in a scrollable list", async ({
   );
   await open(page);
   await page.locator('[data-focus="player-subtitles"]').click();
-  await page.getByRole("button", { name: "Find on OpenSubtitles" }).click();
-  await page
-    .getByRole("button", { name: "Search subtitles", exact: true })
-    .click();
+
   const row = page.locator('[data-focus="opensubs-result-6"]');
+  await expect(row).toBeVisible();
   const bounds = await row.evaluate((element) => ({
     row: element.getBoundingClientRect().height,
     text: element.querySelector(".subtitle-row-copy")!.getBoundingClientRect()
       .height,
   }));
   expect(bounds.row).toBeGreaterThanOrEqual(bounds.text);
+  const popup = page.getByRole("region", { name: "Subtitles", exact: true });
+  const panel = await popup.boundingBox();
+  expect(panel!.x + panel!.width).toBeLessThanOrEqual(375);
+  expect(panel!.height).toBeLessThan(667 * 0.65);
 });
 
 test("restores the saved OpenSubtitles track when the same playback opens", async ({
@@ -647,8 +638,10 @@ test("opening the subtitle menu cancels a pending restore", async ({
   await searchStarted;
   await page.locator('[data-focus="player-subtitles"]').click();
   release();
-  await page.waitForTimeout(500);
-  expect(searches).toBe(1);
+  await expect(
+    page.getByRole("button", { name: "English · Dune WEB" }),
+  ).toBeVisible();
+  expect(searches).toBe(2);
   await expect(page.locator("video track")).toHaveCount(0);
   expect(
     await page.evaluate(async () => {

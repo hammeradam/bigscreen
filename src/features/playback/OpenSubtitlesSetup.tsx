@@ -3,9 +3,11 @@ import { Button } from "../../components/UI";
 import { openSubtitlesRequest } from "../../lib/openSubtitles";
 export function OpenSubtitlesSetup({
   onSaved,
+  onDisconnected,
   signal,
 }: {
   onSaved: () => void;
+  onDisconnected: () => void;
   signal: AbortSignal;
 }) {
   const [apiKey, setApiKey] = useState("");
@@ -83,7 +85,9 @@ export function OpenSubtitlesSetup({
           setBusy(true);
           try {
             await openSubtitlesRequest("disconnect", {}, signal);
+            if (signal.aborted) return;
             setMessage("OpenSubtitles disconnected.");
+            onDisconnected();
           } catch (error) {
             if (!signal.aborted) setMessage((error as Error).message);
           } finally {
