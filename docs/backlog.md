@@ -58,6 +58,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 34  | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
 | 35 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding. Identify affected dependency paths and resolve or document each finding. |
 | 36 | Validate playback provider switching, quality, and source recovery on the TV | S | Playback acceptance | [Playback options](completed-work.md#completed-playback-options-popup--2026-12-09) · [Source picker](completed-work.md#completed-playback-source-picker--2026-12-09) |
+| 37 | Implement the CineSphere visual overhaul | L | Design | [Proposed plan](superpowers/plans/2026-12-06-visual-overhaul.md) |
 
 
 
@@ -1039,6 +1040,19 @@ After two providers fail in the same recovery sequence, confirm earlier
 failures are labeled and focus starts on an untried source. Compare the
 resolution reported in Playback options with the rendered video in Auto and
 after a manual selection. Close with explicit TV and provider sign-off.
+
+### 37. CineSphere visual overhaul
+
+Plan recorded 2026-12-06. Begin with comparable fixture captures and a visual
+direction review, then implement the overlay, interaction and styling changes
+across TV, playback and phone. Done when the plan's visual and navigation
+criteria, automated checks and explicit device sign-off are recorded. The
+existing design iteration and acceptance items retain their own completion
+conditions. The [overhaul plan](superpowers/plans/2026-12-06-visual-overhaul.md)
+links six [phase briefs and their integration order](superpowers/plans/2026-12-06-visual-overhaul.md#delegation-and-integration).
+
+2026-12-13: merged the documentation branch into main. Reviewed the staged
+diff and ran `git diff --cached --check` with exit 0.
 
 ## Branch integration verification — 2026-11-25
 
