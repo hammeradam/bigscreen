@@ -74,7 +74,7 @@ test("Manage enters removal controls and Done restores the shelf card", async ({
   ).toBeDisabled();
   await expect(
     page.getByRole("heading", {
-      name: "Pick up where you left off",
+      name: "Continue Watching",
       exact: true,
     }),
   ).toBeInViewport({ ratio: 1 });

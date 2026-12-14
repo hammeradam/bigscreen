@@ -78,7 +78,9 @@ export function Card({
     : "";
   const metadata = progress
     ? `${episodeLabel}${progress.provider ? "Open player" : progress.duration > 0 ? `${Math.max(0, Math.ceil((progress.duration - progress.seconds) / 60))} min left` : "Resume playback"}`
-    : `${media.year} · ${media.type === "tv" ? "Series" : "Movie"}`;
+    : [media.year, media.type === "tv" ? "Series" : "Movie"]
+        .filter(Boolean)
+        .join(" · ");
   const metadataId = `${id}-metadata`;
   const savedId = `${id}-saved`;
   return (
@@ -96,6 +98,7 @@ export function Card({
     >
       <div className="card-art">
         <Artwork
+          className={wide && !media.backdrop ? "portrait-art" : ""}
           path={wide ? media.backdrop || media.poster : media.poster}
           alt={media.title}
         />
@@ -122,9 +125,11 @@ export function Card({
             </div>
           )}
       </div>
-      <span className="card-title">{media.title}</span>
-      <span className="card-meta" id={metadataId}>
-        {metadata}
+      <span className="card-caption">
+        <span className="card-title">{media.title}</span>
+        <span className="card-meta" id={metadataId}>
+          {metadata}
+        </span>
       </span>
     </button>
   );

@@ -3,6 +3,36 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## TV Home spotlight and Continue Watching — 2026-12-14
+
+- [x] Reviewed Home at `b67ad06` in a dedicated worktree. Initial
+  `git status --short` and `git diff` were clean. Compared normal, bright,
+  missing, poster-only and long-title fixture captures. The 75vh spotlight
+  remains 810px tall at 1080p. In matched captures the first poster starts
+  at y=795 instead of y=987. That exposes 285px of the 386px poster before
+  scrolling, up from 93px.
+- [x] Kept the selected page marked while remote focus moves. Clarified
+  Add and Remove and preserved pointer activation when Home is scrolled.
+  Resume cards show the title, episode, remaining time and amber progress
+  together when available. Portrait art stays intact on the right.
+- [x] Reviewed 1080p, 4K, larger text and 1440×1080 with the local capture
+  harness. `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts`
+  passed one capture test. Screenshots are local to the worktree under
+  `artifacts/home-pass/`. A luminance calculation against a white backdrop
+  at the right edge of the text column yielded 5.04:1 for metadata and
+  7.16:1 for synopsis text. The played and unplayed colors measured 3.84:1.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm test` (348 passed), `npm run build` (bundle-size advisory) and
+  `git diff --check` exited 0. `npm run test:browser -- --workers=5`
+  passed all 281 cases before the final portrait placement adjustment.
+- [x] `npm run test:browser -- --workers=6` passed all 281 cases on the
+  final implementation, including four Home regressions for focus, pointer
+  activation, progress visibility at both scales and backdrop failure.
+  Reviewed `git diff --cached` and ran `git diff --cached --check` (exit 0).
+
+No physical install or provider acceptance. The wider work remains in
+[backlog item 37](backlog.md#37-cinesphere-visual-overhaul).
+
 ## Completed playback options popup — 2026-12-09
 
 - [x] Replaced the top-right provider shortcut with a popup that shows the

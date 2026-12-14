@@ -92,7 +92,7 @@ export function ContinueWatching({
       aria-label="Continue Watching"
     >
       <div className="section-heading">
-        <h2>Pick up where you left off</h2>
+        <h2>Continue Watching</h2>
         <Button
           id="continue-manage"
           aria-label={

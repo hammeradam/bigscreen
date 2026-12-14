@@ -42,10 +42,6 @@
   background: var(--accent);
   border-color: var(--accent);
 }
-.header-tools .nav-active {
-  background: var(--accent-surface);
-  color: var(--accent);
-}
 .search-nav {
   background: #ffffff08;
   border-radius: 1.5rem;

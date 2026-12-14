@@ -1054,6 +1054,10 @@ links six [phase briefs and their integration order](superpowers/plans/2026-12-0
 2026-12-13: merged the documentation branch into main. Reviewed the staged
 diff and ran `git diff --cached --check` with exit 0.
 
+2026-12-14: The [TV Home pass](completed-work.md#tv-home-spotlight-and-continue-watching--2026-12-14)
+covers the spotlight, selected page marker and resume cards. The wider
+overhaul and physical acceptance remain open.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.
