@@ -84,6 +84,8 @@ export function Card({
   wide?: boolean;
   disabled?: boolean;
 }) {
+  const episodeTitle = progress?.episode?.title?.trim();
+  const episodeTitleId = `${id}-episode-title`;
   const episodeLabel = progress?.episode
     ? `S${progress.episode.season} · E${progress.episode.number} · `
     : "";
@@ -96,11 +98,11 @@ export function Card({
   const savedId = `${id}-saved`;
   return (
     <button
-      className={`media-card ${wide ? "wide" : ""}`}
+      className={`media-card ${wide ? "wide" : ""} ${episodeTitle ? "has-episode" : ""}`}
       disabled={disabled}
       data-focus={id}
       onClick={open}
-      aria-describedby={`${metadataId}${saved ? ` ${savedId}` : ""}`}
+      aria-describedby={`${episodeTitle ? `${episodeTitleId} ` : ""}${metadataId}${saved ? ` ${savedId}` : ""}`}
       aria-label={
         progress
           ? `Resume ${media.title}${progress.episode ? `, season ${progress.episode.season}, episode ${progress.episode.number}` : ""}`
@@ -113,6 +115,11 @@ export function Card({
           fallbackPath={wide ? media.poster : undefined}
           alt={media.title}
         />
+        {progress && (
+          <span className="resume-play" aria-hidden="true">
+            <Play size={24} fill="currentColor" />
+          </span>
+        )}
         {saved && (
           <span className="saved-badge" id={savedId}>
             <BookmarkCheck size={22} aria-hidden="true" />
@@ -133,6 +140,11 @@ export function Card({
       </div>
       <span className="card-caption">
         <span className="card-title">{media.title}</span>
+        {episodeTitle && (
+          <span className="card-episode-title" id={episodeTitleId}>
+            {episodeTitle}
+          </span>
+        )}
         <span className="card-meta" id={metadataId}>
           {metadata}
         </span>

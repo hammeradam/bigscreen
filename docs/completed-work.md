@@ -3,6 +3,25 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Smarter Continue Watching — 2026-12-15
+
+- [x] Added the saved episode name below the series title, retaining season,
+  episode and remaining time. Long names truncate on one line while the
+  accessible description contains the full name. Missing names omit the extra row.
+- [x] Added an amber play cue on focused resume cards. Movie captions, saved
+  playback positions, zoom-only focus and management actions remain intact.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format` and
+  `git diff --check` passed. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 --output=/tmp/cinesphere-smarter-continue continue-watching home-spotlight remember-place viewing-flows`
+  passed 29 existing checks. Two new checks exposed nondeterministic test seed
+  ordering. A captured seed timestamp corrected their ordering.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=2 --output=/tmp/cinesphere-smarter-continue-retry continue-watching`
+  passed all nine resume tests, including long/missing episode names, accessible
+  descriptions, play cue focus, and caption/progress separation at 1080p and 4K.
+- [x] `npm run test:browser -- --config artifacts/continue-pass/playwright.config.ts`
+  passed both local large-text screenshot checks. Reviewed the movie, named
+  episode and missing-name cards at 1080p and 4K. Physical TV acceptance remains open.
+
 ## Details labels and season selector — 2026-12-15
 
 - [x] Kept the rating star and numeric score, removed the denominator, source

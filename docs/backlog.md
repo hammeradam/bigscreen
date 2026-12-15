@@ -1097,6 +1097,21 @@ groups title facts, improves synopsis and credits, and brings season controls be
 The [Details label and season selector correction](completed-work.md#details-labels-and-season-selector--2026-12-15)
 simplifies the rating and lets season controls fill the available width.
 
+The [smarter Continue Watching update](completed-work.md#smarter-continue-watching--2026-12-15)
+adds episode names and a focused play cue while preserving saved progress.
+
+2026-12-15 · Catalog skeleton loading (in progress)
+
+- [x] Review catalog loading states and card geometry.
+- [ ] Reserve artwork and caption space with noninteractive skeletons.
+- [ ] Verify delayed responses, focus, errors and TV layouts, then archive evidence.
+
+Remaining original UI list items after the current Continue Watching and loading work
+
+- Cinematic page transitions between Home and Details, preserving focus.
+- Personalized shelves with Because You Watched, Recently Added and Top Rated.
+- Redesigned search with trending titles before typing and more prominent results.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.

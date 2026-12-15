@@ -264,3 +264,75 @@ test("long Continue Watching feedback wraps and keeps Undo reachable", async ({
     page.locator('[data-focus="remove-movie:693134"]'),
   ).toBeFocused();
 });
+
+for (const scale of [1, 2]) {
+  test(`Continue Watching shows episode names and a focused play cue at ${scale}×`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920 * scale, height: 1080 * scale });
+    await page.route("https://image.tmdb.org/**", (route) => route.abort());
+    await page.goto("/");
+    await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+    const media = catalog.find((item) => item.id === 100088)!;
+    const episode = {
+      ...demoEpisodes[0],
+      title: "When You’re Lost in the Darkness — a very long episode name",
+    };
+    await page.evaluate(
+      async ({ media, episode }) => {
+        const { storage } = await import("/src/lib/" + "storage.ts");
+        await storage.setPreferences({
+          ...(await storage.preferences()),
+          largeText: true,
+        });
+        const now = Date.now();
+        for (let number = 1; number <= 2; number++) {
+          await storage.setProgress({
+            key: `tv:${media.id}:1:${number}`,
+            media,
+            episode: {
+              ...episode,
+              number,
+              title: number === 1 ? episode.title : "",
+            },
+            seconds: 1800,
+            duration: 7200,
+            updatedAt: now - number,
+          });
+        }
+      },
+      { media, episode },
+    );
+    await page.reload();
+    const named = page.locator('[data-focus="continue-tv:100088:1:1"]');
+    const unnamed = page.locator('[data-focus="continue-tv:100088:1:2"]');
+    await expect(named.locator(".card-episode-title")).toHaveText(
+      episode.title,
+    );
+    await expect(named).toHaveAccessibleDescription(
+      `${episode.title} S1 · E1 · 90 min left`,
+    );
+    await expect(unnamed.locator(".card-episode-title")).toHaveCount(0);
+    await expect(unnamed.locator(".card-meta")).toHaveText(
+      "S1 · E2 · 90 min left",
+    );
+    await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(named).toBeFocused();
+    await expect(named.locator(".resume-play")).toHaveCSS("opacity", "1");
+    await expect(unnamed.locator(".resume-play")).toHaveCSS("opacity", "0");
+    const title = (await named.locator(".card-title").boundingBox())!;
+    const name = (await named.locator(".card-episode-title").boundingBox())!;
+    const meta = (await named.locator(".card-meta").boundingBox())!;
+    const progress = (await named.locator(".card-progress").boundingBox())!;
+    const play = (await named.locator(".resume-play").boundingBox())!;
+    expect(play.y + play.height).toBeLessThan(title.y);
+    expect(title.y + title.height).toBeLessThan(name.y);
+    expect(name.y + name.height).toBeLessThan(meta.y);
+    expect(meta.y + meta.height).toBeLessThan(progress.y);
+    await page.keyboard.press("ArrowRight");
+    await expect(unnamed).toBeFocused();
+    await expect(named.locator(".resume-play")).toHaveCSS("opacity", "0");
+    await expect(unnamed.locator(".resume-play")).toHaveCSS("opacity", "1");
+  });
+}
