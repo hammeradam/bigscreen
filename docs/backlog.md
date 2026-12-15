@@ -1088,6 +1088,9 @@ adds restrained motion while preserving navigation geometry.
 The [zoom-only focus correction](completed-work.md#zoom-only-focus-and-search-captions--2026-12-15)
 removes card lift and restores search captions below artwork.
 
+The [cleaner header update](completed-work.md#cleaner-header--2026-12-15)
+centers navigation and simplifies the utility controls.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.

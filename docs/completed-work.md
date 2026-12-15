@@ -3,6 +3,23 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Cleaner header — 2026-12-15
+
+- [x] Removed the technical TMDB label, aligned Search and Settings as matching
+  icon buttons, and centered main navigation independently of the side controls.
+  Preserved accessible names, current-page markers and remote focus clearance.
+- [x] Narrow windows at 1100px or below place navigation on a second row.
+  Reviewed 1080p and 900px screenshots with larger text. Local checks also
+  verified 4K layout, no button overlap, centered navigation, matching utility
+  button dimensions and Search-to-Settings remote focus.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`
+  and `git diff --check` passed. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 ui-refinement app remember-place couch-remote`
+  passed all 40 tests.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts cleaner-header.spec.ts`
+  passed all three local layout and screenshot checks. Physical TV acceptance
+  remains open.
+
 ## Zoom-only focus and search captions — 2026-12-15
 
 - [x] Removed card and caption lift. Focus retains the 2.5% image zoom.

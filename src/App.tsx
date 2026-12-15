@@ -547,18 +547,14 @@ export default function App() {
             ))}
           </nav>
           <div className="header-tools">
-            <span className="catalog-status">
-              <i />
-              TMDB
-            </span>
             <Button
               id="nav-search"
-              className={`search-nav ${route.page === "search" ? "nav-active" : ""}`}
+              className={`icon-button ${route.page === "search" ? "nav-active" : ""}`}
               onClick={() => tab("search")}
               aria-label="Search"
               aria-current={route.page === "search" ? "page" : undefined}
             >
-              <SearchIcon /> Search
+              <SearchIcon aria-hidden="true" />
             </Button>
             <Button
               id="nav-settings"
@@ -567,7 +563,7 @@ export default function App() {
               aria-label="Settings"
               aria-current={route.page === "settings" ? "page" : undefined}
             >
-              <Settings2 />
+              <Settings2 aria-hidden="true" />
             </Button>
           </div>
         </header>
