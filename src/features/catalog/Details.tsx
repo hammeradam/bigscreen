@@ -143,7 +143,9 @@ export function Details({
                 </span>
               )}
               {details.certification && (
-                <span className="badge">{details.certification}</span>
+                <span>
+                  <span className="badge">{details.certification}</span>
+                </span>
               )}
             </div>
           ) : null}
@@ -209,6 +211,14 @@ export function Details({
                   ? "Mark unwatched"
                   : "Mark as watched"}
               </Button>
+            )}
+            {details.type === "tv" && !episodeError && (
+              <ShowSeasonActions
+                key={`${media.id}:${season}`}
+                media={details}
+                episodes={episodes}
+                seasonName={selectedSeason.name}
+              />
             )}
             {latest && (
               <Button
@@ -388,13 +398,6 @@ export function Details({
                   ? "Try another season or return later."
                   : "Connect TMDB in Settings for full season and episode information."}
               </Empty>
-            )}
-            {!episodeError && (
-              <ShowSeasonActions
-                key={`${media.id}:${season}`}
-                media={details}
-                episodes={episodes}
-              />
             )}
           </section>
         )}

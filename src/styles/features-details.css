@@ -161,16 +161,14 @@
   margin-left: var(--space-sm);
 }
 .season-actions {
-  margin-top: var(--space-md);
-  padding-top: var(--space-md);
-  border-top: var(--border-thin) solid var(--border-subtle);
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-md);
 }
 .season-actions .button {
-  margin: 0 var(--space-md) var(--space-md) 0;
-  max-width: calc(100% - var(--space-md));
+  margin: 0;
+  width: 100%;
   white-space: normal;
   font-size: var(--font-label);
 }
@@ -244,4 +242,22 @@
 }
 .episode-meta {
   line-height: 1.5;
+}
+
+.season-popup-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  margin-bottom: var(--space-xl);
+}
+.season-popup-heading p {
+  color: var(--text-secondary);
+}
+.details-page .modal-scrim {
+  position: fixed;
+  margin: 0;
+}
+.details-page .modal {
+  width: min(36rem, 90vw);
 }

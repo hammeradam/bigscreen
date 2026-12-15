@@ -3,6 +3,22 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Details season action popup — 2026-12-15
+
+- [x] Nested the certification badge so its border excludes the metadata separator.
+  Moved season history controls into a dialog opened by a three-dot button
+  beside the main title actions. The popup identifies the selected season.
+- [x] Verified watched history, Undo, unaired episode exclusion, remote navigation,
+  Escape dismissal, close button and focus restoration at 1920px and 900px
+  with larger text. Reviewed the local popup screenshot.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm test` passed 348 tests. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 details-layout couch-remote show-tracking catalog-polish`
+  passed all 19 relevant browser tests.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts season-popup.spec.ts`
+  passed the local screenshot check. Physical TV acceptance remains open.
+
 ## Featured title logos — 2026-12-15
 
 - [x] Home displays the featured title's logo in the catalog language, with

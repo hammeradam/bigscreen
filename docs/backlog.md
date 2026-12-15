@@ -1064,6 +1064,9 @@ restores the full spotlight and fills resume cards with landscape artwork.
 The [featured title logo update](completed-work.md#featured-title-logos--2026-12-15)
 keeps the spotlight title readable while artwork loads.
 
+The [Details season action popup](completed-work.md#details-season-action-popup--2026-12-15)
+moves bulk history controls beside the title actions and corrects certification borders.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.

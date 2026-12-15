@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 
 for (const width of [1920, 900]) {
-  test(`season actions clear the episode focus area at ${width}px`, async ({
+  test(`season actions open in a popup with larger text at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 1080 });
@@ -56,26 +56,29 @@ for (const width of [1920, 900]) {
       exact: true,
     });
 
-    const expectClearance = async () => {
-      const card = (await firstEpisode.boundingBox())!;
-      for (const action of await watch.or(unwatch).or(undo).all()) {
-        const bounds = (await action.boundingBox())!;
-        // The button outline reaches 9px and the artwork ring reaches 6px.
-        expect(bounds.y - (card.y + card.height)).toBeGreaterThan(15);
-        expect(bounds.x + bounds.width).toBeLessThan(width);
-      }
-    };
-
-    await expect(firstEpisode).toBeVisible();
-    await expectClearance();
-    await watch.focus();
-    await page.keyboard.press("ArrowUp");
-    await expect(firstEpisode).toBeFocused();
+    const trigger = page.getByRole("button", {
+      name: "Season actions",
+      exact: true,
+    });
+    const dialog = page.getByRole("dialog", { name: "Season actions" });
+    await expect(watch).toHaveCount(0);
+    await trigger.click();
+    await expect(dialog).toBeVisible();
+    await expect(watch).toBeFocused();
+    for (const action of [watch, unwatch]) {
+      await expect(action).toBeInViewport({ ratio: 1 });
+    }
     await watch.click();
     await expect(undo).toBeVisible();
     await expect(firstEpisode).toHaveAccessibleDescription("60 min · Watched");
-    await expectClearance();
     await undo.click();
     await expect(firstEpisode).toHaveAccessibleDescription("60 min");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(firstEpisode).toBeVisible();
+    await trigger.click();
+    await page.getByRole("button", { name: "Close season actions" }).click();
+    await expect(trigger).toBeFocused();
   });
 }
