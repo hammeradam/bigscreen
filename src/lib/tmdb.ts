@@ -211,6 +211,16 @@ export class CatalogClient {
       more: page < Math.min(data.total_pages, 500),
     };
   }
+  // Optional artwork should never raise a connection banner over a usable shelf.
+  async backdrop(type: MediaType, id: number, signal: AbortSignal) {
+    return catalogRequest(
+      this.preferences,
+      `/${type}/${id}`,
+      (value) => catalogMediaSchema.parse(value).backdrop_path,
+      {},
+      signal,
+    );
+  }
   async details(media: Media, options: CatalogRequest = {}): Promise<Media> {
     const data = await this.get(
       `/${media.type}/${media.id}`,

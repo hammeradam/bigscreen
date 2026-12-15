@@ -22,12 +22,14 @@ export function Button({
 }
 export function Artwork({
   path,
+  fallbackPath,
   alt,
   className = "",
   size = "w500",
   eager = false,
 }: {
   path?: string | null;
+  fallbackPath?: string | null;
   alt: string;
   className?: string;
   size?: string;
@@ -35,6 +37,17 @@ export function Artwork({
 }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [path]);
+  if ((!path || failed) && fallbackPath && fallbackPath !== path) {
+    return (
+      <Artwork
+        path={fallbackPath}
+        alt={alt}
+        className={className}
+        size={size}
+        eager={eager}
+      />
+    );
+  }
   return (
     <div className={`artwork ${className}`}>
       {path && !failed ? (
@@ -98,8 +111,8 @@ export function Card({
     >
       <div className="card-art">
         <Artwork
-          className={wide && !media.backdrop ? "portrait-art" : ""}
-          path={wide ? media.backdrop || media.poster : media.poster}
+          path={wide ? media.backdrop : media.poster}
+          fallbackPath={wide ? media.poster : undefined}
           alt={media.title}
         />
         {revealTitleOnFocus && (

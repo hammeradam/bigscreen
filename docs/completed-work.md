@@ -3,7 +3,38 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Home artwork follow-up — 2026-12-15
+
+- [x] Compared the supplied screenshot and the sample records with
+  `git show b67ad06:src/styles/features-shell.css`. Only Dune had a saved
+  backdrop. The other three samples used the masked poster treatment.
+- [x] Restored the unobstructed 75vh spotlight and 24% bottom fade.
+  The shelf starts below the artwork. One Down press reveals the focused
+  card with its caption and progress at 1080p and 4K.
+- [x] Replaced the side mask with full-width artwork. A visible card without
+  a saved backdrop or episode still requests a landscape image from the
+  catalog. The poster covers the card if the lookup or image fails.
+  The lookup leaves saved progress unchanged.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts lazy-art.spec.ts artwork.spec.ts`
+  passed two local checks. Reviewed the four-sample screenshots and checked
+  that three offscreen episodes shared one request when scrolled into view.
+  The Brave window was unavailable for a live recheck (`cgWindowNotFound`).
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm test` (348 passed), `npm run build` (bundle-size warning) and
+  `git diff --check` exited 0. An initial lint run caught an incomplete
+  query key dependency. The first mocked backdrop response lacked the title
+  required by the catalog schema. Both checks passed after correction.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=5`
+  passed all 283 tests, including six Home layout and artwork checks.
+  Reviewed `git diff --cached` and ran `git diff --cached --check` (exit 0).
+
+No physical TV or provider sign-off. The broader design work stays in
+[backlog item 37](backlog.md#37-cinesphere-visual-overhaul).
+
 ## TV Home spotlight and Continue Watching — 2026-12-14
+
+The [2026-12-15 artwork follow-up](#home-artwork-follow-up--2026-12-15)
+supersedes the shelf overlap and right-aligned poster treatment below.
 
 - [x] Reviewed Home at `b67ad06` in a dedicated worktree. Initial
   `git status --short` and `git diff` were clean. Compared normal, bright,

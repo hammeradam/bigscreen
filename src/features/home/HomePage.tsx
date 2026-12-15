@@ -177,6 +177,7 @@ export function HomePage({
           <div className="home-shelves">
             <FollowedShows client={client} open={open} />
             <ContinueWatching
+              client={client}
               items={inProgress}
               resume={(entry) => resume(entry.media, entry.episode)}
               removeProgress={removeProgress}

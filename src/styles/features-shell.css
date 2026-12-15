@@ -197,14 +197,10 @@
 .filter-row::-webkit-scrollbar {
   display: none;
 }
-.home-page {
-  /* Bring the first row into the backdrop fade without covering the actions. */
-  --shelf-overlap: 7.5rem;
-}
 .hero {
   min-height: 75vh;
   display: grid;
-  grid-template-columns: minmax(0, 49%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
   position: relative;
 }
 .hero-background,
@@ -227,11 +223,11 @@
 .hero-poster {
   position: absolute;
   z-index: 1;
-  height: 65%;
+  height: 86%;
   max-width: 40%;
   object-fit: contain;
   left: 73%;
-  top: 39%;
+  top: 50%;
   transform: translate(-50%, -50%);
   border-radius: var(--radius-control);
   box-shadow: 0 1rem 3rem #0008;
@@ -241,23 +237,17 @@
     linear-gradient(
       90deg,
       #080e14f5 0%,
-      #080e14db 30%,
-      #080e14c2 45%,
-      #080e1429 64%,
+      #080e14d6 32%,
+      #080e14b8 43%,
+      #080e1429 62%,
       transparent 78%
     ),
-    linear-gradient(
-      0deg,
-      var(--surface-canvas) 2%,
-      #080e14d9 22%,
-      transparent 42%
-    );
+    linear-gradient(0deg, var(--surface-canvas), transparent 24%);
 }
 .hero-content {
   position: relative;
-  align-self: center;
-  padding: var(--space-3xl) var(--page-gutter)
-    calc(var(--shelf-overlap) + var(--space-4xl));
+  align-self: end;
+  padding: var(--space-5xl) var(--page-gutter) var(--space-2xl);
   min-width: 0;
 }
 .eyebrow {
@@ -331,7 +321,7 @@
   margin-right: var(--space-lg);
 }
 .home-shelves {
-  margin-top: calc(-1 * var(--shelf-overlap));
+  margin-top: var(--space-sm);
   position: relative;
   padding-bottom: var(--space-2xl);
 }

@@ -1,9 +1,9 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
-import { catalog } from "../fixtures/catalog";
+import { catalog, demoEpisodes } from "../fixtures/catalog";
 
 for (const scale of [1, 2]) {
-  test(`Home keeps the resume caption and progress visible at ${scale}×`, async ({
+  test(`Home preserves the full spotlight and reveals resume progress on Down at ${scale}×`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1920 * scale, height: 1080 * scale });
@@ -30,6 +30,15 @@ for (const scale of [1, 2]) {
     const card = page.getByRole("button", {
       name: `Resume ${catalog[4].title}`,
     });
+    const hero = await page.locator(".hero").boundingBox();
+    const shelf = await page.locator(".continue-shelf").boundingBox();
+    expect(hero!.height).toBeCloseTo(810 * scale, 0);
+    expect(shelf!.y).toBeGreaterThanOrEqual(hero!.y + hero!.height);
+    await expect(
+      page.getByRole("heading", { name: "Continue Watching" }),
+    ).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("ArrowDown");
+    await expect(card).toBeFocused();
     await expect(card).toBeInViewport({ ratio: 1 });
     await expect(card.locator(".card-meta")).toHaveText("90 min left");
     const title = await card.locator(".card-title").boundingBox();
@@ -39,8 +48,6 @@ for (const scale of [1, 2]) {
     expect(title!.y + title!.height).toBeLessThan(meta!.y);
     expect(meta!.y + meta!.height).toBeLessThan(track!.y);
     expect(fill!.width / track!.width).toBeCloseTo(0.25);
-    await page.keyboard.press("ArrowDown");
-    await expect(card).toBeFocused();
     await page.keyboard.press("ArrowUp");
     await expect(explore).toBeFocused();
   });
@@ -61,9 +68,8 @@ test("a failed backdrop falls back to a contained poster without hiding the shel
   const poster = page.locator(".hero-poster");
   await expect(poster).toHaveCSS("object-fit", "contain");
   await expect(poster).toBeInViewport({ ratio: 1 });
-  await expect(page.locator(".shelf .card-art").first()).toBeInViewport({
-    ratio: 0.6,
-  });
+  expect((await poster.boundingBox())!.height).toBeGreaterThan(680);
+  await expect(page.locator(".shelf .card-art").first()).toBeInViewport();
   const actions = await page.locator(".hero .actions").boundingBox();
   const shelf = await page.locator(".shelf").first().boundingBox();
   expect(actions!.y + actions!.height).toBeLessThan(shelf!.y);
@@ -83,4 +89,116 @@ test("a pointer can save from a scrolled spotlight and the remote can remove", a
   await expect(save).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(save).toHaveAccessibleName("Add to My List");
+});
+
+test("resume artwork uses stored landscapes, fetches missing ones and keeps a full-width poster on failure", async ({
+  page,
+}) => {
+  const lookups: string[] = [];
+  await page.route(
+    /https:\/\/api\.themoviedb\.org\/3\/(movie|tv)\/\d+\?/,
+    (route) => {
+      const path = new URL(route.request().url()).pathname;
+      lookups.push(path);
+      if (path === "/3/movie/122")
+        return route.fulfill({ status: 503, json: {} });
+      return route.fulfill({
+        json: {
+          id: 157336,
+          title: "Interstellar",
+          backdrop_path: "/space.jpg",
+        },
+      });
+    },
+  );
+  await page.route("https://image.tmdb.org/**", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="750"><rect width="100%" height="100%" fill="white"/></svg>',
+    }),
+  );
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await page.evaluate(
+    async ({ movies, episode }) => {
+      const { storage } = await import("/src/lib/" + "storage.ts");
+      for (const [index, media] of movies.entries()) {
+        await storage.setProgress({
+          key: media.type === "tv" ? `tv:${media.id}:1:2` : `movie:${media.id}`,
+          media,
+          episode: media.type === "tv" ? episode : undefined,
+          seconds: 900,
+          duration: 5400,
+          updatedAt: Date.now() - index * 1000,
+        });
+      }
+    },
+    {
+      movies: [catalog[0], catalog[11], catalog[4], catalog[2]],
+      episode: { ...demoEpisodes[1], still: "/episode.jpg" },
+    },
+  );
+  await page.reload();
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  const images = page.locator(".continue-item .artwork img");
+  await expect(images).toHaveCount(4);
+  await expect(images.nth(0)).toHaveAttribute(
+    "src",
+    new RegExp(catalog[0].backdrop! + "$"),
+  );
+  await expect(images.nth(1)).toHaveAttribute("src", /\/episode\.jpg$/);
+  await expect(images.nth(3)).toHaveAttribute("src", /\/space\.jpg$/);
+  await expect
+    .poll(() => lookups.slice().sort())
+    .toEqual(["/3/movie/122", "/3/movie/157336"]);
+  await expect(images.nth(2)).toHaveAttribute(
+    "src",
+    new RegExp(catalog[4].poster! + "$"),
+  );
+  for (const image of await images.all()) {
+    await expect(image).toHaveCSS("object-fit", "cover");
+    await expect(image).toHaveCSS("mask-image", "none");
+  }
+  await expect(page.locator(".recovery-banner")).toHaveCount(0);
+  await expect(
+    page.locator(".continue-item .media-card").first(),
+  ).toBeFocused();
+});
+
+test("a broken resume backdrop falls back to the poster without affecting progress", async ({
+  page,
+}) => {
+  await page.route("https://image.tmdb.org/**", (route) =>
+    route.request().url().endsWith("/broken.jpg")
+      ? route.abort()
+      : route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="750"/>',
+        }),
+  );
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await page.evaluate(
+    async (media) => {
+      const { storage } = await import("/src/lib/" + "storage.ts");
+      await storage.setProgress({
+        key: `movie:${media.id}`,
+        media,
+        seconds: 900,
+        duration: 5400,
+        updatedAt: Date.now(),
+      });
+    },
+    { ...catalog[0], backdrop: "/broken.jpg" },
+  );
+  await page.reload();
+  const card = page.getByRole("button", { name: "Resume Dune: Part Two" });
+  await card.focus();
+  await expect(card.locator("img")).toHaveAttribute(
+    "src",
+    `https://image.tmdb.org/t/p/w500${catalog[0].poster}`,
+  );
+  await expect(card).toHaveAccessibleDescription("75 min left");
+  await expect(card).toBeFocused();
 });

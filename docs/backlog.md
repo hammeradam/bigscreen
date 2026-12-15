@@ -1058,6 +1058,9 @@ diff and ran `git diff --cached --check` with exit 0.
 covers the spotlight, selected page marker and resume cards. The wider
 overhaul and physical acceptance remain open.
 
+2026-12-15: The [Home artwork follow-up](completed-work.md#home-artwork-follow-up--2026-12-15)
+restores the full spotlight and fills resume cards with landscape artwork.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.

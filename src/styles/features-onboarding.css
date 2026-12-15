@@ -190,11 +190,9 @@
 .continue-item .wide.media-card {
   width: 100%;
 }
-/* Keep portrait artwork intact on the right, clear of the resume text. */
-.continue-item .portrait-art img {
-  object-position: right center;
-  -webkit-mask-image: linear-gradient(90deg, transparent 62%, #000 78%);
-  mask-image: linear-gradient(90deg, transparent 62%, #000 78%);
+.continue-item .artwork img {
+  object-fit: cover;
+  object-position: center 35%;
 }
 .continue-item .card-caption {
   position: absolute;

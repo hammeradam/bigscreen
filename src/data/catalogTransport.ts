@@ -1,7 +1,7 @@
 import { CatalogError, announceFailure } from "../lib/catalogRecovery";
 const base = "https://api.themoviedb.org/3";
 export async function catalogRequest<T>(
-  connection: { token: string; language: string; owner: object },
+  connection: { token: string; language: string; owner?: object },
   path: string,
   decode: (value: unknown) => T,
   params: Record<string, string> = {},
@@ -54,11 +54,12 @@ export async function catalogRequest<T>(
         "TMDB returned unreadable catalog information. Please try again.",
       );
     }
-    window.dispatchEvent(
-      new CustomEvent("catalog-success", {
-        detail: { client: connection.owner, path },
-      }),
-    );
+    if (connection.owner)
+      window.dispatchEvent(
+        new CustomEvent("catalog-success", {
+          detail: { client: connection.owner, path },
+        }),
+      );
     return result;
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -70,7 +71,7 @@ export async function catalogRequest<T>(
             "Couldn’t reach TMDB. Check your internet connection and try again.",
           );
     failure.path = path;
-    announceFailure(failure, connection.owner);
+    if (connection.owner) announceFailure(failure, connection.owner);
     throw failure;
   } finally {
     window.clearTimeout(timer);
