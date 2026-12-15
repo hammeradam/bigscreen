@@ -3,6 +3,21 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Details title logos — 2026-12-15
+
+- [x] Extracted Home's title artwork into MediaTitle and reused it on Details.
+  The two views share logo caching, localized lookup, accessible headings
+  and readable text while artwork is unavailable or fails.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm test` passed 348 tests. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 home-spotlight details-layout catalog-polish viewing-flows`
+  passed all 22 tests, including Home-to-Details artwork, failed-image fallback
+  and Play focus.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts details-logo.spec.ts`
+  passed both local 1080p and 4K checks with mocked catalog data and the Dune logo.
+  Reviewed the Details screenshot. Physical TV acceptance remains open.
+
 ## Popover content width — 2026-12-15
 
 - [x] Replaced the fixed 22rem width with max-content, retaining viewport bounds.

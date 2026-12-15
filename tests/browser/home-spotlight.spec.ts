@@ -240,6 +240,16 @@ test("the spotlight prefers a localized logo and keeps its accessible title and 
   await expect(heading.locator(".spotlight-logo")).toBeInViewport({ ratio: 1 });
   await expect(heading).toHaveText("");
   await expect(explore).toBeFocused();
+  await explore.click();
+  const detailsTitle = page.locator(".detail-hero").getByRole("heading", {
+    name: catalog[0].title,
+    level: 1,
+  });
+  await expect(detailsTitle.locator(".spotlight-logo")).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(detailsTitle).toHaveText("");
+  await expect(page.locator('[data-focus="details-play"]')).toBeFocused();
 });
 
 test("a broken spotlight logo leaves the text title visible", async ({
@@ -258,4 +268,8 @@ test("a broken spotlight logo leaves the text title visible", async ({
   await failed;
   await expect(page.locator(".hero h1")).toHaveText(catalog[0].title);
   await expect(page.locator(".spotlight-logo")).toBeHidden();
+  await page.locator('[data-focus="hero-details"]').click();
+  await expect(page.locator(".detail-hero h1")).toHaveText(catalog[0].title);
+  await expect(page.locator(".spotlight-logo")).toBeHidden();
+  await expect(page.locator('[data-focus="details-play"]')).toBeFocused();
 });

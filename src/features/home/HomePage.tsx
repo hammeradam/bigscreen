@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { MediaTitle } from "../../components/MediaTitle";
 import { FollowedShows } from "../shows/FollowedShows";
 import type { CatalogClient } from "../../lib/tmdb";
 import { ShowReminders } from "../shows/ShowReminders";
@@ -12,42 +12,6 @@ import { formatRuntime } from "../../lib/media";
 import { Brand } from "../../components/Brand";
 import { Button, Card, Empty, Loading, Shelf } from "../../components/UI";
 import { ContinueWatching } from "../library/ContinueWatching";
-
-function SpotlightTitle({
-  client,
-  media,
-}: {
-  client: CatalogClient;
-  media: Media;
-}) {
-  const { type, id, title } = media;
-  const { data } = useQuery({
-    queryKey: ["spotlight-logo", client.scope, client.language, type, id],
-    queryFn: ({ signal }) => client.titleLogo(type, id, signal),
-    enabled: client.live && !media.logo,
-    staleTime: 60 * 60 * 1000,
-    retry: false,
-  });
-  const src = image(media.logo || data);
-  const [loaded, setLoaded] = useState<string>();
-  const ready = src && loaded === src;
-  return (
-    <h1 aria-label={title}>
-      {!ready && title}
-      {src && (
-        <img
-          key={src}
-          className="spotlight-logo"
-          src={src}
-          alt=""
-          hidden={!ready}
-          onLoad={() => setLoaded(src)}
-          onError={() => setLoaded(undefined)}
-        />
-      )}
-    </h1>
-  );
-}
 
 function SpotlightArt({ media }: { media: Media }) {
   const [backdropFailed, setBackdropFailed] = useState(false);
@@ -162,7 +126,7 @@ export function HomePage({
             <div className="hero-shade" />
             <div className="hero-content">
               <div className="eyebrow featured-label">TONIGHT’S SPOTLIGHT</div>
-              <SpotlightTitle client={client} media={hero} />
+              <MediaTitle client={client} media={hero} />
               <div className="metadata">
                 {!!hero.rating && (
                   <span

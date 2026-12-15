@@ -1076,6 +1076,9 @@ simplifies the menu rows, labels and focus treatment.
 The [popover content width correction](completed-work.md#popover-content-width--2026-12-15)
 removes the fixed panel width.
 
+The [Details title logo update](completed-work.md#details-title-logos--2026-12-15)
+shares Home's logo treatment with the Details heading.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.

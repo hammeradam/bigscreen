@@ -1,3 +1,4 @@
+import { MediaTitle } from "../../components/MediaTitle";
 import { episodeHistoryQuery } from "../shows/historyQueries";
 import { ShowSeasonActions } from "../shows/ShowSeasonActions";
 import { ShowTracking } from "../shows/ShowTracking";
@@ -129,7 +130,7 @@ export function Details({
               ? "THE MOVIE COLLECTION"
               : "A SERIES WORTH STAYING FOR"}
           </div>
-          <h1>{details.title}</h1>
+          <MediaTitle client={client} media={details} />
           {details.year ||
           genres ||
           details.runtime ||
