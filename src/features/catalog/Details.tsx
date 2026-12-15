@@ -124,11 +124,6 @@ export function Details({
           <ArrowLeft /> Back
         </Button>
         <section className="detail-hero">
-          <div className="eyebrow">
-            {details.type === "movie"
-              ? "THE MOVIE COLLECTION"
-              : "A SERIES WORTH STAYING FOR"}
-          </div>
           <h1>{details.title}</h1>
           {details.year ||
           genres ||

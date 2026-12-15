@@ -3,6 +3,14 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Completed detail-page label removal — 2026-12-15
+
+- [x] Removed the eyebrow above movie and series detail titles, including
+  “THE MOVIE COLLECTION” and “A SERIES WORTH STAYING FOR”.
+- [x] `npm run check:types`, `npm run lint`, and `npm run check:format`
+  each exited 0; Prettier reported all matched files formatted correctly.
+- [x] Reviewed the diff and ran `git diff --check` (exit 0).
+
 ## Completed playback options popup — 2026-12-09
 
 - [x] Replaced the top-right provider shortcut with a popup that shows the
