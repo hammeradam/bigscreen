@@ -22,12 +22,14 @@ export function Button({
 }
 export function Artwork({
   path,
+  fallbackPath,
   alt,
   className = "",
   size = "w500",
   eager = false,
 }: {
   path?: string | null;
+  fallbackPath?: string | null;
   alt: string;
   className?: string;
   size?: string;
@@ -35,6 +37,17 @@ export function Artwork({
 }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [path]);
+  if ((!path || failed) && fallbackPath && fallbackPath !== path) {
+    return (
+      <Artwork
+        path={fallbackPath}
+        alt={alt}
+        className={className}
+        size={size}
+        eager={eager}
+      />
+    );
+  }
   return (
     <div className={`artwork ${className}`}>
       {path && !failed ? (
@@ -62,7 +75,6 @@ export function Card({
   progress,
   wide = false,
   disabled = false,
-  revealTitleOnFocus = false,
 }: {
   media: Media;
   id: string;
@@ -71,23 +83,26 @@ export function Card({
   progress?: Progress;
   wide?: boolean;
   disabled?: boolean;
-  revealTitleOnFocus?: boolean;
 }) {
+  const episodeTitle = progress?.episode?.title?.trim();
+  const episodeTitleId = `${id}-episode-title`;
   const episodeLabel = progress?.episode
     ? `S${progress.episode.season} · E${progress.episode.number} · `
     : "";
   const metadata = progress
     ? `${episodeLabel}${progress.provider ? "Open player" : progress.duration > 0 ? `${Math.max(0, Math.ceil((progress.duration - progress.seconds) / 60))} min left` : "Resume playback"}`
-    : `${media.year} · ${media.type === "tv" ? "Series" : "Movie"}`;
+    : [media.year, media.type === "tv" ? "Series" : "Movie"]
+        .filter(Boolean)
+        .join(" · ");
   const metadataId = `${id}-metadata`;
   const savedId = `${id}-saved`;
   return (
     <button
-      className={`media-card ${wide ? "wide" : ""}`}
+      className={`media-card ${wide ? "wide" : ""} ${episodeTitle ? "has-episode" : ""}`}
       disabled={disabled}
       data-focus={id}
       onClick={open}
-      aria-describedby={`${metadataId}${saved ? ` ${savedId}` : ""}`}
+      aria-describedby={`${episodeTitle ? `${episodeTitleId} ` : ""}${metadataId}${saved ? ` ${savedId}` : ""}`}
       aria-label={
         progress
           ? `Resume ${media.title}${progress.episode ? `, season ${progress.episode.season}, episode ${progress.episode.number}` : ""}`
@@ -96,12 +111,13 @@ export function Card({
     >
       <div className="card-art">
         <Artwork
-          path={wide ? media.backdrop || media.poster : media.poster}
+          path={wide ? media.backdrop : media.poster}
+          fallbackPath={wide ? media.poster : undefined}
           alt={media.title}
         />
-        {revealTitleOnFocus && (
-          <span className="card-focus-title" aria-hidden="true">
-            {media.title}
+        {progress && (
+          <span className="resume-play" aria-hidden="true">
+            <Play size={24} fill="currentColor" />
           </span>
         )}
         {saved && (
@@ -122,9 +138,16 @@ export function Card({
             </div>
           )}
       </div>
-      <span className="card-title">{media.title}</span>
-      <span className="card-meta" id={metadataId}>
-        {metadata}
+      <span className="card-caption">
+        <span className="card-title">{media.title}</span>
+        {episodeTitle && (
+          <span className="card-episode-title" id={episodeTitleId}>
+            {episodeTitle}
+          </span>
+        )}
+        <span className="card-meta" id={metadataId}>
+          {metadata}
+        </span>
       </span>
     </button>
   );

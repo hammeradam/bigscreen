@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 
 for (const width of [1920, 900]) {
-  test(`season actions clear the episode focus area at ${width}px`, async ({
+  test(`season actions open in an anchored popover with larger text at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 1080 });
@@ -43,39 +43,136 @@ for (const width of [1920, 900]) {
 
     await expect(page.getByText("Pedro Pascal, Bella Ramsey")).toBeVisible();
     const watch = page.getByRole("button", {
-      name: "Mark aired episodes watched",
+      name: "Mark aired watched",
       exact: true,
     });
     const unwatch = page.getByRole("button", {
-      name: "Mark aired episodes unwatched",
+      name: "Mark aired unwatched",
       exact: true,
     });
-    const undo = page.getByRole("button", { name: "Undo season change" });
+    const undo = page.getByRole("button", { name: "Undo change" });
     const firstEpisode = page.getByRole("button", {
       name: "Play season 1, episode 1: A long episode title",
       exact: true,
     });
 
-    const expectClearance = async () => {
-      const card = (await firstEpisode.boundingBox())!;
-      for (const action of await watch.or(unwatch).or(undo).all()) {
-        const bounds = (await action.boundingBox())!;
-        // The button outline reaches 9px and the artwork ring reaches 6px.
-        expect(bounds.y - (card.y + card.height)).toBeGreaterThan(15);
-        expect(bounds.x + bounds.width).toBeLessThan(width);
-      }
-    };
-
-    await expect(firstEpisode).toBeVisible();
-    await expectClearance();
-    await watch.focus();
-    await page.keyboard.press("ArrowUp");
-    await expect(firstEpisode).toBeFocused();
+    const trigger = page.getByRole("button", {
+      name: "Season actions",
+      exact: true,
+    });
+    const dialog = page.getByRole("region", { name: "Season actions" });
+    await expect(watch).toHaveCount(0);
+    await trigger.click();
+    await expect(dialog).toBeVisible();
+    await expect(watch).toBeFocused();
+    const anchor = (await trigger.boundingBox())!;
+    const panel = (await dialog.boundingBox())!;
+    expect(panel.y).toBeGreaterThan(anchor.y + anchor.height);
+    expect(panel.y - anchor.y - anchor.height).toBeLessThan(30);
+    expect(panel.x).toBeGreaterThanOrEqual(0);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(width);
+    for (const action of [watch, unwatch]) {
+      await expect(action).toBeInViewport({ ratio: 1 });
+    }
+    await page.evaluate(async () => {
+      const { storage } = await import("/src/lib/" + "storage.ts");
+      const save = storage.setSeasonWatched;
+      storage.setSeasonWatched = async (
+        ...args: Parameters<
+          typeof import("../../src/lib/storage").storage.setSeasonWatched
+        >
+      ) => {
+        await new Promise<void>((resolve) => {
+          (
+            window as typeof window & { finishSeasonSave?: () => void }
+          ).finishSeasonSave = resolve;
+        });
+        return save(...args);
+      };
+    });
     await watch.click();
+    await expect(watch).toHaveAttribute("aria-disabled", "true");
+    await expect(unwatch).toHaveAttribute("aria-disabled", "true");
+    await expect(watch).toBeFocused();
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => {
+      (
+        window as typeof window & { finishSeasonSave?: () => void }
+      ).finishSeasonSave?.();
+    });
     await expect(undo).toBeVisible();
     await expect(firstEpisode).toHaveAccessibleDescription("60 min · Watched");
-    await expectClearance();
     await undo.click();
     await expect(firstEpisode).toHaveAccessibleDescription("60 min");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(firstEpisode).toBeVisible();
+    await trigger.click();
+    await trigger.click();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await page.locator(".detail-hero h1").click();
+    await expect(dialog).toHaveCount(0);
+  });
+}
+
+for (const scale of [1, 2]) {
+  test(`all twelve seasons remain reachable across the full selector at ${scale}×`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920 * scale, height: 1080 * scale });
+    await page.route("https://api.themoviedb.org/3/tv/100088?**", (route) =>
+      route.fulfill({
+        json: {
+          id: 100088,
+          name: "The Last of Us",
+          vote_average: 8.5,
+          vote_count: 105,
+          seasons: Array.from({ length: 12 }, (_, index) => ({
+            season_number: index + 1,
+            name: `Season ${index + 1}`,
+            episode_count: 1,
+          })),
+          recommendations: {
+            results: [{ id: 1399, name: "Game of Thrones", media_type: "tv" }],
+          },
+        },
+      }),
+    );
+    await page.goto("/");
+    await page.locator('[data-focus="home-tv:100088"]').click();
+    await expect(page.locator(".rating")).toHaveText("8.5");
+    await expect(page.getByText("From TMDB", { exact: true })).toHaveCount(0);
+    const track = page.getByRole("group", { name: "Season", exact: true });
+    const row = page.locator(".episodes > .section-heading");
+    const trackBox = (await track.boundingBox())!;
+    const rowBox = (await row.boundingBox())!;
+    expect(
+      Math.abs(trackBox.x + trackBox.width - rowBox.x - rowBox.width),
+    ).toBeLessThan(2 * scale);
+    const first = track.getByRole("button", { name: "Season 1", exact: true });
+    const last = track.getByRole("button", { name: "Season 12", exact: true });
+    await first.focus();
+    for (let season = 2; season <= 12; season++)
+      await page.keyboard.press("ArrowRight");
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const clearance = await last.evaluate((element) => {
+      const track = element.parentElement!.getBoundingClientRect();
+      const bounds = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const ring =
+        parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      return {
+        left: bounds.left - ring - track.left,
+        right: track.right - bounds.right - ring,
+      };
+    });
+    expect(clearance.left).toBeGreaterThanOrEqual(0);
+    expect(clearance.right).toBeGreaterThanOrEqual(0);
+    await expect(first).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Enter");
+    await expect(last).toHaveAttribute("aria-pressed", "true");
   });
 }

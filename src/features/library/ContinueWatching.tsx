@@ -1,16 +1,80 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { CatalogClient } from "../../lib/tmdb";
 import { Check, X } from "lucide-react";
 import type { Progress } from "../../types";
 import { focusById } from "../../lib/remote";
 import { Button, Card } from "../../components/UI";
 
+function ResumeItem({
+  client,
+  entry,
+  managing,
+  resume,
+  children,
+}: {
+  client: CatalogClient;
+  entry: Progress;
+  managing: boolean;
+  resume: (entry: Progress) => void;
+  children: ReactNode;
+}) {
+  const { media, episode } = entry;
+  const localArt = media.backdrop || episode?.still;
+  const item = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (localArt || !item.current || seen || !window.IntersectionObserver)
+      return;
+    const observer = new IntersectionObserver(([card]) => {
+      if (card.isIntersecting) setSeen(true);
+    });
+    observer.observe(item.current);
+    return () => observer.disconnect();
+  }, [localArt, seen]);
+  const { data } = useQuery({
+    queryKey: [
+      "resume-art",
+      client.scope,
+      client.language,
+      media.type,
+      media.id,
+    ],
+    queryFn: ({ signal }) => client.backdrop(media.type, media.id, signal),
+    enabled: !localArt && seen && client.live,
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+  });
+  return (
+    <div className="continue-item" ref={item}>
+      <Card
+        media={{ ...media, backdrop: localArt || data || null }}
+        id={`continue-${entry.key}`}
+        wide
+        progress={entry}
+        disabled={managing}
+        open={() => resume(entry)}
+      />
+      {children}
+    </div>
+  );
+}
+
 export function ContinueWatching({
+  client,
   items,
   resume,
   removeProgress,
   watchProgress,
   undoRemove,
 }: {
+  client: CatalogClient;
   items: Progress[];
   resume: (entry: Progress) => void;
   removeProgress: (key: string) => Promise<void>;
@@ -92,7 +156,7 @@ export function ContinueWatching({
       aria-label="Continue Watching"
     >
       <div className="section-heading">
-        <h2>Pick up where you left off</h2>
+        <h2>Continue Watching</h2>
         <Button
           id="continue-manage"
           aria-label={
@@ -147,15 +211,13 @@ export function ContinueWatching({
       )}
       <div className="shelf-track" data-scroll-id="shelf-continue-watching">
         {items.map((entry) => (
-          <div className="continue-item" key={entry.key}>
-            <Card
-              media={entry.media}
-              id={`continue-${entry.key}`}
-              wide
-              progress={entry}
-              disabled={managing}
-              open={() => resume(entry)}
-            />
+          <ResumeItem
+            key={entry.key}
+            client={client}
+            entry={entry}
+            managing={managing}
+            resume={resume}
+          >
             {managing && (
               <div
                 className="continue-item-actions"
@@ -184,7 +246,7 @@ export function ContinueWatching({
                 </Button>
               </div>
             )}
-          </div>
+          </ResumeItem>
         ))}
       </div>
     </section>

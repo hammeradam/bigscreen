@@ -1,3 +1,5 @@
+import { useArtworkColor } from "../../components/useArtworkColor";
+import { MediaTitle } from "../../components/MediaTitle";
 import { episodeHistoryQuery } from "../shows/historyQueries";
 import { ShowSeasonActions } from "../shows/ShowSeasonActions";
 import { ShowTracking } from "../shows/ShowTracking";
@@ -63,6 +65,7 @@ export function Details({
   });
   const detailResult = useQuery(detailsQuery(client, media));
   const details = detailResult.data ?? media;
+  const artworkStyle = useArtworkColor(details.backdrop || details.poster);
   const busy = detailResult.isPending;
   const error = detailResult.error?.message ?? "";
   const latest = latestProgress(media, progress);
@@ -111,6 +114,7 @@ export function Details({
   const genres = details.genres.filter(Boolean).slice(0, 2).join(" · ");
   return (
     <main
+      style={artworkStyle}
       className={`details-page scroll-page ${details.backdrop ? "" : "no-backdrop"}`}
     >
       <div
@@ -124,34 +128,39 @@ export function Details({
           <ArrowLeft /> Back
         </Button>
         <section className="detail-hero">
-          <h1>{details.title}</h1>
-          {details.year ||
-          genres ||
-          details.runtime ||
-          details.certification ? (
-            <div className="metadata">
-              {details.year && <span>{details.year}</span>}
-              {genres && <span>{genres}</span>}
-              {!!details.runtime && (
-                <span>
-                  <Clock size={20} /> {formatRuntime(details.runtime)}
-                </span>
-              )}
-              {details.certification && (
-                <span className="badge">{details.certification}</span>
-              )}
-            </div>
-          ) : null}
-          {!!details.rating && (
-            <div className="rating">
-              <Star size={22} fill="currentColor" />
-              <strong>{details.rating.toFixed(1)}</strong>
-              <span>/10 on TMDB</span>
-              {details.votes ? (
-                <span>({details.votes.toLocaleString()} votes)</span>
-              ) : null}
-            </div>
-          )}
+          <div className="eyebrow">
+            {details.type === "movie"
+              ? "THE MOVIE COLLECTION"
+              : "A SERIES WORTH STAYING FOR"}
+          </div>
+          <MediaTitle client={client} media={details} />
+          <div className="detail-facts">
+            {details.year ||
+            genres ||
+            details.runtime ||
+            details.certification ? (
+              <div className="metadata">
+                {details.year && <span>{details.year}</span>}
+                {genres && <span>{genres}</span>}
+                {!!details.runtime && (
+                  <span>
+                    <Clock size={20} /> {formatRuntime(details.runtime)}
+                  </span>
+                )}
+                {details.certification && (
+                  <span>
+                    <span className="badge">{details.certification}</span>
+                  </span>
+                )}
+              </div>
+            ) : null}
+            {!!details.rating && (
+              <div className="rating">
+                <Star size={22} fill="currentColor" />
+                <strong>{details.rating.toFixed(1)}</strong>
+              </div>
+            )}
+          </div>
           <p className="synopsis">
             {details.overview ||
               "A synopsis is not available for this title yet."}
@@ -204,6 +213,14 @@ export function Details({
                   ? "Mark unwatched"
                   : "Mark as watched"}
               </Button>
+            )}
+            {details.type === "tv" && !episodeError && (
+              <ShowSeasonActions
+                key={`${media.id}:${season}`}
+                media={details}
+                episodes={episodes}
+                seasonName={selectedSeason.name}
+              />
             )}
             {latest && (
               <Button
@@ -384,17 +401,10 @@ export function Details({
                   : "Connect TMDB in Settings for full season and episode information."}
               </Empty>
             )}
-            {!episodeError && (
-              <ShowSeasonActions
-                key={`${media.id}:${season}`}
-                media={details}
-                episodes={episodes}
-              />
-            )}
           </section>
         )}
         {!!details.recommendations?.length && (
-          <Shelf title="More like this" subtitle="From TMDB">
+          <Shelf title="More like this">
             {details.recommendations.map((m) => (
               <Card
                 key={mediaKey(m)}

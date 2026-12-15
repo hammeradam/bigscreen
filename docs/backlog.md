@@ -1054,6 +1054,64 @@ links six [phase briefs and their integration order](superpowers/plans/2026-12-0
 2026-12-13: merged the documentation branch into main. Reviewed the staged
 diff and ran `git diff --cached --check` with exit 0.
 
+2026-12-14: The [TV Home pass](completed-work.md#tv-home-spotlight-and-continue-watching--2026-12-14)
+covers the spotlight, selected page marker and resume cards. The wider
+overhaul and physical acceptance remain open.
+
+2026-12-15: The [Home artwork follow-up](completed-work.md#home-artwork-follow-up--2026-12-15)
+restores the full spotlight and fills resume cards with landscape artwork.
+
+The [featured title logo update](completed-work.md#featured-title-logos--2026-12-15)
+keeps the spotlight title readable while artwork loads.
+
+The [Details season action popup](completed-work.md#details-season-action-popup--2026-12-15)
+moves bulk history controls beside the title actions and corrects certification borders.
+
+The [season actions popover correction](completed-work.md#season-actions-popover--2026-12-15)
+anchors the panel to the three-dot control.
+
+The [season popover polish](completed-work.md#season-popover-polish--2026-12-15)
+simplifies the menu rows, labels and focus treatment.
+
+The [popover content width correction](completed-work.md#popover-content-width--2026-12-15)
+removes the fixed panel width.
+
+The [Details title logo update](completed-work.md#details-title-logos--2026-12-15)
+shares Home's logo treatment with the Details heading.
+
+The [artwork background color update](completed-work.md#artwork-background-colors--2026-12-15)
+adds restrained title-specific tints on Home and Details.
+
+The [card focus animation update](completed-work.md#card-focus-animation--2026-12-15)
+adds restrained motion while preserving navigation geometry.
+
+The [zoom-only focus correction](completed-work.md#zoom-only-focus-and-search-captions--2026-12-15)
+removes card lift and restores search captions below artwork.
+
+The [cleaner header update](completed-work.md#cleaner-header--2026-12-15)
+centers navigation and simplifies the utility controls.
+
+The [Details hierarchy update](completed-work.md#details-hierarchy--2026-12-15)
+groups title facts, improves synopsis and credits, and brings season controls beside Episodes.
+
+The [Details label and season selector correction](completed-work.md#details-labels-and-season-selector--2026-12-15)
+simplifies the rating and lets season controls fill the available width.
+
+The [smarter Continue Watching update](completed-work.md#smarter-continue-watching--2026-12-15)
+adds episode names and a focused play cue while preserving saved progress.
+
+2026-12-15 · Catalog skeleton loading (in progress)
+
+- [x] Review catalog loading states and card geometry.
+- [ ] Reserve artwork and caption space with noninteractive skeletons.
+- [ ] Verify delayed responses, focus, errors and TV layouts, then archive evidence.
+
+Remaining original UI list items after the current Continue Watching and loading work
+
+- Cinematic page transitions between Home and Details, preserving focus.
+- Personalized shelves with Because You Watched, Recently Added and Top Rated.
+- Redesigned search with trending titles before typing and more prominent results.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.

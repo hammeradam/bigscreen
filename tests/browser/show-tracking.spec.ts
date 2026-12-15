@@ -244,11 +244,12 @@ test("season watched action supports undo and excludes unaired episodes", async 
   await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
   await page.locator('[data-focus^="home-tv:"]').first().click();
   await page
-    .getByRole("button", { name: "Mark aired episodes watched", exact: true })
+    .getByRole("button", { name: "Season actions", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Mark aired watched", exact: true })
     .click();
   await expect(page.locator(".episode-state")).toHaveText(["Watched"]);
-  await page
-    .getByRole("button", { name: "Undo season change", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Undo change", exact: true }).click();
   await expect(page.locator(".episode-state")).toHaveCount(0);
 });

@@ -151,7 +151,13 @@
 }
 
 .continue-shelf .section-heading {
-  gap: 1rem;
+  gap: var(--space-lg);
+  padding-top: var(--space-sm);
+}
+.continue-shelf .section-heading .button {
+  font-size: var(--font-label);
+  padding: var(--space-sm) var(--space-lg);
+  min-height: 2rem;
 }
 .continue-shelf .section-heading h2 {
   margin-right: auto;
@@ -184,6 +190,45 @@
 .continue-item .wide.media-card {
   width: 100%;
 }
+.continue-item .artwork img {
+  object-fit: cover;
+  object-position: center 35%;
+}
+.continue-item .card-caption {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  padding: var(--space-3xl) var(--space-md) var(--space-xl);
+  background: linear-gradient(
+    transparent,
+    #080e14db 35%,
+    var(--surface-canvas)
+  );
+}
+.continue-item .card-title {
+  margin: 0;
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+.continue-item .card-meta {
+  color: #d0d8df;
+}
+.continue-item .card-progress {
+  z-index: 1;
+  left: var(--space-md);
+  right: var(--space-md);
+}
+.continue-item .artwork-fallback {
+  justify-content: flex-start;
+  align-items: flex-start;
+  padding: var(--space-md);
+  background: radial-gradient(ellipse at 70% 20%, #5b5144, transparent 70%);
+}
+.continue-item .artwork-fallback span {
+  display: none;
+}
 .continue-remove {
   white-space: normal;
   font-size: var(--font-label);
@@ -212,4 +257,37 @@
 .continue-empty {
   color: var(--text-secondary);
   padding: 0.75rem 0;
+}
+
+.continue-item .has-episode .card-title {
+  -webkit-line-clamp: 1;
+}
+.card-episode-title {
+  display: block;
+  margin-top: var(--space-xs);
+  color: #e2e8ee;
+  font-size: var(--font-small);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.resume-play {
+  position: absolute;
+  top: var(--space-md);
+  right: var(--space-md);
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-on-accent);
+  background: var(--accent);
+  box-shadow: 0 0.125rem 0.5rem #0008;
+  opacity: 0;
+  pointer-events: none;
+}
+.media-card:focus .resume-play {
+  opacity: 1;
 }

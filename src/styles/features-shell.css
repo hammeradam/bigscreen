@@ -3,7 +3,8 @@
   min-height: 4rem;
   /* Include the outer focus ring plus a visible inset on both edges. */
   padding: 0.875rem var(--page-gutter);
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   position: relative;
   z-index: 5;
@@ -11,6 +12,7 @@
   border-bottom: var(--border-thin) solid #ffffff08;
 }
 .brand-button {
+  justify-self: start;
   padding: 0;
   border: 0;
   background: none;
@@ -55,7 +57,7 @@
 }
 .topbar nav {
   display: flex;
-  margin: auto;
+  margin: 0;
   align-items: center;
 }
 .button {
@@ -112,15 +114,28 @@
   color: #bdc4ce;
   border-radius: 1.375rem;
 }
-.topbar nav .button.nav-active {
-  background: #eac38b18;
+/* The page marker stays put as remote focus moves between destinations. */
+.topbar .button.nav-active {
+  position: relative;
   color: var(--accent);
+}
+.topbar .nav-active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -0.75rem;
+  transform: translateX(-50%);
+  width: 1.5rem;
+  height: var(--focus-width);
+  background: var(--accent);
+  border-radius: var(--focus-width);
 }
 .topbar nav .button:focus {
   color: var(--focus-ink);
   background: white;
 }
 .header-tools {
+  justify-self: end;
   display: flex;
   align-items: center;
 }
@@ -151,15 +166,6 @@
   font-size: var(--font-small);
   color: #dde7ed;
 }
-.catalog-status {
-  font-size: var(--font-micro);
-  letter-spacing: 0.08rem;
-  color: #8c9dab;
-  display: flex;
-  align-items: center;
-  margin-right: var(--space-xs);
-}
-.catalog-status i,
 .connection-status i {
   display: inline-block;
   width: 0.25rem;
@@ -187,39 +193,55 @@
 }
 .hero {
   min-height: 75vh;
-  margin-bottom: 1rem;
   display: grid;
   grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
   position: relative;
 }
-.hero-background {
-  position: absolute;
-  inset: 0;
-  background-size: cover;
-  background-position: center 42%;
-  background-color: var(--surface-panel);
-}
+.hero-background,
 .hero-shade {
   position: absolute;
   inset: 0;
+  pointer-events: none;
+}
+.hero-background {
+  background:
+    radial-gradient(ellipse at 74% 40%, #605343, transparent 44%),
+    linear-gradient(140deg, var(--surface-canvas), #203547);
+}
+.hero-backdrop {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+.hero-poster {
+  position: absolute;
+  z-index: 1;
+  height: 86%;
+  max-width: 40%;
+  object-fit: contain;
+  left: 73%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: var(--radius-control);
+  box-shadow: 0 1rem 3rem #0008;
+}
+.hero-shade {
   background:
     linear-gradient(
       90deg,
-      rgba(8, 14, 20, 0.96) 0%,
-      rgba(8, 14, 20, 0.84) 32%,
-      rgba(8, 14, 20, 0.68) 43%,
-      rgba(8, 14, 20, 0.16) 62%,
+      rgba(var(--artwork-rgb, 8, 14, 20), 0.96) 0%,
+      rgba(var(--artwork-rgb, 8, 14, 20), 0.84) 32%,
+      rgba(var(--artwork-rgb, 8, 14, 20), 0.72) 43%,
+      rgba(var(--artwork-rgb, 8, 14, 20), 0.16) 62%,
       transparent 78%
     ),
     linear-gradient(0deg, var(--surface-canvas), transparent 24%);
 }
 .hero-content {
   position: relative;
-  z-index: 1;
-  align-self: flex-end;
-  padding: var(--space-5xl) var(--page-gutter);
-  padding-bottom: var(--space-2xl);
-  width: 100%;
+  align-self: end;
+  padding: var(--space-5xl) var(--page-gutter) var(--space-2xl);
   min-width: 0;
 }
 .eyebrow {
@@ -236,6 +258,20 @@
   letter-spacing: -0.13rem;
   line-height: 1.08;
   max-width: 100%;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.spotlight-logo:not([hidden]) {
+  display: block;
+  width: 25rem;
+  max-width: 100%;
+  height: 7.5rem;
+  object-fit: contain;
+  object-position: left center;
+  filter: drop-shadow(0 0.125rem 0.25rem #000b);
 }
 .metadata {
   display: flex;
@@ -261,8 +297,9 @@
 .hero-content > p {
   font-size: var(--font-body);
   line-height: 1.6;
-  max-width: 90%;
-  color: #d0d8df;
+  max-width: 29rem;
+  color: #e0e6eb;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -281,14 +318,13 @@
   margin-right: 0;
 }
 .hero .actions {
-  margin-top: var(--space-xl);
+  margin-top: var(--space-2xl);
 }
-.hero .button {
-  min-width: 6.75rem;
-  padding: var(--space-md) var(--space-xl);
+.hero .actions > .button:not(:last-child) {
+  margin-right: var(--space-lg);
 }
 .home-shelves {
-  margin-top: calc(-1 * var(--space-sm));
+  margin-top: var(--space-sm);
   position: relative;
   padding-bottom: var(--space-2xl);
 }
@@ -363,13 +399,17 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #8799aa;
+  color: var(--text-secondary);
   padding: var(--space-lg);
   text-align: center;
 }
 .artwork-fallback span {
   font-size: var(--font-label);
+  overflow-wrap: anywhere;
   margin-top: var(--space-md);
+}
+.card-caption {
+  display: block;
 }
 .card-title {
   display: -webkit-box;
@@ -412,14 +452,14 @@
   right: 0.625rem;
   bottom: 0.5rem;
   height: 0.25rem;
-  background: #75859570;
+  background: #526170;
   border-radius: 0.125rem;
   overflow: hidden;
 }
 .card-progress i {
   height: 100%;
   display: block;
-  background: #fff;
+  background: var(--accent);
   border-radius: 0.125rem;
 }
 .collection-footer {
@@ -631,4 +671,40 @@ kbd {
   font-size: var(--font-small);
   color: var(--text-muted);
   line-height: 1.6;
+}
+
+.home-page,
+.details-page {
+  background-color: var(--surface-canvas);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) .media-card .artwork img,
+  .app:not(.reduce-motion) .episode-card .artwork img {
+    transition: transform 180ms ease-out;
+  }
+  .app:not(.reduce-motion) .media-card:focus .artwork img,
+  .app:not(.reduce-motion) .episode-card:focus .artwork img {
+    transform: scale(1.025);
+  }
+}
+
+@media (max-width: 1100px) {
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-lg);
+  }
+  .topbar nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+  }
+  .topbar nav .button {
+    padding-right: var(--space-md);
+    padding-left: var(--space-md);
+  }
+  .header-tools {
+    grid-column: 2;
+    grid-row: 1;
+  }
 }

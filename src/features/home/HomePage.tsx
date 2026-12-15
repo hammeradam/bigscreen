@@ -1,7 +1,9 @@
+import { useArtworkColor } from "../../components/useArtworkColor";
+import { MediaTitle } from "../../components/MediaTitle";
 import { FollowedShows } from "../shows/FollowedShows";
 import type { CatalogClient } from "../../lib/tmdb";
 import { ShowReminders } from "../shows/ShowReminders";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, BookmarkPlus, Check, Info, Star } from "lucide-react";
 import type { Episode, Media, Progress } from "../../types";
 import { mediaKey } from "../../types";
@@ -11,6 +13,33 @@ import { formatRuntime } from "../../lib/media";
 import { Brand } from "../../components/Brand";
 import { Button, Card, Empty, Loading, Shelf } from "../../components/UI";
 import { ContinueWatching } from "../library/ContinueWatching";
+
+function SpotlightArt({ media }: { media: Media }) {
+  const [backdropFailed, setBackdropFailed] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
+  const backdrop = !backdropFailed && image(media.backdrop, "w1280");
+  const poster = !posterFailed && image(media.poster, "w500");
+  return (
+    <div className="hero-background" aria-hidden="true">
+      {backdrop ? (
+        <img
+          className="hero-backdrop"
+          src={backdrop}
+          alt=""
+          onError={() => setBackdropFailed(true)}
+        />
+      ) : poster ? (
+        <img
+          className="hero-poster"
+          src={poster}
+          alt=""
+          onError={() => setPosterFailed(true)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 export type HomeShelf = { movies: Media[]; tv: Media[] };
 export function HomePage({
   client,
@@ -49,6 +78,8 @@ export function HomePage({
   watchProgress: (entry: Progress) => Promise<void>;
   undoRemove: () => Promise<void>;
 }) {
+  const artworkStyle = useArtworkColor(hero?.backdrop || hero?.poster);
+  const inList = hero && saved.has(mediaKey(hero));
   const returnToSpotlight = useRef(false);
   useLayoutEffect(() => {
     if (!hero || !returnToSpotlight.current) return;
@@ -61,7 +92,7 @@ export function HomePage({
     retry();
   };
   return (
-    <main className="home-page scroll-page">
+    <main className="home-page scroll-page" style={artworkStyle}>
       <ShowReminders open={open} />
       {loading ? (
         <Loading />
@@ -90,16 +121,14 @@ export function HomePage({
       ) : hero ? (
         <>
           <section className="hero">
-            <div
-              className="hero-background"
-              style={{
-                backgroundImage: `url('${image(hero.backdrop, "w1280") || image(hero.poster, "w780") || ""}')`,
-              }}
+            <SpotlightArt
+              key={`${hero.backdrop}:${hero.poster}`}
+              media={hero}
             />
             <div className="hero-shade" />
             <div className="hero-content">
               <div className="eyebrow featured-label">TONIGHT’S SPOTLIGHT</div>
-              <h1>{hero.title}</h1>
+              <MediaTitle client={client} media={hero} />
               <div className="metadata">
                 {!!hero.rating && (
                   <span
@@ -111,17 +140,19 @@ export function HomePage({
                     {hero.rating.toFixed(1)}
                   </span>
                 )}
-                <span>{hero.year}</span>
+                {hero.year && <span>{hero.year}</span>}
                 <span>
                   {hero.genres.slice(0, 2).join(" · ") ||
                     (hero.type === "tv" ? "Featured series" : "Featured film")}
                 </span>
                 {hero.runtime && <span>{formatRuntime(hero.runtime)}</span>}
               </div>
-              <p>{hero.overview}</p>
+              {hero.overview && <p>{hero.overview}</p>}
               <div
                 className="actions"
                 onFocus={(event) => {
+                  // Keep the pressed button under the pointer until click.
+                  if (event.target.matches(":active")) return;
                   const viewport =
                     event.currentTarget.closest<HTMLElement>(".scroll-page");
                   if (viewport) viewport.scrollTop = 0;
@@ -136,8 +167,12 @@ export function HomePage({
                   {hero.type === "tv" ? "Explore series" : "Explore film"}
                 </Button>
                 <Button id="hero-save" onClick={() => toggleSaved(hero)}>
-                  {saved.has(mediaKey(hero)) ? <Check /> : <BookmarkPlus />}
-                  {saved.has(mediaKey(hero)) ? "In My List" : "My List"}
+                  {inList ? (
+                    <Check aria-hidden="true" />
+                  ) : (
+                    <BookmarkPlus aria-hidden="true" />
+                  )}
+                  {inList ? "Remove from My List" : "Add to My List"}
                 </Button>
               </div>
             </div>
@@ -145,6 +180,7 @@ export function HomePage({
           <div className="home-shelves">
             <FollowedShows client={client} open={open} />
             <ContinueWatching
+              client={client}
               items={inProgress}
               resume={(entry) => resume(entry.media, entry.episode)}
               removeProgress={removeProgress}
@@ -154,7 +190,7 @@ export function HomePage({
             {home.movies.length > 0 && (
               <Shelf
                 title="Trending this week"
-                subtitle="Find your next great watch"
+                subtitle={`${home.movies.length} ${home.movies.length === 1 ? "film" : "films"}`}
               >
                 {home.movies.map((media) => (
                   <Card
@@ -168,7 +204,10 @@ export function HomePage({
               </Shelf>
             )}
             {home.tv.length > 0 && (
-              <Shelf title="One more episode">
+              <Shelf
+                title="One more episode"
+                subtitle={`${home.tv.length} series`}
+              >
                 {home.tv.map((media) => (
                   <Card
                     key={mediaKey(media)}

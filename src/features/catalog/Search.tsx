@@ -264,7 +264,6 @@ export function Search({
                   id={`result-${media.type}-${media.id}`}
                   media={media}
                   saved={saved.has(`${media.type}:${media.id}`)}
-                  revealTitleOnFocus
                   open={() => {
                     remember(query);
                     open(media);

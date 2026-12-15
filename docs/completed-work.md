@@ -3,13 +3,275 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
-## Completed detail-page label removal — 2026-12-15
+## Smarter Continue Watching — 2026-12-15
 
-- [x] Removed the eyebrow above movie and series detail titles, including
-  “THE MOVIE COLLECTION” and “A SERIES WORTH STAYING FOR”.
-- [x] `npm run check:types`, `npm run lint`, and `npm run check:format`
-  each exited 0; Prettier reported all matched files formatted correctly.
-- [x] Reviewed the diff and ran `git diff --check` (exit 0).
+- [x] Added the saved episode name below the series title, retaining season,
+  episode and remaining time. Long names truncate on one line while the
+  accessible description contains the full name. Missing names omit the extra row.
+- [x] Added an amber play cue on focused resume cards. Movie captions, saved
+  playback positions, zoom-only focus and management actions remain intact.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format` and
+  `git diff --check` passed. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 --output=/tmp/cinesphere-smarter-continue continue-watching home-spotlight remember-place viewing-flows`
+  passed 29 existing checks. Two new checks exposed nondeterministic test seed
+  ordering. A captured seed timestamp corrected their ordering.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=2 --output=/tmp/cinesphere-smarter-continue-retry continue-watching`
+  passed all nine resume tests, including long/missing episode names, accessible
+  descriptions, play cue focus, and caption/progress separation at 1080p and 4K.
+- [x] `npm run test:browser -- --config artifacts/continue-pass/playwright.config.ts`
+  passed both local large-text screenshot checks. Reviewed the movie, named
+  episode and missing-name cards at 1080p and 4K. Physical TV acceptance remains open.
+
+## Details labels and season selector — 2026-12-15
+
+- [x] Kept the rating star and numeric score, removed the denominator, source
+  and vote count, and removed the recommendation shelf source subtitle.
+- [x] Replaced the season strip's fixed 54.25rem cap with a flexing width.
+  It fills the remaining Episodes heading space and retains horizontal
+  scrolling when all seasons cannot fit.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`
+  and `git diff --check` passed. `git diff --cached --check` passed before committing. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 --output=/tmp/cinesphere-details-corrections details-layout couch-remote viewing-flows show-tracking catalog-polish`
+  passed all 28 tests. The new twelve-season regression verifies available
+  width, remote reachability, selected state and focus-ring clearance at
+  1080p and 4K.
+- [x] `npm run test:browser -- --config artifacts/details-corrections/playwright.config.ts`
+  passed both local screenshot checks. Reviewed the initial and last season
+  layouts. Physical TV acceptance remains open.
+
+## Details hierarchy — 2026-12-15
+
+- [x] Grouped metadata and rating in a compact facts area, set a readable
+  synopsis measure, separated credits with a quiet rule and consistent columns,
+  and aligned season controls beside Episodes. Narrow layouts use the full
+  text width with a stronger artwork shade. Existing logos, tint and popover remain.
+- [x] Fixed the popover losing focus when its active row became disabled during
+  a bulk history save. Guarded aria-disabled rows preserve focus and keep Undo
+  reachable. Existing layout tests now delay storage completion to verify it.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`
+  and `git diff --check` passed. `git diff --cached --check` passed before committing.
+  `npm test` passed 350 tests. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 --output=/tmp/cinesphere-details-browser details-layout couch-remote viewing-flows show-tracking home-spotlight`
+  passed all 29 tests after the popover focus fix.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=2 --output=/tmp/cinesphere-details-save details-layout`
+  passed both extended pending-save regression checks.
+- [x] `npm run test:browser -- --config artifacts/details-pass/playwright.config.ts`
+  passed six local movie/series layout checks at 1080p, 4K and 900px with
+  larger text. Reviewed movie, series and narrow screenshots. Physical TV
+  acceptance remains open.
+
+## Cleaner header — 2026-12-15
+
+- [x] Removed the technical TMDB label, aligned Search and Settings as matching
+  icon buttons, and centered main navigation independently of the side controls.
+  Preserved accessible names, current-page markers and remote focus clearance.
+- [x] Narrow windows at 1100px or below place navigation on a second row.
+  Reviewed 1080p and 900px screenshots with larger text. Local checks also
+  verified 4K layout, no button overlap, centered navigation, matching utility
+  button dimensions and Search-to-Settings remote focus.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`
+  and `git diff --check` passed. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 ui-refinement app remember-place couch-remote`
+  passed all 40 tests.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts cleaner-header.spec.ts`
+  passed all three local layout and screenshot checks. Physical TV acceptance
+  remains open.
+
+## Zoom-only focus and search captions — 2026-12-15
+
+- [x] Removed card and caption lift. Focus retains the 2.5% image zoom.
+  Removed the selected search title overlay and restored captions below artwork.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm test` passed 350 tests. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 home-spotlight couch-remote continue-watching catalog-polish ui-refinement remember-place`
+  passed all 46 tests. Reviewed the search caption screenshot.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts zoom-only.spec.ts`
+  passed both local 1080p and 4K checks for zoom, stationary captions and
+  app/system reduced motion. Physical TV acceptance remains open.
+
+## Card focus animation — 2026-12-15
+
+- [x] Focused media and episode cards lift their artwork and captions by
+  0.125rem and zoom the image by 2.5%. The focus ring appears immediately.
+  Button geometry stays fixed for remote navigation and pointer interaction.
+- [x] Both the app and operating system reduced-motion preferences disable
+  all card movement. No permanent compositor layers are added.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 home-spotlight couch-remote continue-watching catalog-polish ui-refinement remember-place`
+  passed all 46 tests after keeping the search card's interactive bounds fixed.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts card-motion.spec.ts`
+  passed both local 1080p and 4K checks for lift, shelf clearance, navigation
+  and app/system reduced motion. Reviewed the focus screenshot.
+  Physical TV acceptance remains open.
+
+## Artwork background colors — 2026-12-15
+
+- [x] Home and Details derive a restrained dark background and artwork fade from
+  a 16×16 sample of the backdrop or poster. A bounded cache reuses samples.
+  Transparent, white and black pixels are excluded. Sampling failures retain
+  the neutral theme and do not block navigation.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm test` passed 350 tests. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 artwork-color home-spotlight details-layout catalog-polish viewing-flows`
+  passed 25 tests, including warm and cool colors, failed sampling and focus
+  across Home-to-Details navigation.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts artwork-color.spec.ts`
+  passed both local screenshot checks. Reviewed Home and Details at 1080p and
+  4K with downloaded Dune artwork and mocked catalog data. Physical TV
+  acceptance remains open.
+
+## Details title logos — 2026-12-15
+
+- [x] Extracted Home's title artwork into MediaTitle and reused it on Details.
+  The two views share logo caching, localized lookup, accessible headings
+  and readable text while artwork is unavailable or fails.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm test` passed 348 tests. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 home-spotlight details-layout catalog-polish viewing-flows`
+  passed all 22 tests, including Home-to-Details artwork, failed-image fallback
+  and Play focus.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts details-logo.spec.ts`
+  passed both local 1080p and 4K checks with mocked catalog data and the Dune logo.
+  Reviewed the Details screenshot. Physical TV acceptance remains open.
+
+## Popover content width — 2026-12-15
+
+- [x] Replaced the fixed 22rem width with max-content, retaining viewport bounds.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=2 details-layout`
+  passed both layout tests at 1920px and 900px with larger text.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts season-popup.spec.ts`
+  passed the screenshot check. Reviewed the content-sized panel.
+
+## Season popover polish — 2026-12-15
+
+- [x] Flattened action rows, shortened labels, tightened panel spacing and
+  width, and separated Undo with a subtle divider. Focus uses one outline.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 details-layout couch-remote show-tracking`
+  passed all 14 tests covering placement, focus, dismissal and season history.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts season-popup.spec.ts`
+  passed the screenshot check. Reviewed the flat row appearance. Physical TV
+  acceptance remains open.
+
+## Season actions popover — 2026-12-15
+
+- [x] Replaced the dialog with a compact panel anchored below the three-dot
+  control. Keeps the page visible, closes on outside click, toggle or Escape,
+  and restores trigger focus on Escape. Adjusts placement to fit the viewport.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 details-layout couch-remote show-tracking`
+  passed all 14 tests after correcting narrow viewport clipping. Verified
+  anchoring, dismissal, remote focus, history and Undo at 1920px and 900px
+  with larger text.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts season-popup.spec.ts`
+  passed. Reviewed the local popover screenshot. Physical TV acceptance
+  remains open.
+
+## Details season action popup — 2026-12-15
+
+- [x] Nested the certification badge so its border excludes the metadata separator.
+  Moved season history controls into a dialog opened by a three-dot button
+  beside the main title actions. The popup identifies the selected season.
+- [x] Verified watched history, Undo, unaired episode exclusion, remote navigation,
+  Escape dismissal, close button and focus restoration at 1920px and 900px
+  with larger text. Reviewed the local popup screenshot.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm test` passed 348 tests. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 details-layout couch-remote show-tracking catalog-polish`
+  passed all 19 relevant browser tests.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts season-popup.spec.ts`
+  passed the local screenshot check. Physical TV acceptance remains open.
+
+## Featured title logos — 2026-12-15
+
+- [x] Home displays the featured title's logo in the catalog language, with
+  English as a fallback. The accessible heading stays in place and the text
+  remains visible until an image loads successfully.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts logo.spec.ts`
+  passed both local screenshot checks with a TMDB Dune image and mocked catalog.
+  Reviewed 1080p and 4K. Physical TV and live catalog acceptance remain open.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format` and
+  `git diff --check` passed. `npm test` passed 348 tests. `npm run build`
+  passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=5`
+  passed 242 tests including language, focus and image failure coverage.
+  The dev server stopped during the run. After restarting it,
+  `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=5 --last-failed`
+  passed the other 43 tests.
+
+## Home artwork follow-up — 2026-12-15
+
+- [x] Compared the supplied screenshot and the sample records with
+  `git show b67ad06:src/styles/features-shell.css`. Only Dune had a saved
+  backdrop. The other three samples used the masked poster treatment.
+- [x] Restored the unobstructed 75vh spotlight and 24% bottom fade.
+  The shelf starts below the artwork. One Down press reveals the focused
+  card with its caption and progress at 1080p and 4K.
+- [x] Replaced the side mask with full-width artwork. A visible card without
+  a saved backdrop or episode still requests a landscape image from the
+  catalog. The poster covers the card if the lookup or image fails.
+  The lookup leaves saved progress unchanged.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts lazy-art.spec.ts artwork.spec.ts`
+  passed two local checks. Reviewed the four-sample screenshots and checked
+  that three offscreen episodes shared one request when scrolled into view.
+  The Brave window was unavailable for a live recheck (`cgWindowNotFound`).
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm test` (348 passed), `npm run build` (bundle-size warning) and
+  `git diff --check` exited 0. An initial lint run caught an incomplete
+  query key dependency. The first mocked backdrop response lacked the title
+  required by the catalog schema. Both checks passed after correction.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=5`
+  passed all 283 tests, including six Home layout and artwork checks.
+  Reviewed `git diff --cached` and ran `git diff --cached --check` (exit 0).
+
+No physical TV or provider sign-off. The broader design work stays in
+[backlog item 37](backlog.md#37-cinesphere-visual-overhaul).
+
+## TV Home spotlight and Continue Watching — 2026-12-14
+
+The [2026-12-15 artwork follow-up](#home-artwork-follow-up--2026-12-15)
+supersedes the shelf overlap and right-aligned poster treatment below.
+
+- [x] Reviewed Home at `b67ad06` in a dedicated worktree. Initial
+  `git status --short` and `git diff` were clean. Compared normal, bright,
+  missing, poster-only and long-title fixture captures. The 75vh spotlight
+  remains 810px tall at 1080p. In matched captures the first poster starts
+  at y=795 instead of y=987. That exposes 285px of the 386px poster before
+  scrolling, up from 93px.
+- [x] Kept the selected page marked while remote focus moves. Clarified
+  Add and Remove and preserved pointer activation when Home is scrolled.
+  Resume cards show the title, episode, remaining time and amber progress
+  together when available. Portrait art stays intact on the right.
+- [x] Reviewed 1080p, 4K, larger text and 1440×1080 with the local capture
+  harness. `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts`
+  passed one capture test. Screenshots are local to the worktree under
+  `artifacts/home-pass/`. A luminance calculation against a white backdrop
+  at the right edge of the text column yielded 5.04:1 for metadata and
+  7.16:1 for synopsis text. The played and unplayed colors measured 3.84:1.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm test` (348 passed), `npm run build` (bundle-size advisory) and
+  `git diff --check` exited 0. `npm run test:browser -- --workers=5`
+  passed all 281 cases before the final portrait placement adjustment.
+- [x] `npm run test:browser -- --workers=6` passed all 281 cases on the
+  final implementation, including four Home regressions for focus, pointer
+  activation, progress visibility at both scales and backdrop failure.
+  Reviewed `git diff --cached` and ran `git diff --cached --check` (exit 0).
+
+No physical install or provider acceptance. The wider work remains in
+[backlog item 37](backlog.md#37-cinesphere-visual-overhaul).
 
 ## Completed playback options popup — 2026-12-09
 

@@ -25,7 +25,7 @@ test("Home presents one recovery panel and restores spotlight focus after retry"
   await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
 });
 
-test("Right from the keyboard edge enters results and reveals the focused full title", async ({
+test("Right from the keyboard edge enters results with the title below the artwork", async ({
   page,
 }) => {
   const title = "The Lord of the Rings: The Fellowship of the Ring";
@@ -61,12 +61,13 @@ test("Right from the keyboard edge enters results and reveals the focused full t
   const before = await card.boundingBox();
   for (let step = 0; step < 6; step++) await page.keyboard.press("ArrowRight");
   await expect(card).toBeFocused();
-  const fullTitle = card.locator(".card-focus-title");
+  const fullTitle = card.locator(".card-title");
   await expect(fullTitle).toBeVisible();
   await expect(fullTitle).toHaveText(title);
-  expect(
-    await fullTitle.evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
-  ).toBe(true);
+  const artwork = (await card.locator(".card-art").boundingBox())!;
+  const caption = (await fullTitle.boundingBox())!;
+  expect(caption.y).toBeGreaterThanOrEqual(artwork.y + artwork.height);
+  await expect(card.locator(".card-art .card-focus-title")).toHaveCount(0);
   expect(await card.boundingBox()).toEqual(before);
   await page.screenshot({
     path: "artifacts/couch-remote/search-focus-fixed.png",

@@ -160,7 +160,7 @@ test("series shortcut reaches the selected season while episodes load or fail", 
   await expect(focus(page, "season-2")).toBeFocused();
 });
 
-test("Down reaches the first episode before the bulk watch actions", async ({
+test("episode browsing stays separate from the season actions popup", async ({
   page,
 }) => {
   await openSeries(page);
@@ -168,28 +168,19 @@ test("Down reaches the first episode before the bulk watch actions", async ({
   await page.keyboard.press("Enter");
   await expect(focus(page, "details-episodes")).toBeFocused();
   const first = focus(page, "episode-1");
-  const history = focus(page, "season-watch");
-  await expect(first).toBeVisible();
-  await expect(history).toBeVisible();
-
+  await expect(focus(page, "season-watch")).toHaveCount(0);
   await page.keyboard.press("ArrowDown");
   await expect(first).toBeFocused();
   await expect(first).toBeInViewport({ ratio: 1 });
-  const firstBox = (await first.boundingBox())!;
-  const historyBox = (await history.boundingBox())!;
-  expect(historyBox.y - firstBox.y - firstBox.height).toBeGreaterThanOrEqual(
-    24,
-  );
+  const trigger = focus(page, "season-options");
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(focus(page, "season-watch")).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(history).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(first).toBeFocused();
-
-  await page.keyboard.press("ArrowDown");
-  await page.screenshot({
-    path: "artifacts/couch-remote/episode-layout-fixed.png",
-    animations: "disabled",
-  });
+  await expect(focus(page, "season-unwatch")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(first).toBeVisible();
 });
 
 test("Down from the selected season starts at episode one with larger text", async ({
