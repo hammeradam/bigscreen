@@ -3,6 +3,22 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Season actions popover — 2026-12-15
+
+- [x] Replaced the dialog with a compact panel anchored below the three-dot
+  control. Keeps the page visible, closes on outside click, toggle or Escape,
+  and restores trigger focus on Escape. Adjusts placement to fit the viewport.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 details-layout couch-remote show-tracking`
+  passed all 14 tests after correcting narrow viewport clipping. Verified
+  anchoring, dismissal, remote focus, history and Undo at 1920px and 900px
+  with larger text.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts season-popup.spec.ts`
+  passed. Reviewed the local popover screenshot. Physical TV acceptance
+  remains open.
+
 ## Details season action popup — 2026-12-15
 
 - [x] Nested the certification badge so its border excludes the metadata separator.

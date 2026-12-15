@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal, X } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { isBackKey } from "../../lib/keys";
-import { Button, Modal } from "../../components/UI";
+import { Button } from "../../components/UI";
+import { focusById } from "../../lib/remote";
 import { storage } from "../../lib/storage";
 import type { Episode, Media } from "../../types";
 import { validAirDate } from "./progress";
@@ -17,16 +18,45 @@ export function ShowSeasonActions({
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const position = () => {
+      const anchor = container.current;
+      const panel = anchor?.querySelector<HTMLElement>(".season-popover");
+      if (!anchor || !panel) return;
+      const bounds = anchor.getBoundingClientRect();
+      const width = panel.getBoundingClientRect().width;
+      const left = Math.max(
+        12,
+        Math.min(bounds.right - width, window.innerWidth - width - 12),
+      );
+      panel.style.left = `${left - bounds.left}px`;
+      panel.style.right = "auto";
+    };
+    position();
+    window.addEventListener("resize", position);
+    return () => window.removeEventListener("resize", position);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
+    focusById("season-watch");
+    const outside = (event: PointerEvent) => {
+      if (!container.current?.contains(event.target as Node)) setOpen(false);
+    };
     const dismiss = (event: KeyboardEvent) => {
       if (!isBackKey(event)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       setOpen(false);
+      focusById("season-options");
     };
     document.addEventListener("keydown", dismiss, true);
-    return () => document.removeEventListener("keydown", dismiss, true);
+    document.addEventListener("pointerdown", outside, true);
+    return () => {
+      document.removeEventListener("keydown", dismiss, true);
+      document.removeEventListener("pointerdown", outside, true);
+    };
   }, [open]);
   const [undo, setUndo] =
     useState<Awaited<ReturnType<typeof storage.setSeasonWatched>>>();
@@ -52,37 +82,32 @@ export function ShowSeasonActions({
   });
   if (!eligible.length) return null;
   return (
-    <>
+    <div
+      className="season-options"
+      ref={container}
+      data-focus-scope={open ? "" : undefined}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          setOpen(false);
+      }}
+    >
       <Button
         id="season-options"
         className="show-icon-button"
         aria-label="Season actions"
-        aria-haspopup="dialog"
+        aria-controls={open ? "season-popover" : undefined}
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        onClick={() => setOpen(!open)}
       >
         <MoreHorizontal aria-hidden="true" />
       </Button>
       {open && (
-        <Modal
-          label="Season actions"
-          initial="season-watch"
-          onClose={() => setOpen(false)}
+        <section
+          id="season-popover"
+          className="season-popover"
+          aria-label="Season actions"
         >
-          <div className="season-popup-heading">
-            <div>
-              <h2>Season actions</h2>
-              <p>{seasonName}</p>
-            </div>
-            <Button
-              id="season-close"
-              aria-label="Close season actions"
-              className="show-icon-button"
-              onClick={() => setOpen(false)}
-            >
-              <X aria-hidden="true" />
-            </Button>
-          </div>
+          <p className="season-popover-title">{seasonName}</p>
           <div
             className="season-actions"
             role="group"
@@ -115,8 +140,8 @@ export function ShowSeasonActions({
               <p role="alert">Could not update the season. Try again.</p>
             )}
           </div>
-        </Modal>
+        </section>
       )}
-    </>
+    </div>
   );
 }

@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 
 for (const width of [1920, 900]) {
-  test(`season actions open in a popup with larger text at ${width}px`, async ({
+  test(`season actions open in an anchored popover with larger text at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 1080 });
@@ -60,11 +60,17 @@ for (const width of [1920, 900]) {
       name: "Season actions",
       exact: true,
     });
-    const dialog = page.getByRole("dialog", { name: "Season actions" });
+    const dialog = page.getByRole("region", { name: "Season actions" });
     await expect(watch).toHaveCount(0);
     await trigger.click();
     await expect(dialog).toBeVisible();
     await expect(watch).toBeFocused();
+    const anchor = (await trigger.boundingBox())!;
+    const panel = (await dialog.boundingBox())!;
+    expect(panel.y).toBeGreaterThan(anchor.y + anchor.height);
+    expect(panel.y - anchor.y - anchor.height).toBeLessThan(30);
+    expect(panel.x).toBeGreaterThanOrEqual(0);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(width);
     for (const action of [watch, unwatch]) {
       await expect(action).toBeInViewport({ ratio: 1 });
     }
@@ -78,7 +84,10 @@ for (const width of [1920, 900]) {
     await expect(trigger).toBeFocused();
     await expect(firstEpisode).toBeVisible();
     await trigger.click();
-    await page.getByRole("button", { name: "Close season actions" }).click();
+    await trigger.click();
     await expect(trigger).toBeFocused();
+    await trigger.click();
+    await page.locator(".detail-hero h1").click();
+    await expect(dialog).toHaveCount(0);
   });
 }

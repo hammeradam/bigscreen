@@ -1067,6 +1067,9 @@ keeps the spotlight title readable while artwork loads.
 The [Details season action popup](completed-work.md#details-season-action-popup--2026-12-15)
 moves bulk history controls beside the title actions and corrects certification borders.
 
+The [season actions popover correction](completed-work.md#season-actions-popover--2026-12-15)
+anchors the panel to the three-dot control.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.
