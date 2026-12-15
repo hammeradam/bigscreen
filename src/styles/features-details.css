@@ -164,7 +164,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--space-md);
+  gap: var(--space-2xs);
 }
 .season-actions .button {
   margin: 0;
@@ -253,9 +253,9 @@
   top: calc(100% + var(--space-sm));
   right: 0;
   z-index: 10;
-  width: 24rem;
+  width: 22rem;
   max-width: 85vw;
-  padding: var(--space-md);
+  padding: var(--space-sm);
   background: var(--surface-raised, #101c29);
   border: var(--border-thin) solid #486076;
   border-radius: var(--radius-control);
@@ -264,10 +264,31 @@
 .season-popover-title {
   color: var(--text-secondary);
   font-size: var(--font-small);
-  margin: 0 0 var(--space-md);
+  margin: var(--space-xs) var(--space-md) var(--space-sm);
 }
 .season-popover .button {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
   text-align: left;
   justify-content: flex-start;
   padding: var(--space-sm) var(--space-md);
+}
+
+.season-popover .button:focus {
+  background: var(--focus-surface);
+  color: var(--focus-ink);
+  outline: var(--border-thin) solid #fff;
+  outline-offset: 0;
+  box-shadow: none;
+}
+.season-popover .button:hover:not(:focus):not(:disabled) {
+  background: #ffffff0d;
+  border-color: transparent;
+  box-shadow: none;
+}
+.season-popover-undo {
+  border-top: var(--border-thin) solid var(--border-subtle);
+  margin-top: var(--space-xs);
+  padding-top: var(--space-xs);
 }

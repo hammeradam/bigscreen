@@ -118,23 +118,25 @@ export function ShowSeasonActions({
               disabled={mutation.isPending}
               onClick={() => mutation.mutate("watch")}
             >
-              Mark aired episodes watched
+              Mark aired watched
             </Button>
             <Button
               id="season-unwatch"
               disabled={mutation.isPending}
               onClick={() => mutation.mutate("unwatch")}
             >
-              Mark aired episodes unwatched
+              Mark aired unwatched
             </Button>
             {undo && (
-              <Button
-                id="season-undo"
-                disabled={mutation.isPending}
-                onClick={() => mutation.mutate("undo")}
-              >
-                Undo season change
-              </Button>
+              <div className="season-popover-undo">
+                <Button
+                  id="season-undo"
+                  disabled={mutation.isPending}
+                  onClick={() => mutation.mutate("undo")}
+                >
+                  Undo change
+                </Button>
+              </div>
             )}
             {mutation.error && (
               <p role="alert">Could not update the season. Try again.</p>

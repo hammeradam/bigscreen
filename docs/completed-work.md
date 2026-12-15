@@ -3,6 +3,19 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Season popover polish — 2026-12-15
+
+- [x] Flattened action rows, shortened labels, tightened panel spacing and
+  width, and separated Undo with a subtle divider. Focus uses one outline.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 details-layout couch-remote show-tracking`
+  passed all 14 tests covering placement, focus, dismissal and season history.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts season-popup.spec.ts`
+  passed the screenshot check. Reviewed the flat row appearance. Physical TV
+  acceptance remains open.
+
 ## Season actions popover — 2026-12-15
 
 - [x] Replaced the dialog with a compact panel anchored below the three-dot

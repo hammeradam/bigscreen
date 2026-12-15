@@ -1070,6 +1070,9 @@ moves bulk history controls beside the title actions and corrects certification 
 The [season actions popover correction](completed-work.md#season-actions-popover--2026-12-15)
 anchors the panel to the three-dot control.
 
+The [season popover polish](completed-work.md#season-popover-polish--2026-12-15)
+simplifies the menu rows, labels and focus treatment.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.

@@ -43,14 +43,14 @@ for (const width of [1920, 900]) {
 
     await expect(page.getByText("Pedro Pascal, Bella Ramsey")).toBeVisible();
     const watch = page.getByRole("button", {
-      name: "Mark aired episodes watched",
+      name: "Mark aired watched",
       exact: true,
     });
     const unwatch = page.getByRole("button", {
-      name: "Mark aired episodes unwatched",
+      name: "Mark aired unwatched",
       exact: true,
     });
-    const undo = page.getByRole("button", { name: "Undo season change" });
+    const undo = page.getByRole("button", { name: "Undo change" });
     const firstEpisode = page.getByRole("button", {
       name: "Play season 1, episode 1: A long episode title",
       exact: true,
