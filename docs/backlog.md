@@ -1094,6 +1094,9 @@ centers navigation and simplifies the utility controls.
 The [Details hierarchy update](completed-work.md#details-hierarchy--2026-12-15)
 groups title facts, improves synopsis and credits, and brings season controls beside Episodes.
 
+The [Details label and season selector correction](completed-work.md#details-labels-and-season-selector--2026-12-15)
+simplifies the rating and lets season controls fill the available width.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.

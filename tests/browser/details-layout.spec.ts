@@ -116,3 +116,63 @@ for (const width of [1920, 900]) {
     await expect(dialog).toHaveCount(0);
   });
 }
+
+for (const scale of [1, 2]) {
+  test(`all twelve seasons remain reachable across the full selector at ${scale}×`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920 * scale, height: 1080 * scale });
+    await page.route("https://api.themoviedb.org/3/tv/100088?**", (route) =>
+      route.fulfill({
+        json: {
+          id: 100088,
+          name: "The Last of Us",
+          vote_average: 8.5,
+          vote_count: 105,
+          seasons: Array.from({ length: 12 }, (_, index) => ({
+            season_number: index + 1,
+            name: `Season ${index + 1}`,
+            episode_count: 1,
+          })),
+          recommendations: {
+            results: [{ id: 1399, name: "Game of Thrones", media_type: "tv" }],
+          },
+        },
+      }),
+    );
+    await page.goto("/");
+    await page.locator('[data-focus="home-tv:100088"]').click();
+    await expect(page.locator(".rating")).toHaveText("8.5");
+    await expect(page.getByText("From TMDB", { exact: true })).toHaveCount(0);
+    const track = page.getByRole("group", { name: "Season", exact: true });
+    const row = page.locator(".episodes > .section-heading");
+    const trackBox = (await track.boundingBox())!;
+    const rowBox = (await row.boundingBox())!;
+    expect(
+      Math.abs(trackBox.x + trackBox.width - rowBox.x - rowBox.width),
+    ).toBeLessThan(2 * scale);
+    const first = track.getByRole("button", { name: "Season 1", exact: true });
+    const last = track.getByRole("button", { name: "Season 12", exact: true });
+    await first.focus();
+    for (let season = 2; season <= 12; season++)
+      await page.keyboard.press("ArrowRight");
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const clearance = await last.evaluate((element) => {
+      const track = element.parentElement!.getBoundingClientRect();
+      const bounds = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const ring =
+        parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      return {
+        left: bounds.left - ring - track.left,
+        right: track.right - bounds.right - ring,
+      };
+    });
+    expect(clearance.left).toBeGreaterThanOrEqual(0);
+    expect(clearance.right).toBeGreaterThanOrEqual(0);
+    await expect(first).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Enter");
+    await expect(last).toHaveAttribute("aria-pressed", "true");
+  });
+}

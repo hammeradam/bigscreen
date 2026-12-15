@@ -158,10 +158,6 @@ export function Details({
               <div className="rating">
                 <Star size={22} fill="currentColor" />
                 <strong>{details.rating.toFixed(1)}</strong>
-                <span>/10 on TMDB</span>
-                {details.votes ? (
-                  <span>({details.votes.toLocaleString()} votes)</span>
-                ) : null}
               </div>
             )}
           </div>
@@ -408,7 +404,7 @@ export function Details({
           </section>
         )}
         {!!details.recommendations?.length && (
-          <Shelf title="More like this" subtitle="From TMDB">
+          <Shelf title="More like this">
             {details.recommendations.map((m) => (
               <Card
                 key={mediaKey(m)}

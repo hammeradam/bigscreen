@@ -3,6 +3,23 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Details labels and season selector — 2026-12-15
+
+- [x] Kept the rating star and numeric score, removed the denominator, source
+  and vote count, and removed the recommendation shelf source subtitle.
+- [x] Replaced the season strip's fixed 54.25rem cap with a flexing width.
+  It fills the remaining Episodes heading space and retains horizontal
+  scrolling when all seasons cannot fit.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`
+  and `git diff --check` passed. `git diff --cached --check` passed before committing. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 --output=/tmp/cinesphere-details-corrections details-layout couch-remote viewing-flows show-tracking catalog-polish`
+  passed all 28 tests. The new twelve-season regression verifies available
+  width, remote reachability, selected state and focus-ring clearance at
+  1080p and 4K.
+- [x] `npm run test:browser -- --config artifacts/details-corrections/playwright.config.ts`
+  passed both local screenshot checks. Reviewed the initial and last season
+  layouts. Physical TV acceptance remains open.
+
 ## Details hierarchy — 2026-12-15
 
 - [x] Grouped metadata and rating in a compact facts area, set a readable

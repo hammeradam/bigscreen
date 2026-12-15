@@ -173,7 +173,8 @@
 .season-switch {
   display: flex;
   min-width: 0;
-  max-width: 54.25rem;
+  flex: 1 1 0;
+  max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
   padding: var(--space-sm);
