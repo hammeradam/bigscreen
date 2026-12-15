@@ -3,6 +3,27 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Details hierarchy — 2026-12-15
+
+- [x] Grouped metadata and rating in a compact facts area, set a readable
+  synopsis measure, separated credits with a quiet rule and consistent columns,
+  and aligned season controls beside Episodes. Narrow layouts use the full
+  text width with a stronger artwork shade. Existing logos, tint and popover remain.
+- [x] Fixed the popover losing focus when its active row became disabled during
+  a bulk history save. Guarded aria-disabled rows preserve focus and keep Undo
+  reachable. Existing layout tests now delay storage completion to verify it.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`
+  and `git diff --check` passed. `git diff --cached --check` passed before committing.
+  `npm test` passed 350 tests. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 --output=/tmp/cinesphere-details-browser details-layout couch-remote viewing-flows show-tracking home-spotlight`
+  passed all 29 tests after the popover focus fix.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=2 --output=/tmp/cinesphere-details-save details-layout`
+  passed both extended pending-save regression checks.
+- [x] `npm run test:browser -- --config artifacts/details-pass/playwright.config.ts`
+  passed six local movie/series layout checks at 1080p, 4K and 900px with
+  larger text. Reviewed movie, series and narrow screenshots. Physical TV
+  acceptance remains open.
+
 ## Cleaner header — 2026-12-15
 
 - [x] Removed the technical TMDB label, aligned Search and Settings as matching

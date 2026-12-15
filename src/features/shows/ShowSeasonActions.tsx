@@ -115,15 +115,19 @@ export function ShowSeasonActions({
           >
             <Button
               id="season-watch"
-              disabled={mutation.isPending}
-              onClick={() => mutation.mutate("watch")}
+              aria-disabled={mutation.isPending}
+              onClick={() => {
+                if (!mutation.isPending) mutation.mutate("watch");
+              }}
             >
               Mark aired watched
             </Button>
             <Button
               id="season-unwatch"
-              disabled={mutation.isPending}
-              onClick={() => mutation.mutate("unwatch")}
+              aria-disabled={mutation.isPending}
+              onClick={() => {
+                if (!mutation.isPending) mutation.mutate("unwatch");
+              }}
             >
               Mark aired unwatched
             </Button>
@@ -131,8 +135,10 @@ export function ShowSeasonActions({
               <div className="season-popover-undo">
                 <Button
                   id="season-undo"
-                  disabled={mutation.isPending}
-                  onClick={() => mutation.mutate("undo")}
+                  aria-disabled={mutation.isPending}
+                  onClick={() => {
+                    if (!mutation.isPending) mutation.mutate("undo");
+                  }}
                 >
                   Undo change
                 </Button>

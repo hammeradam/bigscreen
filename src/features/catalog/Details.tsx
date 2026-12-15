@@ -134,35 +134,37 @@ export function Details({
               : "A SERIES WORTH STAYING FOR"}
           </div>
           <MediaTitle client={client} media={details} />
-          {details.year ||
-          genres ||
-          details.runtime ||
-          details.certification ? (
-            <div className="metadata">
-              {details.year && <span>{details.year}</span>}
-              {genres && <span>{genres}</span>}
-              {!!details.runtime && (
-                <span>
-                  <Clock size={20} /> {formatRuntime(details.runtime)}
-                </span>
-              )}
-              {details.certification && (
-                <span>
-                  <span className="badge">{details.certification}</span>
-                </span>
-              )}
-            </div>
-          ) : null}
-          {!!details.rating && (
-            <div className="rating">
-              <Star size={22} fill="currentColor" />
-              <strong>{details.rating.toFixed(1)}</strong>
-              <span>/10 on TMDB</span>
-              {details.votes ? (
-                <span>({details.votes.toLocaleString()} votes)</span>
-              ) : null}
-            </div>
-          )}
+          <div className="detail-facts">
+            {details.year ||
+            genres ||
+            details.runtime ||
+            details.certification ? (
+              <div className="metadata">
+                {details.year && <span>{details.year}</span>}
+                {genres && <span>{genres}</span>}
+                {!!details.runtime && (
+                  <span>
+                    <Clock size={20} /> {formatRuntime(details.runtime)}
+                  </span>
+                )}
+                {details.certification && (
+                  <span>
+                    <span className="badge">{details.certification}</span>
+                  </span>
+                )}
+              </div>
+            ) : null}
+            {!!details.rating && (
+              <div className="rating">
+                <Star size={22} fill="currentColor" />
+                <strong>{details.rating.toFixed(1)}</strong>
+                <span>/10 on TMDB</span>
+                {details.votes ? (
+                  <span>({details.votes.toLocaleString()} votes)</span>
+                ) : null}
+              </div>
+            )}
+          </div>
           <p className="synopsis">
             {details.overview ||
               "A synopsis is not available for this title yet."}

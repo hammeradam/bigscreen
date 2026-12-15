@@ -74,7 +74,32 @@ for (const width of [1920, 900]) {
     for (const action of [watch, unwatch]) {
       await expect(action).toBeInViewport({ ratio: 1 });
     }
+    await page.evaluate(async () => {
+      const { storage } = await import("/src/lib/" + "storage.ts");
+      const save = storage.setSeasonWatched;
+      storage.setSeasonWatched = async (
+        ...args: Parameters<
+          typeof import("../../src/lib/storage").storage.setSeasonWatched
+        >
+      ) => {
+        await new Promise<void>((resolve) => {
+          (
+            window as typeof window & { finishSeasonSave?: () => void }
+          ).finishSeasonSave = resolve;
+        });
+        return save(...args);
+      };
+    });
     await watch.click();
+    await expect(watch).toHaveAttribute("aria-disabled", "true");
+    await expect(unwatch).toHaveAttribute("aria-disabled", "true");
+    await expect(watch).toBeFocused();
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => {
+      (
+        window as typeof window & { finishSeasonSave?: () => void }
+      ).finishSeasonSave?.();
+    });
     await expect(undo).toBeVisible();
     await expect(firstEpisode).toHaveAccessibleDescription("60 min · Watched");
     await undo.click();
