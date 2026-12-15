@@ -75,7 +75,6 @@ export function Card({
   progress,
   wide = false,
   disabled = false,
-  revealTitleOnFocus = false,
 }: {
   media: Media;
   id: string;
@@ -84,7 +83,6 @@ export function Card({
   progress?: Progress;
   wide?: boolean;
   disabled?: boolean;
-  revealTitleOnFocus?: boolean;
 }) {
   const episodeLabel = progress?.episode
     ? `S${progress.episode.season} · E${progress.episode.number} · `
@@ -115,11 +113,6 @@ export function Card({
           fallbackPath={wide ? media.poster : undefined}
           alt={media.title}
         />
-        {revealTitleOnFocus && (
-          <span className="card-focus-title" aria-hidden="true">
-            {media.title}
-          </span>
-        )}
         {saved && (
           <span className="saved-badge" id={savedId}>
             <BookmarkCheck size={22} aria-hidden="true" />

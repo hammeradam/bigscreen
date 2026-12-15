@@ -3,6 +3,19 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Zoom-only focus and search captions — 2026-12-15
+
+- [x] Removed card and caption lift. Focus retains the 2.5% image zoom.
+  Removed the selected search title overlay and restored captions below artwork.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm test` passed 350 tests. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 home-spotlight couch-remote continue-watching catalog-polish ui-refinement remember-place`
+  passed all 46 tests. Reviewed the search caption screenshot.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts zoom-only.spec.ts`
+  passed both local 1080p and 4K checks for zoom, stationary captions and
+  app/system reduced motion. Physical TV acceptance remains open.
+
 ## Card focus animation — 2026-12-15
 
 - [x] Focused media and episode cards lift their artwork and captions by
