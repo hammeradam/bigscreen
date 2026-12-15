@@ -52,11 +52,11 @@
   background:
     linear-gradient(
       90deg,
-      #080e14 2%,
-      rgba(8, 14, 20, 0.88) 30%,
-      rgba(8, 14, 20, 0.1) 75%
+      var(--surface-canvas) 2%,
+      rgba(var(--artwork-rgb, 8, 14, 20), 0.88) 30%,
+      rgba(var(--artwork-rgb, 8, 14, 20), 0.1) 75%
     ),
-    linear-gradient(0deg, #080e14 0%, transparent 65%);
+    linear-gradient(0deg, var(--surface-canvas) 0%, transparent 65%);
 }
 .detail-content {
   position: relative;

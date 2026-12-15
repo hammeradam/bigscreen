@@ -236,10 +236,10 @@
   background:
     linear-gradient(
       90deg,
-      #080e14f5 0%,
-      #080e14d6 32%,
-      #080e14b8 43%,
-      #080e1429 62%,
+      rgba(var(--artwork-rgb, 8, 14, 20), 0.96) 0%,
+      rgba(var(--artwork-rgb, 8, 14, 20), 0.84) 32%,
+      rgba(var(--artwork-rgb, 8, 14, 20), 0.72) 43%,
+      rgba(var(--artwork-rgb, 8, 14, 20), 0.16) 62%,
       transparent 78%
     ),
     linear-gradient(0deg, var(--surface-canvas), transparent 24%);
@@ -677,4 +677,9 @@ kbd {
   font-size: var(--font-small);
   color: var(--text-muted);
   line-height: 1.6;
+}
+
+.home-page,
+.details-page {
+  background-color: var(--surface-canvas);
 }

@@ -3,6 +3,23 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Artwork background colors — 2026-12-15
+
+- [x] Home and Details derive a restrained dark background and artwork fade from
+  a 16×16 sample of the backdrop or poster. A bounded cache reuses samples.
+  Transparent, white and black pixels are excluded. Sampling failures retain
+  the neutral theme and do not block navigation.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm test` passed 350 tests. `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 artwork-color home-spotlight details-layout catalog-polish viewing-flows`
+  passed 25 tests, including warm and cool colors, failed sampling and focus
+  across Home-to-Details navigation.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts artwork-color.spec.ts`
+  passed both local screenshot checks. Reviewed Home and Details at 1080p and
+  4K with downloaded Dune artwork and mocked catalog data. Physical TV
+  acceptance remains open.
+
 ## Details title logos — 2026-12-15
 
 - [x] Extracted Home's title artwork into MediaTitle and reused it on Details.

@@ -1079,6 +1079,9 @@ removes the fixed panel width.
 The [Details title logo update](completed-work.md#details-title-logos--2026-12-15)
 shares Home's logo treatment with the Details heading.
 
+The [artwork background color update](completed-work.md#artwork-background-colors--2026-12-15)
+adds restrained title-specific tints on Home and Details.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.

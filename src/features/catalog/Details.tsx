@@ -1,3 +1,4 @@
+import { useArtworkColor } from "../../components/useArtworkColor";
 import { MediaTitle } from "../../components/MediaTitle";
 import { episodeHistoryQuery } from "../shows/historyQueries";
 import { ShowSeasonActions } from "../shows/ShowSeasonActions";
@@ -64,6 +65,7 @@ export function Details({
   });
   const detailResult = useQuery(detailsQuery(client, media));
   const details = detailResult.data ?? media;
+  const artworkStyle = useArtworkColor(details.backdrop || details.poster);
   const busy = detailResult.isPending;
   const error = detailResult.error?.message ?? "";
   const latest = latestProgress(media, progress);
@@ -112,6 +114,7 @@ export function Details({
   const genres = details.genres.filter(Boolean).slice(0, 2).join(" · ");
   return (
     <main
+      style={artworkStyle}
       className={`details-page scroll-page ${details.backdrop ? "" : "no-backdrop"}`}
     >
       <div

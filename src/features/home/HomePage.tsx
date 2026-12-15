@@ -1,3 +1,4 @@
+import { useArtworkColor } from "../../components/useArtworkColor";
 import { MediaTitle } from "../../components/MediaTitle";
 import { FollowedShows } from "../shows/FollowedShows";
 import type { CatalogClient } from "../../lib/tmdb";
@@ -77,6 +78,7 @@ export function HomePage({
   watchProgress: (entry: Progress) => Promise<void>;
   undoRemove: () => Promise<void>;
 }) {
+  const artworkStyle = useArtworkColor(hero?.backdrop || hero?.poster);
   const inList = hero && saved.has(mediaKey(hero));
   const returnToSpotlight = useRef(false);
   useLayoutEffect(() => {
@@ -90,7 +92,7 @@ export function HomePage({
     retry();
   };
   return (
-    <main className="home-page scroll-page">
+    <main className="home-page scroll-page" style={artworkStyle}>
       <ShowReminders open={open} />
       {loading ? (
         <Loading />
