@@ -5,6 +5,7 @@ export const image = (path?: string | null, size = "w500") =>
   path ? `https://image.tmdb.org/t/p/${size}${path}` : undefined;
 import {
   catalogMediaSchema,
+  catalogImagesSchema,
   catalogPageSchema,
   catalogDiscoverSchema,
   catalogGenresSchema,
@@ -210,6 +211,26 @@ export class CatalogClient {
       items: data.results.map((r) => normalizeDecoded(r, type)),
       more: page < Math.min(data.total_pages, 500),
     };
+  }
+  async titleLogo(type: MediaType, id: number, signal: AbortSignal) {
+    const language = this.language.split("-")[0];
+    const languages = language === "en" ? ["en"] : [language, "en"];
+    return catalogRequest(
+      this.preferences,
+      `/${type}/${id}/images`,
+      (value) => {
+        const { logos = [] } = catalogImagesSchema.parse(value);
+        for (const locale of languages) {
+          const logo = logos.find(
+            (item) => item.iso_639_1 === locale && item.file_path,
+          );
+          if (logo) return logo.file_path;
+        }
+        return null;
+      },
+      { include_image_language: languages.join(",") },
+      signal,
+    );
   }
   // Optional artwork should never raise a connection banner over a usable shelf.
   async backdrop(type: MediaType, id: number, signal: AbortSignal) {

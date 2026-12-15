@@ -270,6 +270,15 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.spotlight-logo:not([hidden]) {
+  display: block;
+  width: 25rem;
+  max-width: 100%;
+  height: 7.5rem;
+  object-fit: contain;
+  object-position: left center;
+  filter: drop-shadow(0 0.125rem 0.25rem #000b);
+}
 .metadata {
   display: flex;
   align-items: center;

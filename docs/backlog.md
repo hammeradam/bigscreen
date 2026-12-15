@@ -1061,6 +1061,9 @@ overhaul and physical acceptance remain open.
 2026-12-15: The [Home artwork follow-up](completed-work.md#home-artwork-follow-up--2026-12-15)
 restores the full spotlight and fills resume cards with landscape artwork.
 
+The [featured title logo update](completed-work.md#featured-title-logos--2026-12-15)
+keeps the spotlight title readable while artwork loads.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.

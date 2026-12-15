@@ -202,3 +202,60 @@ test("a broken resume backdrop falls back to the poster without affecting progre
   await expect(card).toHaveAccessibleDescription("75 min left");
   await expect(card).toBeFocused();
 });
+
+test("the spotlight prefers a localized logo and keeps its accessible title and focus", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const explore = page.locator('[data-focus="hero-details"]');
+  await expect(explore).toBeFocused();
+  await page.evaluate(async () => {
+    const { storage } = await import("/src/lib/" + "storage.ts");
+    await storage.setPreferences({
+      ...(await storage.preferences()),
+      language: "hu-HU",
+    });
+  });
+  await page.route("**/movie/693134/images?**", (route) =>
+    route.fulfill({
+      json: {
+        logos: [
+          { iso_639_1: "en", file_path: "/english.png" },
+          { iso_639_1: "hu", file_path: "/localized.png" },
+        ],
+      },
+    }),
+  );
+  await page.route("**/w500/localized.png", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="150"/>',
+    }),
+  );
+  await page.reload();
+  const heading = page.getByRole("heading", {
+    name: catalog[0].title,
+    level: 1,
+  });
+  await expect(heading.locator(".spotlight-logo")).toBeInViewport({ ratio: 1 });
+  await expect(heading).toHaveText("");
+  await expect(explore).toBeFocused();
+});
+
+test("a broken spotlight logo leaves the text title visible", async ({
+  page,
+}) => {
+  await page.route("**/movie/693134/images?**", (route) =>
+    route.fulfill({
+      json: { logos: [{ iso_639_1: "en", file_path: "/broken.png" }] },
+    }),
+  );
+  await page.route("**/w500/broken.png", (route) => route.abort());
+  const failed = page.waitForEvent("requestfailed", (request) =>
+    request.url().endsWith("/broken.png"),
+  );
+  await page.goto("/");
+  await failed;
+  await expect(page.locator(".hero h1")).toHaveText(catalog[0].title);
+  await expect(page.locator(".spotlight-logo")).toBeHidden();
+});

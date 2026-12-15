@@ -90,6 +90,16 @@ export const cacheEnvelopeSchema = z.object({
 });
 
 const genreSchema = z.object({ id: z.number().int(), name: z.string() });
+export const catalogImagesSchema = z.object({
+  logos: z
+    .array(
+      z.object({
+        iso_639_1: z.string().nullable().optional(),
+        file_path: z.string(),
+      }),
+    )
+    .optional(),
+});
 export const catalogMediaSchema = z
   .object({
     id,
@@ -120,18 +130,7 @@ export const catalogMediaSchema = z
       })
       .nullish()
       .catch(undefined),
-    images: z
-      .object({
-        logos: z
-          .array(
-            z.object({
-              iso_639_1: z.string().nullable().optional(),
-              file_path: z.string(),
-            }),
-          )
-          .optional(),
-      })
-      .nullish(),
+    images: catalogImagesSchema.nullish(),
     seasons: z
       .array(
         z.object({

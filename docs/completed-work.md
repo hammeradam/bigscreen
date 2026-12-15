@@ -3,6 +3,23 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Featured title logos — 2026-12-15
+
+- [x] Home displays the featured title's logo in the catalog language, with
+  English as a fallback. The accessible heading stays in place and the text
+  remains visible until an image loads successfully.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts logo.spec.ts`
+  passed both local screenshot checks with a TMDB Dune image and mocked catalog.
+  Reviewed 1080p and 4K. Physical TV and live catalog acceptance remain open.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format` and
+  `git diff --check` passed. `npm test` passed 348 tests. `npm run build`
+  passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=5`
+  passed 242 tests including language, focus and image failure coverage.
+  The dev server stopped during the run. After restarting it,
+  `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=5 --last-failed`
+  passed the other 43 tests.
+
 ## Home artwork follow-up — 2026-12-15
 
 - [x] Compared the supplied screenshot and the sample records with
