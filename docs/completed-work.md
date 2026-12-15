@@ -3,6 +3,23 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Card focus animation — 2026-12-15
+
+- [x] Focused media and episode cards lift their artwork and captions by
+  0.125rem and zoom the image by 2.5%. The focus ring appears immediately.
+  Button geometry stays fixed for remote navigation and pointer interaction.
+- [x] Both the app and operating system reduced-motion preferences disable
+  all card movement. No permanent compositor layers are added.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=3 home-spotlight couch-remote continue-watching catalog-polish ui-refinement remember-place`
+  passed all 46 tests after keeping the search card's interactive bounds fixed.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts card-motion.spec.ts`
+  passed both local 1080p and 4K checks for lift, shelf clearance, navigation
+  and app/system reduced motion. Reviewed the focus screenshot.
+  Physical TV acceptance remains open.
+
 ## Artwork background colors — 2026-12-15
 
 - [x] Home and Details derive a restrained dark background and artwork fade from

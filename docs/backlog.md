@@ -1082,6 +1082,9 @@ shares Home's logo treatment with the Details heading.
 The [artwork background color update](completed-work.md#artwork-background-colors--2026-12-15)
 adds restrained title-specific tints on Home and Details.
 
+The [card focus animation update](completed-work.md#card-focus-animation--2026-12-15)
+adds restrained motion while preserving navigation geometry.
+
 ## Branch integration verification — 2026-11-25
 
 - `npm ci` exited 0 with dependency warnings.

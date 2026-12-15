@@ -683,3 +683,28 @@ kbd {
 .details-page {
   background-color: var(--surface-canvas);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) .media-card > .card-art,
+  .app:not(.reduce-motion) .media-card > .card-caption,
+  .app:not(.reduce-motion) .episode-card > .card-art,
+  .app:not(.reduce-motion) .episode-card > strong,
+  .app:not(.reduce-motion) .episode-card > .episode-meta {
+    transition: transform var(--motion-feedback) ease-out;
+  }
+  .app:not(.reduce-motion) .media-card .artwork img,
+  .app:not(.reduce-motion) .episode-card .artwork img {
+    transition: transform 180ms ease-out;
+  }
+  .app:not(.reduce-motion) .media-card:focus > .card-art,
+  .app:not(.reduce-motion) .media-card:focus > .card-caption,
+  .app:not(.reduce-motion) .episode-card:focus > .card-art,
+  .app:not(.reduce-motion) .episode-card:focus > strong,
+  .app:not(.reduce-motion) .episode-card:focus > .episode-meta {
+    transform: translateY(-0.125rem);
+  }
+  .app:not(.reduce-motion) .media-card:focus .artwork img,
+  .app:not(.reduce-motion) .episode-card:focus .artwork img {
+    transform: scale(1.025);
+  }
+}
