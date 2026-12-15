@@ -3,6 +3,17 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Popover content width — 2026-12-15
+
+- [x] Replaced the fixed 22rem width with max-content, retaining viewport bounds.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `git diff --check` and `git diff --cached --check` passed.
+  `npm run build` passed with a chunk size warning.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npm run test:browser -- --workers=2 details-layout`
+  passed both layout tests at 1920px and 900px with larger text.
+- [x] `npm run test:browser -- --config artifacts/home-pass/playwright.config.ts season-popup.spec.ts`
+  passed the screenshot check. Reviewed the content-sized panel.
+
 ## Season popover polish — 2026-12-15
 
 - [x] Flattened action rows, shortened labels, tightened panel spacing and

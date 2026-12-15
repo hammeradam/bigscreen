@@ -253,7 +253,7 @@
   top: calc(100% + var(--space-sm));
   right: 0;
   z-index: 10;
-  width: 22rem;
+  width: max-content;
   max-width: 85vw;
   padding: var(--space-sm);
   background: var(--surface-raised, #101c29);
