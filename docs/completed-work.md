@@ -3,6 +3,21 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Episode number badge clears progress bar — 2026-12-16
+
+- [x] Raised the Details episode number badge
+  (`src/styles/features-details.css`) above the episode progress bar; the
+  badge previously ended 3px inside the bar at 1080p. The badge keeps its
+  bottom-left anchor on cards with and without progress.
+- [x] Added a browser check in `tests/browser/details-layout.spec.ts` that
+  seeds episode progress and asserts the badge clears the bar at normal and
+  large text.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format` and
+  `git diff --check` passed.
+- [x] `PLAYWRIGHT_REUSE_SERVER=1 npx playwright test tests/browser/details-layout.spec.ts`
+  passed all five checks, including the new overlap regression test. Physical TV
+  acceptance remains open.
+
 ## Title logo prefetch and stable title box — 2026-12-16
 
 - [x] Measured the reported jump: the Details heading grew from an 81.75px text

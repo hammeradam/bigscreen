@@ -1105,6 +1105,9 @@ reserves the logo box, prefetches focused cards' logos and persists the logo
 lookup. TV acceptance was signed off by the user on 2026-12-16 and archived
 there.
 
+The [episode badge fix](completed-work.md#episode-number-badge-clears-progress-bar--2026-12-16)
+lifts the Details episode number above the progress bar.
+
 2026-12-15 · Catalog skeleton loading (in progress)
 
 - [x] Review catalog loading states and card geometry.
