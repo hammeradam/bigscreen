@@ -265,6 +265,11 @@ export class CatalogClient {
       certification,
       director: data.credits?.crew?.find((p) => p.job === "Director")?.name,
       cast: data.credits?.cast?.slice(0, 5).map((p) => p.name),
+      castMembers: data.credits?.cast?.slice(0, 12).map((p) => ({
+        name: p.name,
+        character: p.character,
+        profile: p.profile_path,
+      })),
       logo:
         data.images?.logos?.find(
           (r) => r.iso_639_1 === this.preferences.language.slice(0, 2),

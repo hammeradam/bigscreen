@@ -42,7 +42,8 @@ for (const width of [1920, 900]) {
       .locator(".app")
       .evaluate((app) => app.classList.add("large-text"));
 
-    await expect(page.getByText("Pedro Pascal, Bella Ramsey")).toBeVisible();
+    await expect(page.getByText("Pedro Pascal", { exact: true })).toBeVisible();
+    await expect(page.getByText("Bella Ramsey", { exact: true })).toBeVisible();
     const watch = page.getByRole("button", {
       name: "Mark aired watched",
       exact: true,

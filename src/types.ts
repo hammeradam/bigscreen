@@ -1,4 +1,9 @@
 export type MediaType = "movie" | "tv";
+export interface CastMember {
+  name: string;
+  character?: string;
+  profile?: string | null;
+}
 export interface Media {
   id: number;
   type: MediaType;
@@ -14,6 +19,7 @@ export interface Media {
   certification?: string;
   director?: string;
   cast?: string[];
+  castMembers?: CastMember[];
   logo?: string | null;
   seasons?: { number: number; name: string; episodes: number }[];
   recommendations?: Media[];

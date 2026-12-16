@@ -293,3 +293,49 @@ it("finds popular prefix matches beyond the first page without paging indefinite
     results.length,
   );
 });
+
+it.each(["movie", "tv"] as const)(
+  "keeps ordered %s cast portraits and characters, tolerates missing optional fields and persists them",
+  async (type) => {
+    const { mediaSchema } = await import("../src/data/schemas");
+    const { catalog } = await import("./fixtures/catalog");
+    const cast = Array.from({ length: 14 }, (_, index) => ({
+      name: `Actor ${index}`,
+      character: index === 1 ? null : `Character ${index}`,
+      profile_path: index === 1 ? null : `/actor-${index}.jpg`,
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            id: 2,
+            title: "Cast example",
+            credits: { cast },
+          }),
+        ),
+      ),
+    );
+    const result = await new CatalogClient({
+      ...defaults,
+      token: "test",
+    }).details({ ...catalog[0], id: 2, type });
+    expect(result.castMembers).toHaveLength(12);
+    expect(result.castMembers?.[0]).toEqual({
+      name: "Actor 0",
+      character: "Character 0",
+      profile: "/actor-0.jpg",
+    });
+    expect(result.castMembers?.[1]).toEqual({
+      name: "Actor 1",
+      character: undefined,
+      profile: null,
+    });
+    expect(
+      mediaSchema.parse(JSON.parse(JSON.stringify(result))).castMembers,
+    ).toEqual(result.castMembers);
+    expect(
+      mediaSchema.parse({ ...catalog[0], cast: ["Legacy actor"] }).cast,
+    ).toEqual(["Legacy actor"]);
+  },
+);

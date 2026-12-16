@@ -1,4 +1,5 @@
 import { useArtworkColor } from "../../components/useArtworkColor";
+import { CastShowcase } from "./CastShowcase";
 import { MediaTitle } from "../../components/MediaTitle";
 import { episodeHistoryQuery } from "../shows/historyQueries";
 import { ShowSeasonActions } from "../shows/ShowSeasonActions";
@@ -242,20 +243,12 @@ export function Details({
               </Button>
             </div>
           )}
-          {(details.director || !!details.cast?.length) && (
+          {details.director && (
             <dl className="credit-grid">
-              {details.director && (
-                <div>
-                  <dt>Director</dt>
-                  <dd>{details.director}</dd>
-                </div>
-              )}
-              {!!details.cast?.length && (
-                <div>
-                  <dt>Starring</dt>
-                  <dd>{details.cast.join(", ")}</dd>
-                </div>
-              )}
+              <div>
+                <dt>Director</dt>
+                <dd>{details.director}</dd>
+              </div>
             </dl>
           )}
           {busy && <span className="muted">Loading title details…</span>}
@@ -271,6 +264,7 @@ export function Details({
             </div>
           )}
         </section>
+        <CastShowcase media={details} />
         {details.type === "tv" && (
           <section
             className="episodes"

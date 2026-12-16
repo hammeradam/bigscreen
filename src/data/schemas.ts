@@ -37,6 +37,16 @@ export const mediaSchema: z.ZodType<Media> = z.lazy(() =>
     certification: optionalText,
     director: optionalText,
     cast: z.array(z.string()).optional().catch(undefined),
+    castMembers: z
+      .array(
+        z.object({
+          name: z.string(),
+          character: optionalText,
+          profile: image,
+        }),
+      )
+      .optional()
+      .catch(undefined),
     logo: z.string().nullable().optional().catch(undefined),
     seasons: z
       .array(
@@ -126,7 +136,15 @@ export const catalogMediaSchema = z
         crew: z
           .array(z.object({ job: z.string().optional(), name: z.string() }))
           .optional(),
-        cast: z.array(z.object({ name: z.string() })).optional(),
+        cast: z
+          .array(
+            z.object({
+              name: z.string(),
+              character: optionalText,
+              profile_path: image,
+            }),
+          )
+          .optional(),
       })
       .nullish()
       .catch(undefined),

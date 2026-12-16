@@ -3,6 +3,35 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Cast portraits and character names — 2026-12-16
+
+- [x] Replaced the comma-separated Starring text with a responsive Cast section:
+  up to 12 cast members in TMDB order, circular portraits on the left, actor
+  names and character names alongside. Missing or failed portraits show a
+  neutral person icon; absent character names leave the actor name visible.
+- [x] Preserved the existing string-based cast data for saved titles. Added
+  optional structured cast metadata to TMDB decoding, normalization and stored
+  media validation; no extra TMDB requests are required.
+- [x] Baseline `npm test` passed 351 tests. After implementation `npm test`
+  passed all 353 tests, including movie/TV mapping, nullable metadata, the
+  12-person limit, stored metadata round trips and legacy cast validation.
+- [x] `npm run check:types` and `npm run lint` passed (exit 0). The first type
+  check caught a fallback-array inference error, corrected with an explicit
+  CastMember array type before the successful checks.
+- [x] `npm run test:browser -- --config playwright.cast.config.ts tests/browser/cast-showcase.spec.ts tests/browser/details-layout.spec.ts`
+  passed all 8 tests (exit 0). The temporary worktree-local config used ports
+  5187/4187 because the default 5173 was occupied, and was removed afterwards.
+  The initial default-port invocation could not start; the first alternate-port
+  attempt encountered the type error above. Successful browser coverage checks
+  portraits beside names at 1920, 900 and 390 CSS pixels, normal/large text,
+  missing/broken portraits, plus existing episode and season layout checks.
+  The configured browser server also ran `npm run build` successfully.
+- [x] `npm run check:format`, standalone `npm run build` and
+  `git diff --check` passed (exit 0). Build reported the existing large-chunk
+  warning.
+
+Physical TV acceptance has not been claimed. No deployment was performed.
+
 ## Episode number badge clears progress bar — 2026-12-16
 
 - [x] Raised the Details episode number badge
