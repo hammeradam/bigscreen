@@ -139,10 +139,14 @@ for (const mode of ["os", "app", "unsupported", "throws"] as const) {
     }
     await page.locator('[data-focus="hero-details"]').click();
     await expect(page.locator('[data-focus="details-play"]')).toBeFocused();
-    await expect(page.locator(".vt-shared-title")).toHaveCount(0);
+    await expect(
+      page.locator(".vt-shared-backdrop, .vt-shared-title"),
+    ).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
-    await expect(page.locator(".vt-shared-title")).toHaveCount(0);
+    await expect(
+      page.locator(".vt-shared-backdrop, .vt-shared-title"),
+    ).toHaveCount(0);
     expect(
       await page.evaluate(
         () =>
@@ -171,10 +175,14 @@ test("same-task open and Back drains a pending capture without resurrecting Deta
   await expect(page.locator(".details-page")).toHaveCount(0);
   await page.waitForTimeout(300);
   await expect(page.locator(".details-page")).toHaveCount(0);
-  await expect(page.locator(".vt-shared-title")).toHaveCount(0);
+  await expect(
+    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+  ).toHaveCount(0);
   await page.locator('[data-focus="hero-details"]').click();
   await expect(page.locator('[data-focus="details-play"]')).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
-  await expect(page.locator(".vt-shared-title")).toHaveCount(0);
+  await expect(
+    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+  ).toHaveCount(0);
 });

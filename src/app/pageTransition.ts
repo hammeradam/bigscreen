@@ -3,15 +3,25 @@ import { restoreScroll } from "../lib/viewMemory";
 import { mediaKey } from "../types";
 import type { Route } from "./navigation";
 
+type SharedRole = "backdrop" | "title";
+
+const sharedClasses: Record<SharedRole, string> = {
+  backdrop: "vt-shared-backdrop",
+  title: "vt-shared-title",
+};
+const sharedRoles = ["backdrop", "title"] as const;
+
 // Snapshots belong to the browser: no outgoing React tree or duplicate controls.
 // Unsupported TV engines keep the existing immediate navigation path.
 export function createPageTransition() {
   let pending: (() => void) | undefined;
   let active: ViewTransition | undefined;
   const clearShared = () => {
-    document.querySelectorAll(".vt-shared-title").forEach((element) => {
-      element.classList.remove("vt-shared-title");
-    });
+    document
+      .querySelectorAll(".vt-shared-backdrop, .vt-shared-title")
+      .forEach((element) => {
+        element.classList.remove("vt-shared-backdrop", "vt-shared-title");
+      });
   };
   const onScreen = (element: Element | null): element is HTMLElement => {
     if (!(element instanceof HTMLElement)) return false;
@@ -30,9 +40,33 @@ export function createPageTransition() {
     document.querySelector<HTMLElement>(
       page === "home" ? ".home-page" : ".details-page",
     );
-  const findSharedTitle = (root: HTMLElement | null, key: string) => {
-    const element = root?.querySelector(".spotlight-logo[data-ready]");
-    return element?.getAttribute("data-media") === key ? element : null;
+  const loadedImage = (
+    element: Element | null | undefined,
+  ): element is HTMLImageElement =>
+    element instanceof HTMLImageElement &&
+    element.complete &&
+    element.naturalWidth > 0;
+  const findShared = (
+    root: HTMLElement | null,
+    page: Route["page"],
+    role: SharedRole,
+    key: string,
+  ) => {
+    if (!root) return null;
+    if (role === "title") {
+      const logo = root.querySelector(".spotlight-logo[data-ready]");
+      return logo?.getAttribute("data-media") === key ? logo : null;
+    }
+    const element =
+      page === "home"
+        ? root.querySelector(".hero-visual")
+        : root.querySelector(".detail-background");
+    if (!element || element.getAttribute("data-media") !== key) return null;
+    const image =
+      page === "home"
+        ? element.querySelector(".hero-backdrop")
+        : element.querySelector(".detail-backdrop");
+    return loadedImage(image) ? element : null;
   };
   const finish = () => {
     active?.skipTransition();
@@ -71,12 +105,14 @@ export function createPageTransition() {
       key && homeMediaKey === key && !(homeScroll && homeScroll.top !== 0)
         ? key
         : undefined;
-    let oldTitle: Element | null = null;
+    const marked: Partial<Record<SharedRole, Element>> = {};
     if (sharedKey) {
-      const oldElement = findSharedTitle(pageRoot(from.page), sharedKey);
-      if (oldElement && onScreen(oldElement)) {
-        oldElement.classList.add("vt-shared-title");
-        oldTitle = oldElement;
+      const oldRoot = pageRoot(from.page);
+      for (const role of sharedRoles) {
+        const oldElement = findShared(oldRoot, from.page, role, sharedKey);
+        if (!oldElement || !onScreen(oldElement)) continue;
+        oldElement.classList.add(sharedClasses[role]);
+        marked[role] = oldElement;
       }
     }
     // A second remote command can arrive before the browser invokes update.
@@ -88,12 +124,17 @@ export function createPageTransition() {
       // Capture the remembered viewport, not a freshly mounted page at zero.
       // useRouteFocus remains responsible for focus and final restoration.
       if (to.memory?.scroll) restoreScroll(to.memory.scroll);
-      if (!sharedKey || !oldTitle) return;
-      const newTitle = findSharedTitle(pageRoot(to.page), sharedKey);
-      if (newTitle && onScreen(newTitle)) {
-        newTitle.classList.add("vt-shared-title");
-      } else {
-        oldTitle.classList.remove("vt-shared-title");
+      if (!sharedKey) return;
+      const newRoot = pageRoot(to.page);
+      for (const role of sharedRoles) {
+        const oldElement = marked[role];
+        if (!oldElement) continue;
+        const newElement = findShared(newRoot, to.page, role, sharedKey);
+        if (newElement && onScreen(newElement)) {
+          newElement.classList.add(sharedClasses[role]);
+        } else {
+          oldElement.classList.remove(sharedClasses[role]);
+        }
       }
     };
     pending = commit;

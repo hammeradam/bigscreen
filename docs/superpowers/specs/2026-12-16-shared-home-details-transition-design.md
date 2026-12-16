@@ -2,26 +2,25 @@
 
 Date: 2026-12-16
 
-> **Revised after browser review (2026-12-16):** Only the ready title logo is
-> shared between Home and Details. The shared backdrop was removed: its
-> different crop and independent Details gradient read as a jump. The backdrop,
-> gradient, and page now use the existing crossfade. The original two-element
-> design text below is retained as history; the active scope is the title logo.
+> **Revised after browser review (2026-12-16):** Share the entire backdrop
+> visual layer (cover image + gradient) as one element, not the bare image.
+> Also share the ready title logo. The earlier title-only revision remains in
+> history below; the active scope is both composite backdrop and title logo.
 
 ## Intent
 
 Make the existing Home ↔ Details view transition feel more connected when a
-viewer opens the Home spotlight. The spotlight's title logo should move into
-its Details position while the rest of the page, including the backdrop and
-gradient, keeps the restrained 180ms crossfade. The header stays live and
-stationary.
+viewer opens the Home spotlight. The spotlight's backdrop visual and title logo
+should move into their Details positions while the rest of the page keeps the
+restrained 180ms crossfade. The header stays live and stationary.
 
 This is for the Samsung QE65S90F. Unsupported engines and reduced motion keep
 the current immediate/crossfade behavior; no new fallback is added.
 
 ## Goals
 
-- Continue the spotlight backdrop from Home into the Details background.
+- Continue the spotlight backdrop composition from Home into the Details
+  background as one image-plus-gradient layer.
 - Translate the same title logo from the spotlight into the Details heading.
 - Preserve focus, exact scroll restoration, same-task Back safety, live
   controls, and the existing transition interruption behavior.
@@ -31,44 +30,56 @@ the current immediate/crossfade behavior; no new fallback is added.
 
 - Poster cards expanding into Details or poster-to-backdrop morphs.
 - Adding transitions between tabs, search, settings, or other routes.
-- Animating Details gradients, body copy, controls, or the header.
+- Animating Details gradients, body copy, controls, or the header separately.
 - Physical TV acceptance or deployment.
 
 ## Chosen approach
 
-Use one transient native view-transition name, `shared-title`, for the ready
-spotlight logo image on the Home spotlight → Details path and its reverse. The
-backdrop and Details gradient remain inside the page snapshot and crossfade;
-attempting to morph the backdrop separately exposed the two crops and an
-independent gradient fade, so it was removed after browser review.
+Use two transient native view-transition names for the Home spotlight →
+Details path and its reverse:
 
-The original implementation split the Details backdrop image out of its CSS
-background into an `<img>` so it could share `shared-backdrop`, while keeping
-the gradient overlay outside the shared snapshot. That split and the backdrop
-markers were reverted with the backdrop role.
+- `shared-backdrop` on the composite backdrop wrapper: Home `.hero-visual`
+  (containing `.hero-background`/cover image plus `.hero-shade`) and Details
+  `.detail-background` (containing `.detail-backdrop` plus `.detail-shade`).
+- `shared-title` on the ready spotlight logo image on both screens.
+
+The first implementation named only the bare backdrop image, leaving each
+screen's gradient in the page snapshot. The gradients then crossfaded
+separately while the image morphed, and the differing crops exaggerated the
+jump. The active implementation keeps each gradient inside its shared wrapper
+so the whole composition moves and crossfades as one piece, and aligns both
+images to the same `object-position: center 42%`. The wrappers keep their
+existing physical geometry (75vh hero to 67.5vh Details), so the native group
+interpolates the height change.
+
+The brief title-only revision (shared logo, backdrop back in page crossfade)
+is superseded by this composite-layer approach.
 
 `pageTransition` decides eligibility before calling `startViewTransition`:
 
 - Home ↔ Details only, when both routes refer to the same media key.
-- Both sides have a ready visible title logo image.
-- The old logo intersects the viewport, and the destination logo will be
-  visible after its remembered scroll is restored. In practice, reverse sharing
-  is skipped when returning to a scrolled Home, and logo sharing is skipped when
+- Both sides have the relevant visible element: backdrop needs a loaded
+  cover image and media marker inside the composite wrapper; title needs a
+  ready logo image on both.
+- The old element intersects the viewport, and the destination will be visible
+  after its remembered scroll is restored. In practice, reverse sharing is
+  skipped when returning to a scrolled Home, and both roles are skipped when
   Details was left scrolled away from the heading.
 - The transition is already enabled (live catalog, idle playback, app and OS
   motion allowed).
 
-Mark the old title logo before starting the transition capture, and mark the
-new logo immediately after `flushSync(update)` and scroll restoration, before
-the update callback returns. Remove the transient name when the transition is
+Mark the old elements before starting the transition capture, and mark the new
+elements immediately after `flushSync(update)` and scroll restoration, before
+the update callback returns. Remove all transient names when the transition is
 skipped, finished, superseded, or fails. A rejected capture falls back to the
 existing route-update path. Snapshot ownership remains with the browser; no
 duplicate React tree or cloned DOM is introduced.
 
-The logo has the same 25rem × 7.5rem box in both places, so it translates
-without scaling. Give the shared title group a 240ms ease-out motion while the
-page crossfade stays 180ms; reduced motion disables both through the existing
-bypass and CSS.
+The shared backdrop wrapper interpolates from the 75vh hero geometry to the
+67.5vh Details geometry with matching object focus. The logo has the same
+25rem × 7.5rem box in both places, so it translates without scaling. Give the
+shared groups a 240ms ease-out motion while the page crossfade stays 180ms;
+reduced motion disables both through the existing bypass and CSS.
 
 ## Approaches considered
 
@@ -84,21 +95,24 @@ bypass and CSS.
 
 ## Implementation notes
 
-- Keep the stable media marker on the Home/Details spotlight logo so
-  `pageTransition` can match the route's media key without changing React
-  ownership of the elements.
+- Keep stable media markers on the Home composite `.hero-visual` and Details
+  `.detail-background` wrappers and on `.spotlight-logo` so `pageTransition`
+  can match the route's media key without changing React ownership.
+- Keep each gradient inside its shared wrapper (`.hero-shade` and
+  `.detail-shade`), and align backdrop object focus to `center 42%`.
 - Keep the existing `catalog-page` root name and reduced-motion/fallback gates.
-- Browser coverage checks that only the ready title logo is named and animated,
-  ordinary poster cards and failed/missing logos keep the plain page crossfade,
-  scrolled/off-screen cases stay plain, reverse return preserves focus/scroll,
-  and interruption/reduced-motion paths still clean up transient names.
+- Browser coverage checks that the composite backdrop and ready title logo are
+  named and animated, ordinary poster cards and failed/missing artwork keep the
+  plain page crossfade or partial sharing, scrolled/off-screen cases stay
+  plain, reverse return preserves focus/scroll, and interruption/reduced-motion
+  paths still clean up transient names.
 - Record automated evidence in `docs/completed-work.md` and any remaining TV
   check in `docs/backlog.md`; do not claim S90F physical acceptance.
 
 ## Done when
 
-Home spotlight → Details visibly moves the ready title logo on the S90F-capable
-browser path, Details → Home reverses it when both logos are visible, and every
-other Home/Details navigation still completes with the existing crossfade or
-immediate fallback. Backdrop, gradient, focus, scroll, Back interruption, and
-cleanup remain covered by browser tests.
+Home spotlight → Details visibly moves the composite backdrop and ready title
+logo on the S90F-capable browser path, Details → Home reverses them when both
+endpoints are visible, and every other Home/Details navigation still completes
+with the existing crossfade or immediate fallback. Focus, scroll, Back
+interruption, and cleanup remain covered by browser tests.

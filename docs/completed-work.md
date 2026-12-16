@@ -3,44 +3,49 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
-## Shared Home/Details title-logo transition — 2026-12-16
+## Shared Home/Details backdrop-layer and logo transition — 2026-12-16
 
-- [x] Opening the Home hero now shares only its visible ready spotlight title
-  logo with the matching Details logo using native view transitions. The shared
-  title group animates for 240ms with `cubic-bezier(0.2, 0, 0, 1)` while the
-  existing 180ms page crossfade keeps the backdrop, gradient, crop, and header
-  in their original behavior. An initial shared-backdrop attempt was removed
-  after browser review because its differing crop and independent gradient
-  fade read as a jump. Sharing requires the Home hero media key to match
-  Details and both old and new logos to exist, be ready, and be on screen.
-  Different-title cards, scrolled Home, scrolled Details returns, missed/failed
-  logos, remembered non-zero Home scroll and return-to-scrolled-Details (a
-  defensive guard: `open()` always creates a fresh Details route, so
-  `restoreScroll` on Details is currently a no-op) fall back to the current
-  behavior. Transient `.vt-shared-title` is cleared on finish, transition
-  completion, interruption and catch/fallback. Reduced motion and unsupported
-  or throwing `startViewTransition` keep the existing immediate path, and the
-  header stays live outside the page snapshots.
+- [x] Opening the Home hero now shares its visible composite spotlight
+  backdrop layer and ready title logo with the matching Details backdrop layer
+  and logo using native view transitions. The backdrop layer wraps the cover
+  image and gradient together (`.hero-visual` on Home, `.detail-background` on
+  Details) so they move as one snapshot; both cover images use `center 42%`
+  focus. Shared groups animate for 240ms with `cubic-bezier(0.2, 0, 0, 1)`
+  while the page crossfade stays 180ms. Sharing requires the Home hero media
+  key to match Details, both old and new elements to exist and be on screen,
+  and both cover images to be loaded (`complete && naturalWidth > 0`); title
+  logos retain their `data-ready` guard. Different-title cards, scrolled Home,
+  scrolled Details returns, missed logos, missing/failed backdrops, remembered
+  non-zero Home scroll and return-to-scrolled-Details (a defensive guard:
+  `open()` always creates a fresh Details route, so `restoreScroll` on Details
+  is currently a no-op) fall back to the current behavior. Transient
+  `.vt-shared-backdrop` / `.vt-shared-title` classes are cleared on finish,
+  transition completion, interruption and catch/fallback. Reduced motion and
+  unsupported or throwing `startViewTransition` keep the existing immediate
+  path, and the header stays live outside the page snapshots.
+- [x] Browser review history: an initial bare-image shared backdrop was
+  rejected because the gradient stayed in the page snapshot and the crops
+  jumped; a title-only revision was approved as better, then superseded by the
+  composite backdrop-layer implementation above.
 - [x] Added browser guard coverage in
-  `tests/browser/shared-page-transition.spec.ts` for the title-logo forward and
-  reverse move, a different-title card, scrolled Home open and Back, scrolled
-  Details return, failed logo, and failed Home backdrop with the title still
-  sharing, plus cleanup assertions in `tests/browser/page-transition.spec.ts`
-  for the same-task open/Back test and bypass modes. Guard tests wait for route
-  focus to settle and scope crossfade-duration checks to `::view-transition`
-  animations so unrelated focus-feedback transitions do not mask the result.
-- [x] Verification used the ignored worktree-local Playwright config because
-  port 5173 is occupied by an unrelated checkout's dev server; the process on
-  5173 was not disturbed, and local configs are not committed.
-- [x] Title-only revision focused browser run:
+  `tests/browser/shared-page-transition.spec.ts` for composite backdrop + logo
+  forward and reverse moves, a different-title card, scrolled Home open and
+  Back, scrolled Details return, failed logo leaving the backdrop shared,
+  failed Home backdrop leaving only the logo shared, and a Details backdrop
+  failing after Home loaded, plus cleanup assertions in
+  `tests/browser/page-transition.spec.ts` for the same-task open/Back test and
+  bypass modes. Guard tests wait for route focus to settle and scope
+  crossfade-duration checks to `::view-transition` animations so unrelated
+  focus-feedback transitions do not mask the result.
+- [x] Verification used the ignored worktree-local Playwright config
+  `.local/playwright.verify.config.ts` on port 5188 because port 5173 is
+  occupied by an unrelated checkout's dev server and port 5187 hosts the
+  branch dev server; local configs are not committed.
+- [x] Composite-layer focused browser run:
   `npm run test:browser -- --config .local/playwright.verify.config.ts tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts`
-  exited 0 with **15 passed (21.6s)**. `npm run check:types`, `npm run lint`,
-  `npm run check:format`, `git diff --check`, and `npm test` (after final
-  revision) are recorded below.
-- [x] Earlier two-element (backdrop + logo) verification history: guard run
-  **5 passed (3.8s)**, focused transition suite **15 passed (22.4s)**, review
-  fix-wave suite **17 passed (24.4s)**; the shared backdrop was subsequently
-  removed after browser review.
+  exited 0 with **16 passed (22.4s)**. `npm run check:types`,
+  `npm run lint`, `npm run check:format`, `git diff --check`, and `npm test`
+  (after final revision) passed; see commit evidence.
 - [x] Physical QE65S90F acceptance remains a user check; it was not marked
   passed.
 

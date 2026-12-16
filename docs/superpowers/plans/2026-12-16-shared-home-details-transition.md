@@ -1,11 +1,12 @@
 # Shared Home ↔ Details Backdrop and Logo Implementation Plan
 
-> **Scope revision 2026-12-16 after browser review:** The shared backdrop,
-> Details backdrop image split, and backdrop markers described below were
-> reverted. Only the ready title logo remains a shared element; the backdrop and
-> gradient use the existing page crossfade. Tasks below are retained as the
-> original implementation record; a follow-up commit on this branch implements
-> the title-only scope and updated browser coverage.
+> **Scope revision 2026-12-16 after browser review:** The bare shared backdrop
+> was first removed, then reintroduced as the complete composite visual layer:
+> Home `.hero-visual` (image + `.hero-shade`) and Details `.detail-background`
+> (`.detail-backdrop` + `.detail-shade`), with aligned `center 42%` object
+> focus. Only those wrappers are named, plus the ready title logo. Tasks below
+> are retained as the original implementation record; a follow-up commit on
+> this branch implements the composite-layer scope and updated browser coverage.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

@@ -20,22 +20,29 @@ function SpotlightArt({ media }: { media: Media }) {
   const backdrop = !backdropFailed && image(media.backdrop, "w1280");
   const poster = !posterFailed && image(media.poster, "w500");
   return (
-    <div className="hero-background" aria-hidden="true">
-      {backdrop ? (
-        <img
-          className="hero-backdrop"
-          src={backdrop}
-          alt=""
-          onError={() => setBackdropFailed(true)}
-        />
-      ) : poster ? (
-        <img
-          className="hero-poster"
-          src={poster}
-          alt=""
-          onError={() => setPosterFailed(true)}
-        />
-      ) : null}
+    <div
+      className="hero-visual"
+      aria-hidden="true"
+      data-media={backdrop ? mediaKey(media) : undefined}
+    >
+      <div className="hero-background">
+        {backdrop ? (
+          <img
+            className="hero-backdrop"
+            src={backdrop}
+            alt=""
+            onError={() => setBackdropFailed(true)}
+          />
+        ) : poster ? (
+          <img
+            className="hero-poster"
+            src={poster}
+            alt=""
+            onError={() => setPosterFailed(true)}
+          />
+        ) : null}
+      </div>
+      <div className="hero-shade" />
     </div>
   );
 }
@@ -125,7 +132,6 @@ export function HomePage({
               key={`${hero.backdrop}:${hero.poster}`}
               media={hero}
             />
-            <div className="hero-shade" />
             <div className="hero-content">
               <div className="eyebrow featured-label">TONIGHT’S SPOTLIGHT</div>
               <MediaTitle client={client} media={hero} />
