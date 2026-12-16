@@ -74,7 +74,7 @@ describe("phone handover messages", () => {
         ),
       ).artwork;
     expect(artwork("/scene.jpg", "/poster.jpg")).toBe(
-      "https://image.tmdb.org/t/p/w1280/scene.jpg",
+      "https://image.tmdb.org/t/p/original/scene.jpg",
     );
     expect(artwork(null, "/poster.jpg")).toBe(
       "https://image.tmdb.org/t/p/w780/poster.jpg",

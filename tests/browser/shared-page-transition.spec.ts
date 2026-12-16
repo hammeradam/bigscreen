@@ -11,7 +11,7 @@ async function mockArtwork(
   await page.route("https://image.tmdb.org/**", (route) => {
     const url = route.request().url();
     if (fail(url)) return route.abort();
-    const isBackdrop = url.includes("/w1280/");
+    const isBackdrop = url.includes("/original/");
     return route.fulfill({
       contentType: "image/svg+xml",
       body: svg(
@@ -108,8 +108,18 @@ test("Home spotlight shares its backdrop layer and title logo with Details and b
   await expect(page.locator(".home-page .hero-visual .hero-shade")).toHaveCount(
     1,
   );
+  const originalBackdrop =
+    "https://image.tmdb.org/t/p/original/o869RihWTdTyBcEZBjz0izvEsVf.jpg";
+  await expect(page.locator(".home-page .hero-backdrop")).toHaveAttribute(
+    "src",
+    originalBackdrop,
+  );
   await page.keyboard.press("Enter");
   await expect(page.locator(".details-page")).toHaveCount(1);
+  await expect(page.locator(".details-page .detail-backdrop")).toHaveAttribute(
+    "src",
+    originalBackdrop,
+  );
   await expect(
     page.locator(".details-page .detail-background.page-motion-hidden"),
   ).toHaveCount(1);
@@ -287,7 +297,7 @@ test("a failed logo leaves the backdrop layer shared", async ({ page }) => {
 
 test("a failed Home backdrop leaves only the logo shared", async ({ page }) => {
   await mockArtwork(page, (url) =>
-    url.includes("/w1280/o869RihWTdTyBcEZBjz0izvEsVf.jpg"),
+    url.includes("/original/o869RihWTdTyBcEZBjz0izvEsVf.jpg"),
   );
   await observeTransitions(page);
   await page.goto("/");
@@ -318,7 +328,7 @@ test("a Details backdrop that fails after Home loaded is not shared", async ({
   let backdropRequests = 0;
   await page.route("https://image.tmdb.org/**", (route) => {
     const url = route.request().url();
-    const isBackdrop = url.includes("/w1280/");
+    const isBackdrop = url.includes("/original/");
     if (isBackdrop) {
       backdropRequests += 1;
       if (backdropRequests > 1) return route.abort();

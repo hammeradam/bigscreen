@@ -67,7 +67,7 @@ export function Details({
   });
   const detailResult = useQuery(detailsQuery(client, media));
   const details = detailResult.data ?? media;
-  const backdrop = image(details.backdrop, "w1280");
+  const backdrop = image(details.backdrop, "original");
   const artworkStyle = useArtworkColor(details.backdrop || details.poster);
   const busy = detailResult.isPending;
   const error = detailResult.error?.message ?? "";

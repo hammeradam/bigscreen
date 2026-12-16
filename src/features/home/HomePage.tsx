@@ -17,7 +17,7 @@ import { ContinueWatching } from "../library/ContinueWatching";
 function SpotlightArt({ media }: { media: Media }) {
   const [backdropFailed, setBackdropFailed] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
-  const backdrop = !backdropFailed && image(media.backdrop, "w1280");
+  const backdrop = !backdropFailed && image(media.backdrop, "original");
   const poster = !posterFailed && image(media.poster, "w500");
   return (
     <div

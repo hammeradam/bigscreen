@@ -1541,3 +1541,24 @@ existing loaded Details viewport follow-up remains open in backlog #37.
   `git diff --cached --check` exited 0 before commit.
 
 No deployment or physical TV acceptance is claimed.
+
+## Original backdrop resolution — 2026-12-16
+
+- [x] Use TMDB `original` backdrops for the Home spotlight, Details,
+  card cover prefetch and provider context artwork. Prefetch and rendering
+  share the exact URL; poster thumbnails and artwork color sampling keep
+  their existing sizes.
+- [x] Update image failure mocks and assert that Home and Details render the
+  same original URL. Verify hover/focus prefetch, fallback, shared motion,
+  reduced motion and focus/scroll restoration at 1080p and 2160p.
+  `npm run test:browser -- --config .local/playwright.cover.config.ts cover-prefetch.spec.ts title-logo.spec.ts home-spotlight.spec.ts shared-page-transition.spec.ts page-transition.spec.ts`
+  exited 0: **33 passed**. The ignored worktree-local config starts only
+  this checkout's Vite server on port 5207.
+- [x] `npm test -- tests/phone-handover.test.ts` exited 0: **13 passed**.
+- [x] `npm run check:types`, `npm run lint`, and `npm run check:format`
+  each exited 0.
+- [x] Reviewed the diff; `git diff --check` and `git diff --cached --check`
+  exited 0 before commit.
+
+Original dimensions and download sizes depend on the selected asset. No
+physical TV performance acceptance or deployment is claimed.

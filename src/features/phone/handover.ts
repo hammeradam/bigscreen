@@ -23,7 +23,7 @@ export function providerContextMessage(
     kind: "provider-context",
     launchId,
     artwork: media.backdrop
-      ? image(media.backdrop, "w1280")
+      ? image(media.backdrop, "original")
       : (image(media.poster, "w780") ?? null),
     nowPlaying: {
       title: media.title.slice(0, 160),

@@ -6,7 +6,7 @@ const covers = new Map<string, HTMLImageElement>();
 /** Warm the Details cover at its rendered size before opening the title. */
 export function prefetchCover(media: Media) {
   const src = media.backdrop
-    ? image(media.backdrop, "w1280")
+    ? image(media.backdrop, "original")
     : image(media.poster);
   if (!src || covers.has(src)) return;
   const cover = new Image();

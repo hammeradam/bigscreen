@@ -23,7 +23,7 @@ for (const trigger of ["focus", "hover"] as const) {
       }),
     );
     const covers: string[] = [];
-    await page.route("**/w1280/batman-cover.jpg", (route) => {
+    await page.route("**/original/batman-cover.jpg", (route) => {
       covers.push(route.request().url());
       return route.fulfill({
         contentType: "image/svg+xml",
