@@ -93,6 +93,60 @@ for (const width of [1920, 900]) {
   });
 }
 
+test("Down from the cast toggle enters a short collection shelf", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.route("https://api.themoviedb.org/3/movie/693134?**", (route) =>
+    route.fulfill({
+      json: {
+        id: 693134,
+        title: "Dune: Part Two",
+        belongs_to_collection: reference,
+        credits: {
+          cast: Array.from({ length: 12 }, (_, index) => ({
+            name: `Actor ${index}`,
+            character: `Character ${index}`,
+          })),
+        },
+        recommendations: {
+          results: catalog
+            .filter((movie) => movie.type === "movie" && movie.id !== 693134)
+            .slice(0, 6)
+            .map((movie) => ({
+              id: movie.id,
+              title: movie.title,
+              media_type: "movie",
+              poster_path: movie.poster,
+            })),
+        },
+      },
+    }),
+  );
+  await page.route(
+    "https://api.themoviedb.org/3/collection/726871?**",
+    (route) => route.fulfill({ json: { ...reference, parts } }),
+  );
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Details for Dune: Part Two", exact: true })
+    .click();
+  const shelf = page.locator(".shelf").filter({
+    has: page.getByRole("heading", {
+      name: "More in this collection",
+      exact: true,
+    }),
+  });
+  const cards = shelf.getByRole("button");
+  await expect(cards).toHaveCount(3);
+  await expect(page.locator('[data-focus="cast-expand"]')).toBeVisible();
+  await page.locator('[data-focus="details-play"]').focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator('[data-focus="cast-expand"]')).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(cards.nth(2)).toBeFocused();
+});
+
 test("collection failures offer a local retry without blocking movie details", async ({
   page,
 }) => {

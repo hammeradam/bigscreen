@@ -27,4 +27,23 @@ describe("TV spatial navigation", () => {
   it("can cross into results from the last keyboard column", () => {
     expect(nextFocus(keys[2], keys, "right")).toBe("result");
   });
+  it("enters a short row below before a farther aligned row", () => {
+    const toggle = box("toggle", 560, 0);
+    const collection = [
+      box("collection-1", 0, 120),
+      box("collection-2", 200, 120),
+      box("collection-3", 400, 120),
+      box("similar", 560, 400),
+    ];
+    expect(nextFocus(toggle, [toggle, ...collection], "down")).toBe(
+      "collection-3",
+    );
+  });
+  it("still enters a single-control row below an unaligned toggle", () => {
+    const toggle = box("toggle", 560, 0);
+    const collection = [box("collection-1", 0, 120), box("similar", 560, 500)];
+    expect(nextFocus(toggle, [toggle, ...collection], "down")).toBe(
+      "collection-1",
+    );
+  });
 });

@@ -3,6 +3,28 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Short collection focus below the cast toggle — 2026-12-16
+
+- [x] Fixed Down navigation from the cast toggle skipping a collection shelf
+  with fewer than four items. Spatial navigation now balances the forward edge
+  gap against lateral offset instead of applying a fixed overlap penalty, so
+  the nearer short collection row is entered before More like this while
+  existing column, header, shelf and short-row ordering is preserved.
+- [x] Added unit coverage for three-item and single-item rows below an off-axis
+  toggle, plus a browser regression with twelve cast members, three collection
+  films, and six recommendations at 1920×1080. The browser check failed before
+  the fix and passed afterward.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm test` (361 passed), `npm run build` and `git diff --check` passed
+  (exit 0). Build retained the existing large-chunk warning.
+- [x] `npm run test:browser -- --config .local/playwright.focus.config.ts tests/browser/collections.spec.ts tests/browser/cast-showcase.spec.ts tests/browser/details-layout.spec.ts tests/browser/couch-remote.spec.ts tests/browser/scroll-navigation.spec.ts tests/browser/home-spotlight.spec.ts tests/browser/search-discovery.spec.ts tests/browser/browse.spec.ts tests/browser/focus-scope.spec.ts --workers=2`
+  passed all 60 tests (exit 0). A broader 15-spec navigation run passed 98
+  tests with one unrelated pre-existing timing failure in
+  `library-commands.spec.ts` reproduced with the unchanged `HEAD` navigation
+  code. The temporary config used port 5287 and was removed after verification.
+
+No physical TV acceptance or deployment claimed.
+
 ## Details labels and Home footer — 2026-12-16
 
 - [x] Restored the removal from `1ce35f1` and added browser coverage that

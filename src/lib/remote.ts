@@ -6,7 +6,8 @@ export interface Box {
   top: number;
   bottom: number;
 }
-// Prefer an overlapping row/column, then the nearest control in the requested half-plane.
+// Prefer the nearest control in the requested direction, balancing the forward
+// gap against lateral offset so a short row is entered instead of skipped.
 export function nextFocus(
   current: Box,
   candidates: Box[],
@@ -24,11 +25,15 @@ export function nextFocus(
       y = (candidate.top + candidate.bottom) / 2;
     const primary = (horizontal ? x - cx : y - cy) * sign;
     if (primary <= 1) continue;
+    const gap = horizontal
+      ? sign > 0
+        ? candidate.left - current.right
+        : current.left - candidate.right
+      : sign > 0
+        ? candidate.top - current.bottom
+        : current.top - candidate.bottom;
     const cross = horizontal ? Math.abs(y - cy) : Math.abs(x - cx);
-    const overlap = horizontal
-      ? candidate.bottom > current.top && candidate.top < current.bottom
-      : candidate.right > current.left && candidate.left < current.right;
-    const score = primary + cross * 2 + (overlap ? 0 : 10000);
+    const score = Math.max(0, gap) + cross * 0.5;
     if (score < best) {
       winner = candidate.id;
       best = score;
