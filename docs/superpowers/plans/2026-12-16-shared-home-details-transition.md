@@ -330,7 +330,7 @@ git commit -m "feat: share Home spotlight backdrop and logo with Details"
 - Consumes: Task 2's `.vt-shared-*` classes, 240ms shared animations, and `homeMediaKey` matching.
 - Produces: browser verification for skipped/partial sharing and cleanup; completion record.
 
-- [ ] **Step 1: Add failing guard tests**
+- [x] **Step 1: Add failing guard tests**
 
 Append these tests to `tests/browser/shared-page-transition.spec.ts` (using the helpers from Tasks 1–2):
 
@@ -412,12 +412,12 @@ test("a failed backdrop leaves only the logo shared", async ({ page }) => {
 
 Add cleanup assertions to `tests/browser/page-transition.spec.ts` inside the existing `"same-task open and Back drains a pending capture without resurrecting Details"` test: after its `300ms` wait and after its final Back, assert `page.locator(".vt-shared-backdrop, .vt-shared-title")` has count `0`.
 
-- [ ] **Step 2: Run the guard tests against Task 2's implementation**
+- [x] **Step 2: Run the guard tests against Task 2's implementation**
 
 Run: `npm run test:browser -- tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts -g "different-title|scrolled Home|failed logo|failed backdrop|same-task open"`.
 Expected: PASS if Task 2's guards are complete. If any guard fails, it is a missing/incorrect guard from Task 2 — implement the fix in Step 3 rather than weakening the test.
 
-- [ ] **Step 3: Implement any missing guards and fix failing assertions**
+- [x] **Step 3: Implement any missing guards and fix failing assertions**
 
 If Task 2 already covers a guard, keep the test and move on. Otherwise adjust `pageTransition.ts` only:
 - Require old/new element visibility using the same `onScreen` helper and destination scroll check.
@@ -426,7 +426,7 @@ If Task 2 already covers a guard, keep the test and move on. Otherwise adjust `p
 
 Do not weaken the tests or remove assertions; make the implementation satisfy them.
 
-- [ ] **Step 4: Run the focused transition suite and full checks**
+- [x] **Step 4: Run the focused transition suite and full checks**
 
 Run:
 - `npm run test:browser -- tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts`
@@ -437,11 +437,11 @@ Run:
 
 Expected: all browser transition tests pass; type check, lint, format, and unit tests exit 0. Record exact results in the completed-work record.
 
-- [ ] **Step 5: Add completion evidence to `docs/completed-work.md`**
+- [x] **Step 5: Add completion evidence to `docs/completed-work.md`**
 
 Add `## Shared Home/Details backdrop and logo transition — 2026-12-16` with the implemented behavior, commands run, exit codes, and note that physical S90F acceptance remains a user check (do not mark it passed).
 
-- [ ] **Step 6: Commit Task 3**
+- [x] **Step 6: Commit Task 3**
 
 ```bash
 git add tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts src/app/pageTransition.ts docs/completed-work.md
