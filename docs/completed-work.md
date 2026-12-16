@@ -1597,3 +1597,20 @@ physical TV performance acceptance or deployment is claimed.
 
 The ignored local Playwright config starts only this checkout's Vite server on
 port 5207. No deployment, push, merge or physical TV acceptance is claimed.
+
+### Prefetch integration verification — 2026-12-16
+
+User authorized merging the prefetch branch into `main`. Main remained at
+`93fff14`, the tested branch's base, so integration can fast-forward without
+combining application changes from another branch. All three prefetch commits
+(`ec286e4`, `4c5afd9`, `c2c98dc`) are included.
+
+- [x] `git diff --check main...feat/cover-prefetch`: exit 0.
+- [x] `npm run build`: exit 0, two successful tasks (`check:types` and
+  `build:web`); Vite reported the existing large-chunk warning.
+- [x] Reviewed status and the integration diff. `git diff --check` and
+  `git diff --cached --check`: exit 0 before committing this evidence.
+
+The 362 unit tests and 43 browser checks recorded above apply to this same
+application tree. This entry adds documentation only. No deployment or push
+was requested.
