@@ -1,3 +1,4 @@
+import { CatalogSkeleton } from "../../components/CatalogSkeleton";
 import { useArtworkColor } from "../../components/useArtworkColor";
 import { MediaTitle } from "../../components/MediaTitle";
 import { FollowedShows } from "../shows/FollowedShows";
@@ -11,7 +12,7 @@ import { image } from "../../lib/tmdb";
 import { focusById } from "../../lib/remote";
 import { formatRuntime } from "../../lib/media";
 import { Brand } from "../../components/Brand";
-import { Button, Card, Empty, Loading, Shelf } from "../../components/UI";
+import { Button, Card, Empty, Shelf } from "../../components/UI";
 import { ContinueWatching } from "../library/ContinueWatching";
 
 function SpotlightArt({ media }: { media: Media }) {
@@ -95,7 +96,7 @@ export function HomePage({
     <main className="home-page scroll-page" style={artworkStyle}>
       <ShowReminders open={open} />
       {loading ? (
-        <Loading />
+        <CatalogSkeleton layout="home" label="Finding your next great watch…" />
       ) : error ? (
         <Empty
           title="The catalog couldn’t load"

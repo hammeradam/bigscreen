@@ -1,3 +1,4 @@
+import { CatalogSkeleton } from "../../components/CatalogSkeleton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { searchQuery } from "./queries";
@@ -12,7 +13,7 @@ import type { ViewMemory } from "../../lib/viewMemory";
 import type { Media } from "../../types";
 import { CatalogClient } from "../../lib/tmdb";
 import { focusById } from "../../lib/remote";
-import { Button, Card, Empty, Loading } from "../../components/UI";
+import { Button, Card, Empty } from "../../components/UI";
 const recentSearchKey = "cinesphere-recent-searches";
 
 function readRecentSearches(): string[] {
@@ -243,7 +244,7 @@ export function Search({
             </p>
           )}
           {loading ? (
-            <Loading label="Searching the catalog…" />
+            <CatalogSkeleton label="Searching the catalog…" />
           ) : error ? (
             <Empty
               title="Search couldn’t load"

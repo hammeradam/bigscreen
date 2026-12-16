@@ -3,6 +3,66 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Catalog skeleton loading — 2026-12-16
+
+- [x] Reviewed the interrupted skeleton-only diff in the old design worktree
+  against base `b6c3a77`; left that worktree untouched. Adapted only Home,
+  Browse, Search, Details episode loading and catalog skeleton CSS.
+- [x] Added shared static `CatalogSkeleton` layouts with a visible status message,
+  decorative `aria-hidden` placeholders, and no focusable fake controls. Posters
+  reserve 2:3 artwork plus captions; episodes reserve 16:9 artwork at the current
+  23% card width. Search follows the keyboard's four/six-column layout. Home
+  reserves its 75vh spotlight and 7.5rem title box. Existing title logo
+  prefetch/persistence, background tints, card focus, Details hierarchy, season
+  controls, episode badge and Continue Watching behavior are preserved.
+- [x] Added 12 delayed-response and failure/retry browser checks for all four
+  loading screens, including focus, decorative accessibility, static artwork,
+  proportions and replacement with real results. Reviewed all ten screenshots
+  with `view_image` at 1920×1080 and 3840×2160.
+
+Verification in branch `t3/catalog-skeleton-loading`:
+
+- `npm ci` exited 0 with TypeScript peer-dependency warnings and seven audit
+  findings (one moderate, five high, one critical); dependency triage remains
+  in backlog item 35. No dependency files changed.
+- `npm run check:types`, `npm run lint`, `npm run check:format`, `npm test` and
+  `npm run build` each exited 0. Unit tests: 351 passed across 62 files. Web
+  build: both Turbo tasks succeeded, with the existing chunk-size warning.
+- Browser commands used ignored worktree-local config
+  `.local/playwright.skeleton.config.ts`, serving this checkout on
+  `http://127.0.0.1:5273` with `--strictPort`, `reuseExistingServer: false`, and
+  the repository's normal 1920×1080 default viewport. No other server was
+  stopped. An initial config launch exited 1 because URL-encoded spaces made
+  its server cwd invalid; decoding with `fileURLToPath` corrected the config.
+- `npm run test:browser -- --config .local/playwright.skeleton.config.ts tests/browser/catalog-skeleton.spec.ts --workers=2`
+  exited 0: all 12 passed.
+- `npm run test:browser -- --config .local/playwright.skeleton.config.ts tests/browser/catalog-skeleton.spec.ts tests/browser/browse.spec.ts tests/browser/catalog-polish.spec.ts tests/browser/details-layout.spec.ts tests/browser/details-requests.spec.ts tests/browser/home-spotlight.spec.ts tests/browser/title-logo.spec.ts tests/browser/artwork-color.spec.ts tests/browser/continue-watching.spec.ts tests/browser/remember-place.spec.ts tests/browser/ui-refinement.spec.ts tests/browser/cleaner-viewing.spec.ts --workers=3`
+  exited 1: 95 passed, one pre-existing loaded-layout failure in
+  `ui-refinement.spec.ts:229` (“series without backdrop artwork puts episodes
+  within the first screen”). Its first episode card ends at 1201.734375px
+  instead of within 1080px. All skeleton and title-logo/badge regression checks
+  passed. The wider run also logged one nonfatal Vite `[object Event]` error.
+- Baseline: temporarily reversed only this thread's five tracked source diffs,
+  ran `npm run test:browser -- --config .local/playwright.skeleton.config.ts tests/browser/ui-refinement.spec.ts --grep 'series without backdrop artwork' --workers=1 --output=test-results/skeleton-baseline`,
+  then restored the exact source patch. The command exited 1 on unmodified base
+  source at the identical 1201.734375px bound. The follow-up remains open in
+  backlog item 37; no accepted heading/layout behavior was changed to satisfy
+  this unrelated assertion.
+- `git diff --check` and `git diff --cached --check` exited 0 after final review.
+
+Screenshots (ignored artifacts in this worktree; `1x` = 1080p, `2x` = 4K):
+
+- `artifacts/catalog-skeleton/home-1x.png`, `home-2x.png`.
+- `artifacts/catalog-skeleton/browse-1x.png`, `browse-2x.png`.
+- `artifacts/catalog-skeleton/episodes-1x.png`, `episodes-2x.png`.
+- `artifacts/catalog-skeleton/search-open-1x.png`, `search-open-2x.png`.
+- `artifacts/catalog-skeleton/search-closed-1x.png`, `search-closed-2x.png`.
+
+Failure evidence is in `test-results/skeleton/ui-refinement-series-witho-1d467-des-within-the-first-screen/`
+and the matching directory under `test-results/skeleton-baseline/` (screenshot,
+trace and error context). Physical TV/provider acceptance was not performed.
+The original remaining UI items stay open in backlog item 37.
+
 ## Episode number badge clears progress bar — 2026-12-16
 
 - [x] Raised the Details episode number badge

@@ -1108,11 +1108,21 @@ there.
 The [episode badge fix](completed-work.md#episode-number-badge-clears-progress-bar--2026-12-16)
 lifts the Details episode number above the progress bar.
 
-2026-12-15 · Catalog skeleton loading (in progress)
+The [catalog skeleton loading update](completed-work.md#catalog-skeleton-loading--2026-12-16)
+reserves artwork and captions while Home, Browse, Search and episodes load.
+Delayed-response, focus and error recovery checks passed at 1080p and 4K.
+Physical TV acceptance remains part of the wider overhaul.
 
-- [x] Review catalog loading states and card geometry.
-- [ ] Reserve artwork and caption space with noninteractive skeletons.
-- [ ] Verify delayed responses, focus, errors and TV layouts, then archive evidence.
+Follow-up discovered during skeleton verification:
+
+- Reconcile the loaded Details first-screen layout with the reserved title-logo
+  box. `ui-refinement.spec.ts` → “series without backdrop artwork puts episodes
+  within the first screen” fails identically on base `b6c3a77` and the skeleton
+  patch: the first episode card ends at 1201.73px in a 1080px viewport. Done when
+  the intended loaded layout and this assertion agree without regressing title
+  logos or remote episode access; rerun `ui-refinement.spec.ts`,
+  `title-logo.spec.ts` and `details-layout.spec.ts`. See the
+  [baseline evidence](completed-work.md#catalog-skeleton-loading--2026-12-16).
 
 Remaining original UI list items after the current Continue Watching and loading work
 
