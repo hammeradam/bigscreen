@@ -133,7 +133,7 @@ In `src/styles/features-details.css`, keep the gradient overlay on `.detail-back
 
 Leave the existing `.detail-background:after` layers intact, with `pointer-events: none` if needed so the image never blocks controls.
 
-- [ ] **Step 4: Run the new test and verify it passes**
+- [x] **Step 4: Run the new test and verify it passes**
 
 Run: `npm run test:browser -- tests/browser/shared-page-transition.spec.ts -g "dedicated image"`.
 Expected: PASS.
@@ -159,7 +159,7 @@ git commit -m "feat: split Details backdrop image and mark shared artwork"
 - Consumes: `.hero-backdrop[data-media]`, `.detail-backdrop[data-media]`, `.spotlight-logo[data-ready][data-media]`.
 - Produces: `pageTransition.run(from, to, update, enabled, homeMediaKey?)`; transient classes `.vt-shared-backdrop` / `.vt-shared-title`; view-transition names `shared-backdrop` / `shared-title`.
 
-- [ ] **Step 1: Write the failing shared-transition browser test**
+- [x] **Step 1: Write the failing shared-transition browser test**
 
 Add the transition observer and helper to `tests/browser/shared-page-transition.spec.ts`:
 
@@ -260,12 +260,12 @@ test("Home spotlight shares its backdrop and logo with Details and back", async 
 });
 ```
 
-- [ ] **Step 2: Run the new test and verify it fails**
+- [x] **Step 2: Run the new test and verify it fails**
 
 Run: `npm run test:browser -- tests/browser/shared-page-transition.spec.ts -g "shares its backdrop and logo"`.
 Expected: FAIL — no `.vt-shared-backdrop` / `.vt-shared-title` elements exist.
 
-- [ ] **Step 3: Implement shared selection, marking, cleanup, and CSS motion**
+- [x] **Step 3: Implement shared selection, marking, cleanup, and CSS motion**
 
 In `src/app/pageTransition.ts`, import `mediaKey` from `../types`. Extend the transition callback with `homeMediaKey?: string` as the fifth argument.
 
@@ -305,12 +305,12 @@ In `src/styles/features-shell.css`, add:
 
 Extend the existing `@media (prefers-reduced-motion: reduce)` block to include the shared group/old/new selectors with `animation: none`.
 
-- [ ] **Step 4: Run the new test and verify it passes**
+- [x] **Step 4: Run the new test and verify it passes**
 
 Run: `npm run test:browser -- tests/browser/shared-page-transition.spec.ts -g "shares its backdrop and logo"`.
 Expected: PASS, including forward/back shared classes, 240ms transform animations, focus restoration, and cleanup.
 
-- [ ] **Step 5: Commit Task 2**
+- [x] **Step 5: Commit Task 2**
 
 ```bash
 git add src/app/pageTransition.ts src/App.tsx src/styles/features-shell.css tests/browser/shared-page-transition.spec.ts
