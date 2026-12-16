@@ -21,6 +21,57 @@ async function mockArtwork(
       ),
     });
   });
+  await page.route("**/movie/693134/images?**", (route) =>
+    route.fulfill({
+      json: {
+        logos: [
+          { iso_639_1: "en", file_path: "/eYvF1LhPKuoBxOAmWjFTAK7EPWl.png" },
+        ],
+      },
+    }),
+  );
+}
+
+async function observeTransitions(page: import("@playwright/test").Page) {
+  await page.addInitScript(() => {
+    const start = document.startViewTransition.bind(document);
+    const state = window as unknown as {
+      transitions: ViewTransition[];
+      transitionReady: Promise<void>;
+    };
+    state.transitions = [];
+    document.startViewTransition = ((update: () => void) => {
+      const transition = start(update);
+      state.transitions.push(transition);
+      state.transitionReady = transition.ready;
+      return transition;
+    }) as typeof document.startViewTransition;
+  });
+}
+
+async function holdTransition(page: import("@playwright/test").Page) {
+  await page.evaluate(async () => {
+    await (window as unknown as { transitionReady: Promise<void> })
+      .transitionReady;
+    document.getAnimations().forEach((animation) => animation.pause());
+  });
+  return page.evaluate(() =>
+    document.getAnimations().map((animation) => ({
+      duration: animation.effect?.getTiming().duration,
+      frames: (animation.effect as KeyframeEffect).getKeyframes(),
+    })),
+  );
+}
+
+async function releaseTransitions(page: import("@playwright/test").Page) {
+  await page.evaluate(async () => {
+    document.getAnimations().forEach((animation) => animation.finish());
+    await Promise.all(
+      (window as unknown as { transitions: ViewTransition[] }).transitions.map(
+        (transition) => transition.finished.catch(() => {}),
+      ),
+    );
+  });
 }
 
 test("Details paints the backdrop as a dedicated image inside the gradient wrapper", async ({
@@ -42,4 +93,63 @@ test("Details paints the backdrop as a dedicated image inside the gradient wrapp
     "background-image",
     "none",
   );
+});
+
+test("Home spotlight shares its backdrop and logo with Details and back", async ({
+  page,
+}) => {
+  await mockArtwork(page);
+  await observeTransitions(page);
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await expect(
+    page.locator(".home-page .spotlight-logo[data-ready]"),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".details-page")).toHaveCount(1);
+  await expect(
+    page.locator(".details-page .detail-backdrop.vt-shared-backdrop"),
+  ).toHaveCount(1);
+  await expect(
+    page.locator(".details-page .spotlight-logo.vt-shared-title"),
+  ).toHaveCount(1);
+  const animations = await holdTransition(page);
+  expect(
+    animations.some(
+      (animation) =>
+        animation.duration === 240 &&
+        animation.frames.some((frame) => "transform" in frame),
+    ),
+  ).toBe(true);
+  expect(animations.some((animation) => animation.duration === 180)).toBe(true);
+  await releaseTransitions(page);
+  await expect(
+    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+  ).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".home-page")).toHaveCount(1);
+  await holdTransition(page);
+  await expect(
+    page.locator(".home-page .hero-backdrop.vt-shared-backdrop"),
+  ).toHaveCount(1);
+  await expect(
+    page.locator(".home-page .spotlight-logo.vt-shared-title"),
+  ).toHaveCount(1);
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  expect(
+    await page
+      .locator('[data-focus="hero-details"]')
+      .evaluate((el) => el === document.activeElement),
+  ).toBe(true);
+  await releaseTransitions(page);
+  await expect(
+    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { transitions: unknown[] }).transitions.length,
+    ),
+  ).toBe(2);
 });

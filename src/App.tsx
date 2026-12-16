@@ -389,6 +389,7 @@ export default function App() {
       pageTransition.finish();
   }, [preferences.reducedMotion, session.kind, client.live, pageTransition]);
   const homeLoading = route.page === "home" && loading;
+  const hero = home.movies[0] ?? home.tv[0];
   const viewMemory = useMemo<ViewMemory>(
     () => (route.memory?.client === client ? route.memory : { client }),
     [route, client],
@@ -405,6 +406,7 @@ export default function App() {
           !preferences.reducedMotion &&
           session.kind === "idle" &&
           !exit,
+        hero ? mediaKey(hero) : undefined,
       ),
     playbackActive: () =>
       [
@@ -512,7 +514,6 @@ export default function App() {
   const inProgress = progress
     .filter(isContinuing)
     .sort((a, b) => b.updatedAt - a.updatedAt);
-  const hero = home.movies[0] ?? home.tv[0];
   const failedSeason = connectionFailure?.path?.match(
     /^\/tv\/(\d+)\/season\/\d+$/,
   );
