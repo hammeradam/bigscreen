@@ -1522,3 +1522,22 @@ The personalized shelves, existing Home/Details behavior and header were left
 unchanged. No push, PR, merge, deployment, provider or physical-device acceptance
 is claimed. Physical acceptance remains part of the wider visual overhaul; the
 existing loaded Details viewport follow-up remains open in backlog #37.
+
+## Card cover prefetch — 2026-12-16
+
+- [x] Preload the Details cover on card pointer hover and focus alongside the
+  existing title-logo prefetch. Use the same `w1280` backdrop URL as Details,
+  or the `w500` poster when no backdrop exists. Runs without requiring a live
+  catalog client or an extra metadata request. Reuse in-flight/recent image
+  objects; release failed entries so later interactions can retry.
+- [x] Verify hover/focus triggers and repeat interactions without opening
+  Details or requesting its metadata; retain existing logo checks.
+  `npm run test:browser -- --config .local/playwright.cover.config.ts cover-prefetch.spec.ts title-logo.spec.ts`
+  exited 0: all 4 tests passed. The ignored local config uses this worktree's
+  Vite server on port 5207; other servers were untouched.
+- [x] `npm run check:types`, `npm run lint`, and `npm run check:format`
+  each exited 0; all matched source files passed formatting.
+- [x] Reviewed the final diff; `git diff --check` and
+  `git diff --cached --check` exited 0 before commit.
+
+No deployment or physical TV acceptance is claimed.

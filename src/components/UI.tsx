@@ -10,6 +10,7 @@ import type { Media, Progress } from "../types";
 import { image, type CatalogClient } from "../lib/tmdb";
 import { focusById } from "../lib/remote";
 import { prefetchTitleLogo } from "./titleLogo";
+import { prefetchCover } from "./coverArtwork";
 export function Button({
   id,
   children,
@@ -95,9 +96,10 @@ export function Card({
   focusUp?: string;
 }) {
   const queryClient = useQueryClient();
-  const prefetchLogo = client
-    ? () => void prefetchTitleLogo(queryClient, client, media)
-    : undefined;
+  const prefetchArtwork = () => {
+    prefetchCover(media);
+    if (client) void prefetchTitleLogo(queryClient, client, media);
+  };
   const episodeTitle = progress?.episode?.title?.trim();
   const episodeTitleId = `${id}-episode-title`;
   const episodeLabel = progress?.episode
@@ -119,8 +121,8 @@ export function Card({
       data-focus-left={focusLeft}
       data-focus-up={focusUp}
       onClick={open}
-      onFocus={prefetchLogo}
-      onPointerEnter={prefetchLogo}
+      onFocus={prefetchArtwork}
+      onPointerEnter={prefetchArtwork}
       aria-describedby={`${episodeTitle ? `${episodeTitleId} ` : ""}${metadataId}${saved ? ` ${savedId}` : ""}${watched ? ` ${watchedId}` : ""}`}
       aria-label={
         progress
