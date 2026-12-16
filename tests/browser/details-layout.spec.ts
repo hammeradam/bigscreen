@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
+import { catalog, demoEpisodes } from "../fixtures/catalog";
 
 for (const width of [1920, 900]) {
   test(`season actions open in an anchored popover with larger text at ${width}px`, async ({
@@ -176,3 +177,38 @@ for (const scale of [1, 2]) {
     await expect(last).toHaveAttribute("aria-pressed", "true");
   });
 }
+
+test("episode number badges clear the progress bar", async ({ page }) => {
+  await page.route("https://image.tmdb.org/**", (route) => route.abort());
+  await page.goto("/");
+  const media = catalog.find((item) => item.id === 100088)!;
+  await page.evaluate(
+    async ({ media, episode }) => {
+      const { storage } = await import("/src/lib/" + "storage.ts");
+      await storage.setProgress({
+        key: `tv:${media.id}:1:1`,
+        media,
+        episode,
+        seconds: 1800,
+        duration: 7200,
+        updatedAt: Date.now(),
+      });
+    },
+    { media, episode: { ...demoEpisodes[0], number: 1 } },
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Details for The Last of Us", exact: true })
+    .click();
+  const card = page.locator('[data-focus="episode-1"]');
+  await card.scrollIntoViewIfNeeded();
+  for (const largeText of [false, true]) {
+    await page
+      .locator(".app")
+      .evaluate((app, on) => app.classList.toggle("large-text", on), largeText);
+    const number = (await card.locator(".episode-number").boundingBox())!;
+    const progress = (await card.locator(".card-progress").boundingBox())!;
+    expect(number.y + number.height).toBeLessThanOrEqual(progress.y);
+  }
+});

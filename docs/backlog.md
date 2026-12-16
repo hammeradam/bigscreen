@@ -1105,6 +1105,9 @@ The [title logo prefetch update](completed-work.md#title-logo-prefetch-and-stabl
 reserves the logo box, prefetches focused cards' logos and persists the logo
 lookup. Physical acceptance remains item 38.
 
+The [episode badge fix](completed-work.md#episode-number-badge-clears-progress-bar--2026-12-16)
+lifts the Details episode number above the progress bar.
+
 2026-12-15 · Catalog skeleton loading (in progress)
 
 - [x] Review catalog loading states and card geometry.
