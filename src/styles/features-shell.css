@@ -734,16 +734,10 @@ kbd {
   animation-duration: 180ms;
   animation-timing-function: ease-out;
 }
-.vt-shared-backdrop {
-  view-transition-name: shared-backdrop;
-}
 .vt-shared-title {
   view-transition-name: shared-title;
 }
-::view-transition-group(shared-backdrop),
 ::view-transition-group(shared-title),
-::view-transition-old(shared-backdrop),
-::view-transition-new(shared-backdrop),
 ::view-transition-old(shared-title),
 ::view-transition-new(shared-title) {
   animation-duration: 240ms;
@@ -752,10 +746,7 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(catalog-page),
   ::view-transition-new(catalog-page),
-  ::view-transition-group(shared-backdrop),
   ::view-transition-group(shared-title),
-  ::view-transition-old(shared-backdrop),
-  ::view-transition-new(shared-backdrop),
   ::view-transition-old(shared-title),
   ::view-transition-new(shared-title) {
     animation: none;

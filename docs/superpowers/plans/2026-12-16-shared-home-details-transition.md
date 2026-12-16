@@ -1,5 +1,12 @@
 # Shared Home ↔ Details Backdrop and Logo Implementation Plan
 
+> **Scope revision 2026-12-16 after browser review:** The shared backdrop,
+> Details backdrop image split, and backdrop markers described below were
+> reverted. Only the ready title logo remains a shared element; the backdrop and
+> gradient use the existing page crossfade. Tasks below are retained as the
+> original implementation record; a follow-up commit on this branch implements
+> the title-only scope and updated browser coverage.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Move the Home spotlight backdrop and title logo into Details with native view-transition shared elements, while keeping the existing crossfade for every non-qualifying navigation.

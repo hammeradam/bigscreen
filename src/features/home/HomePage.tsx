@@ -26,7 +26,6 @@ function SpotlightArt({ media }: { media: Media }) {
           className="hero-backdrop"
           src={backdrop}
           alt=""
-          data-media={mediaKey(media)}
           onError={() => setBackdropFailed(true)}
         />
       ) : poster ? (

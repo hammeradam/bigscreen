@@ -67,7 +67,6 @@ export function Details({
   });
   const detailResult = useQuery(detailsQuery(client, media));
   const details = detailResult.data ?? media;
-  const backdrop = image(details.backdrop, "w1280");
   const artworkStyle = useArtworkColor(details.backdrop || details.poster);
   const busy = detailResult.isPending;
   const error = detailResult.error?.message ?? "";
@@ -120,16 +119,12 @@ export function Details({
       style={artworkStyle}
       className={`details-page scroll-page ${details.backdrop ? "" : "no-backdrop"}`}
     >
-      <div className="detail-background" aria-hidden="true">
-        {backdrop && (
-          <img
-            className="detail-backdrop"
-            src={backdrop}
-            alt=""
-            data-media={mediaKey(details)}
-          />
-        )}
-      </div>
+      <div
+        className="detail-background"
+        style={{
+          backgroundImage: `url('${image(details.backdrop, "w1280") || ""}')`,
+        }}
+      />
       <div className="detail-content">
         <Button id="details-back" className="text-button" onClick={back}>
           <ArrowLeft /> Back
