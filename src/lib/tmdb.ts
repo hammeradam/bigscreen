@@ -1,10 +1,17 @@
 import { fetchShowSchedule } from "../features/shows/schedule";
 import { catalogRequest } from "../data/catalogTransport";
-import type { Media, MediaType, Episode, Preferences } from "../types";
+import type {
+  Media,
+  MediaType,
+  Episode,
+  Preferences,
+  MovieCollection,
+} from "../types";
 export const image = (path?: string | null, size = "w500") =>
   path ? `https://image.tmdb.org/t/p/${size}${path}` : undefined;
 import {
   catalogMediaSchema,
+  catalogCollectionSchema,
   catalogImagesSchema,
   catalogPageSchema,
   catalogDiscoverSchema,
@@ -263,6 +270,10 @@ export class CatalogClient {
     return {
       ...normalizeDecoded(data, media.type),
       certification,
+      collection:
+        media.type === "movie"
+          ? (data.belongs_to_collection ?? undefined)
+          : undefined,
       director: data.credits?.crew?.find((p) => p.job === "Director")?.name,
       cast: data.credits?.cast?.slice(0, 5).map((p) => p.name),
       castMembers: data.credits?.cast?.slice(0, 12).map((p) => ({
@@ -285,6 +296,38 @@ export class CatalogClient {
         normalizeDecoded(r, media.type),
       ),
     };
+  }
+  async collection(
+    id: number,
+    options: CatalogRequest = {},
+  ): Promise<MovieCollection> {
+    // Collection failures stay local to the optional shelf.
+    return catalogRequest(
+      this.preferences,
+      `/collection/${id}`,
+      (value) => {
+        const data = catalogCollectionSchema.parse(value);
+        const seen = new Set<number>();
+        const date = (part: CatalogMedia) =>
+          /^\d{4}-\d{2}-\d{2}$/.test(part.release_date ?? "")
+            ? part.release_date!
+            : "9999-99-99";
+        return {
+          id: data.id,
+          name: data.name,
+          items: data.parts
+            .filter((part) => {
+              if (seen.has(part.id)) return false;
+              seen.add(part.id);
+              return true;
+            })
+            .sort((a, b) => date(a).localeCompare(date(b)) || a.id - b.id)
+            .map((part) => normalizeDecoded(part, "movie")),
+        };
+      },
+      {},
+      options.signal,
+    );
   }
   async episodes(
     media: Media,

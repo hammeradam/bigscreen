@@ -1,4 +1,5 @@
 import { useArtworkColor } from "../../components/useArtworkColor";
+import { CollectionShelf } from "./CollectionShelf";
 import { CastShowcase } from "./CastShowcase";
 import { MediaTitle } from "../../components/MediaTitle";
 import { episodeHistoryQuery } from "../shows/historyQueries";
@@ -396,6 +397,17 @@ export function Details({
               </Empty>
             )}
           </section>
+        )}
+        {details.type === "movie" && details.collection && (
+          <CollectionShelf
+            key={details.collection.id}
+            collection={details.collection}
+            currentId={details.id}
+            client={client}
+            open={open}
+            saved={saved}
+            progress={progress}
+          />
         )}
         {!!details.recommendations?.length && (
           <Shelf title="More like this">

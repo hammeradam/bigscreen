@@ -430,3 +430,11 @@
   height: 1.25rem;
   margin: 0;
 }
+
+.collection-status {
+  padding: 0 var(--page-gutter);
+  margin-bottom: var(--space-3xl);
+}
+.card-meta.card-watched {
+  color: var(--accent);
+}

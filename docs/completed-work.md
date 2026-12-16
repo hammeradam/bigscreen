@@ -3,6 +3,37 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Movie collection shelves — 2026-12-16
+
+- [x] Movie details now show More in this collection before More like this,
+  with the localized collection name and the other movies in release-date
+  order. The current movie is excluded, duplicate IDs are removed, and undated
+  movies sort last. Empty/single-film collections have no shelf. Selecting a
+  film opens its details using existing card/remote navigation.
+- [x] Added watched labels derived from the latest local progress record,
+  preserving saved-list markers. Optional collection metadata is validated
+  without breaking existing titles or malformed/null collection references.
+- [x] Loads the collection endpoint separately, scoped by catalog connection
+  and language, forwards cancellation, and persists checked collection results
+  in the existing bounded cache. Moving between films in the same collection
+  reuses its query. Optional request failures show a local retry without
+  blocking movie details or raising a global connection banner.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm run build`, `npm test` and `git diff --check` passed (exit 0).
+  Unit tests: 359 passed, including six new collection metadata, sorting,
+  deduplication, cancellation, local-failure and persistence checks. Build
+  retained the existing large-chunk warning.
+- [x] `npm run test:browser -- --config playwright.collection.config.ts tests/browser/collections.spec.ts tests/browser/details-layout.spec.ts tests/browser/cast-showcase.spec.ts`
+  passed all 15 tests (exit 0). Collection checks cover watched labels,
+  release ordering, navigation/cache reuse at 1920 and 900px, local retry and
+  hiding absent/single-film collections. Initial run: 13 passed, 2 failed due
+  to a test fixture calling saveProgress; corrected to the existing
+  setProgress storage API. Temporary config reused dev port 5187 and started
+  preview on 4187, and was removed after verification.
+
+Available in the running dev server on port 5187. Real-provider/physical TV
+acceptance is unverified; no deployment was performed.
+
 ## Circular cast toggle and downward focus — 2026-12-16
 
 - [x] Replaced the cast toggle text with a centered arrow in a circular button.

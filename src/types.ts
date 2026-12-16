@@ -4,6 +4,11 @@ export interface CastMember {
   character?: string;
   profile?: string | null;
 }
+export interface MovieCollection {
+  id: number;
+  name: string;
+  items: Media[];
+}
 export interface Media {
   id: number;
   type: MediaType;
@@ -23,6 +28,7 @@ export interface Media {
   logo?: string | null;
   seasons?: { number: number; name: string; episodes: number }[];
   recommendations?: Media[];
+  collection?: { id: number; name: string };
 }
 export interface Episode {
   id: number;

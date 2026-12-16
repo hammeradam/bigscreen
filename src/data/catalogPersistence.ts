@@ -5,7 +5,7 @@ import type {
 } from "@tanstack/react-query-persist-client";
 import { z } from "zod";
 import { storage } from "../lib/storage";
-import { mediaSchema, episodeSchema } from "./schemas";
+import { mediaSchema, episodeSchema, movieCollectionSchema } from "./schemas";
 export const catalogPersistenceAge = 60 * 60 * 1000;
 export const catalogPersistenceBuster = "catalog-v2";
 const prefix = [
@@ -22,6 +22,7 @@ const keySchema = z.union([
   z.tuple([...prefix, z.literal("details"), type, id]),
   z.tuple([...prefix, z.literal("logo"), type, id]),
   z.tuple([...prefix, z.literal("season"), id, id]),
+  z.tuple([...prefix, z.literal("collection"), id]),
   z.tuple([
     ...prefix,
     z.literal("browse"),
@@ -56,6 +57,7 @@ const payloads = {
   search: z.array(mediaSchema),
   genres: z.array(z.object({ id: z.number().int(), name: z.string() })),
   details: mediaSchema,
+  collection: movieCollectionSchema,
   logo: z.string().nullable(),
   season: z.array(episodeSchema),
   browse: browseData,

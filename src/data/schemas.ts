@@ -21,6 +21,7 @@ export const preferencesSchema = z.object({
   largeText: z.boolean().catch(defaults.largeText),
   reducedMotion: z.boolean().catch(defaults.reducedMotion),
 });
+const collectionReferenceSchema = z.object({ id, name: z.string().min(1) });
 export const mediaSchema: z.ZodType<Media> = z.lazy(() =>
   z.object({
     id,
@@ -59,6 +60,7 @@ export const mediaSchema: z.ZodType<Media> = z.lazy(() =>
       .optional()
       .catch(undefined),
     recommendations: z.array(mediaSchema).optional().catch(undefined),
+    collection: collectionReferenceSchema.optional().catch(undefined),
   }),
 );
 export const episodeSchema = z.object({
@@ -149,6 +151,7 @@ export const catalogMediaSchema = z
       .nullish()
       .catch(undefined),
     images: catalogImagesSchema.nullish(),
+    belongs_to_collection: collectionReferenceSchema.nullish().catch(undefined),
     seasons: z
       .array(
         z.object({
@@ -205,3 +208,10 @@ export const catalogSeasonSchema = z.object({
   ),
 });
 export type CatalogMedia = z.infer<typeof catalogMediaSchema>;
+
+export const catalogCollectionSchema = collectionReferenceSchema.extend({
+  parts: z.array(catalogMediaSchema),
+});
+export const movieCollectionSchema = collectionReferenceSchema.extend({
+  items: z.array(mediaSchema),
+});

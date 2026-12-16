@@ -74,6 +74,7 @@ export function Card({
   id,
   open,
   saved,
+  watched = false,
   progress,
   wide = false,
   disabled = false,
@@ -83,6 +84,7 @@ export function Card({
   id: string;
   open: () => void;
   saved?: boolean;
+  watched?: boolean;
   progress?: Progress;
   wide?: boolean;
   disabled?: boolean;
@@ -104,6 +106,7 @@ export function Card({
         .join(" · ");
   const metadataId = `${id}-metadata`;
   const savedId = `${id}-saved`;
+  const watchedId = `${id}-watched`;
   return (
     <button
       className={`media-card ${wide ? "wide" : ""} ${episodeTitle ? "has-episode" : ""}`}
@@ -112,7 +115,7 @@ export function Card({
       onClick={open}
       onFocus={prefetchLogo}
       onPointerEnter={prefetchLogo}
-      aria-describedby={`${episodeTitle ? `${episodeTitleId} ` : ""}${metadataId}${saved ? ` ${savedId}` : ""}`}
+      aria-describedby={`${episodeTitle ? `${episodeTitleId} ` : ""}${metadataId}${saved ? ` ${savedId}` : ""}${watched ? ` ${watchedId}` : ""}`}
       aria-label={
         progress
           ? `Resume ${media.title}${progress.episode ? `, season ${progress.episode.season}, episode ${progress.episode.number}` : ""}`
@@ -158,6 +161,11 @@ export function Card({
         <span className="card-meta" id={metadataId}>
           {metadata}
         </span>
+        {watched && (
+          <span className="card-meta card-watched" id={watchedId}>
+            Watched
+          </span>
+        )}
       </span>
     </button>
   );
