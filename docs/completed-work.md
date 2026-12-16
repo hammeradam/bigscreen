@@ -1073,3 +1073,82 @@ explicit sign-off.
   checks, and 37 native policy/bounds checks. The web build reported a chunk
   size warning.
 - `git diff --check` and `git diff --cached --check` exited 0.
+
+## Home and Details crossfade — 2026-12-16
+
+Completed the cinematic page-transition item under backlog #37 on base
+`346a8e4`, in the dedicated `t3/cinematic-page-crossfade` worktree.
+
+Home → Details and Details → Home use a restrained 180ms opacity crossfade
+when the same-document View Transition API is available. The main page is the
+only named snapshot; the header remains live and stationary. Group geometry
+animation is disabled, so there is no slide, translation or page zoom. The
+browser owns the snapshots; only one React page and one set of interactive
+controls exist. No enter animation was added to other pages.
+
+Navigation uses the browser's capture/update lifecycle with no timer, animation
+completion wait or data-fetch delay. React commits synchronously inside its
+update callback. Before every subsequent navigation action, any pending update
+is drained exactly once and the old transition is skipped, so a same-task Back
+sees the updated history and cannot later resurrect Details. Existing
+`useRouteFocus` restoration stays authoritative; remembered scroll is also
+applied before the new snapshot is captured. Playback, setup, onboarding and
+phone surfaces are outside this enhancement. Entering playback, reducing app
+motion, or disconnecting the catalog finishes any active transition.
+
+App Reduce motion and operating-system `prefers-reduced-motion` bypass the API.
+Unsupported older Tizen engines, or a synchronously failed API call, retain the
+existing immediate navigation path. There is deliberately no JavaScript DOM
+clone fallback with stale controls or extra TV texture/animation cost. Capture
+rejections are consumed without preventing the route update. OS reduced-motion
+CSS also disables an already-running fade when the preference changes.
+
+API behavior was checked against the official
+[Chrome same-document transition guide](https://developer.chrome.com/docs/web-platform/view-transitions/same-document)
+and the [MDN startViewTransition](https://developer.mozilla.org/en-US/docs/Web/API/Document/startViewTransition)
+and [skipTransition](https://developer.mozilla.org/en-US/docs/Web/API/ViewTransition/skipTransition)
+references on 2026-12-16.
+
+Verification:
+
+- `npm ci`: exit 0. Installed this checkout's dependencies; existing peer and
+  audit warnings were reported. The initial `npm run check:types` attempt before
+  installation exited 127 (`tsc` unavailable); the installed rerun passed.
+- `npm run check:types`: exit 0.
+- `npm run lint`: exit 0.
+- `npm run check:format`: exit 0, all matched files formatted.
+- `npm test`: exit 0, 62 files / 351 tests passed.
+- `npm run build`: exit 0, type check and web build successful; existing large
+  bundle warning reported.
+- `npm run test:browser -- --config .local/playwright.crossfade.config.ts page-transition.spec.ts home-spotlight.spec.ts details-layout.spec.ts focus-scope.spec.ts remember-place.spec.ts title-logo.spec.ts catalog-skeleton.spec.ts continue-watching.spec.ts scroll-navigation.spec.ts`:
+  exit 0, all 58 tests passed. Explicit spec filenames avoid unrelated broad
+  filters. The ignored local config starts only this checkout's dev server at
+  port 5186, uses two workers and 1920×1080 by default; tests also exercise
+  3840×2160. The main checkout's port 5173 server was left untouched.
+- `npm run test:browser -- --config .local/playwright.crossfade.config.ts page-transition.spec.ts`:
+  final rerun after waiting for reverse-fade completion before restored captures,
+  exit 0, all 9 tests passed. The first development run had 6 passes / 3 failures
+  from a mistaken settings label and a test loop querying Home before its pending
+  return committed; both harness issues were corrected before the 58-test run.
+- The 9 new tests exercise real native opacity animation, absence of animated
+  transforms, stable header bounds, one mounted page, exact vertical/horizontal
+  scroll and card focus restoration at 1080p/4K with normal/large text, Back during
+  a paused fade, same-task open/Back repeated four times, OS/app reduced motion,
+  unavailable API, and a throwing API.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+
+Twelve local PNG captures are in `artifacts/crossfade/`, intentionally ignored:
+`{1080p,2160p}-{normal,large}-{home,midpoint,restored}.png`. Midpoint captures
+pause the real browser fade at 90ms. All four midpoint variants were inspected
+with the image viewer: a sharp stationary header above the expected overlapping
+page bitmaps, without translation or zoom. Restored captures wait for the return
+transition to finish. Artwork availability varies between cold and warm captures;
+no layout or image-loading behavior was changed.
+
+No physical TV, native package, provider, phone, deployment, push, PR or merge
+check is claimed. Older-Tizen fallback was simulated by removing the API in
+Chromium, not run on hardware. The previously documented loaded Details
+first-screen assertion in `ui-refinement.spec.ts:229` remains outside this change;
+that spec was not rerun and its follow-up stays open under #37. Personalized
+shelves and redesigned search remain on the original UI list. Physical acceptance
+remains part of the wider visual overhaul.

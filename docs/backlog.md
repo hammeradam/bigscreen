@@ -1124,9 +1124,13 @@ Follow-up discovered during skeleton verification:
   `title-logo.spec.ts` and `details-layout.spec.ts`. See the
   [baseline evidence](completed-work.md#catalog-skeleton-loading--2026-12-16).
 
-Remaining original UI list items after the current Continue Watching and loading work
+The [Home and Details crossfade](completed-work.md#home-and-details-crossfade--2026-12-16)
+adds a 180ms native opacity transition, preserves focus and exact scroll, and
+keeps immediate reduced-motion/older-Tizen navigation. All 58 targeted browser
+checks passed; physical acceptance remains part of the wider overhaul.
 
-- Cinematic page transitions between Home and Details, preserving focus.
+Remaining original UI list items
+
 - Personalized shelves with Because You Watched, Recently Added and Top Rated.
 - Redesigned search with trending titles before typing and more prominent results.
 

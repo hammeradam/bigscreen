@@ -17,6 +17,8 @@ export type NavigationState = {
   generation: number;
 };
 export type NavigationPorts = {
+  finishTransition?: () => void;
+  transition?: (from: Route, to: Route, update: () => void) => void;
   playbackActive: () => boolean;
   cancelPlayback: () => void;
   resetCatalog: () => void;
@@ -42,13 +44,19 @@ export function createNavigationStore(
     const history = store.state.history;
     return history[history.length - 1];
   };
-  const bump = (patch: Partial<NavigationState>) =>
-    store.setState((state) => ({
-      ...state,
-      ...patch,
-      generation: state.generation + 1,
-    }));
+  const bump = (patch: Partial<NavigationState>) => {
+    const update = () =>
+      store.setState((state) => ({
+        ...state,
+        ...patch,
+        generation: state.generation + 1,
+      }));
+    const next = patch.history?.[patch.history.length - 1];
+    if (next && ports().transition) ports().transition!(route(), next, update);
+    else update();
+  };
   const navigate = (next: Route) => {
+    ports().finishTransition?.();
     const current = ports();
     current.cancelPlayback();
     const currentRoute = route();
@@ -64,6 +72,7 @@ export function createNavigationStore(
     });
   };
   const back = () => {
+    ports().finishTransition?.();
     const current = ports();
     const playing = current.playbackActive();
     current.cancelPlayback();
@@ -96,6 +105,7 @@ export function createNavigationStore(
   };
   const selectTab = (page: Route["page"]) => {
     if (page === "details") return;
+    ports().finishTransition?.();
     const current = ports();
     current.cancelPlayback();
     current.resetCatalog();
