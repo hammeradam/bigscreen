@@ -216,3 +216,57 @@ input::placeholder {
   background: var(--surface-canvas);
   line-height: 1.5;
 }
+
+.developer-settings {
+  margin-top: var(--space-xl);
+}
+.developer-settings h3 {
+  margin: var(--space-md) 0;
+}
+.developer-button {
+  position: fixed;
+  bottom: var(--space-lg);
+  z-index: 20;
+  width: 3.5rem;
+  height: 3.5rem;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--surface-panel);
+  box-shadow: 0 0.25rem 1rem #0008;
+}
+.developer-button-left {
+  left: var(--space-lg);
+}
+.developer-button-right {
+  right: var(--space-lg);
+}
+.developer-dialog {
+  min-width: 0;
+}
+.developer-dialog h3 {
+  margin-top: var(--space-md);
+}
+.developer-diagnostics {
+  margin: var(--space-md) 0 var(--space-lg);
+  font-size: var(--font-label);
+}
+.developer-diagnostics > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: 0.35rem 0;
+}
+.developer-diagnostics dt {
+  text-transform: capitalize;
+  color: var(--text-secondary);
+}
+.developer-diagnostics dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.app.tint-disabled .home-page,
+.app.tint-disabled .details-page {
+  --artwork-rgb: 8, 14, 20 !important;
+  --surface-canvas: #080e14 !important;
+}

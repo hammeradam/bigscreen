@@ -3,6 +3,43 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Floating developer menu — 2026-12-16
+
+- [x] Added Settings → Developer tools with an opt-in floating button and
+  bottom-left/bottom-right position. Preferences survive reload and malformed
+  stored values fall back safely. Covered by the browser and storage checks below.
+- [x] Added a developer dialog with persistent Background tint, Reduce motion,
+  and Larger interface text toggles. Tint changes both Home and Details to the
+  neutral canvas and restores artwork colors when re-enabled. Kept the button
+  out of playback and playback dialogs. Shared dialog styling, directional
+  focus scope, Tab wrapping, Back dismissal and focus return are retained.
+- [x] Added refreshable diagnostics: host, page, viewport/pixel ratio, browser
+  connectivity, language, playback provider and catalog cache/fetch/error counts.
+  Diagnostics expose no credentials or provider stream URLs.
+
+Verification:
+
+- `npm run check:types`: exit 0.
+- `npm run lint`: exit 0.
+- `npm run check:format`: exit 0, all matched files formatted. An initial run
+  flagged the temporary browser config; it was formatted before the passing run.
+- `npm test`: exit 0, 64 files / 362 tests passed, including damaged developer
+  preference fallback coverage.
+- `npm run test:browser -- --config playwright.developer.config.ts tests/browser/developer-menu.spec.ts tests/browser/artwork-color.spec.ts`:
+  exit 0, all 5 passed. Covered opt-in/default-off, both corners, tint on Home
+  and Details, persistence/reload, accessibility settings, diagnostics, Tab and
+  directional scope, Escape, Close and focus return at 1920×1080 and 3840×2160.
+  Temporary config overrode development/preview ports to 5273/4273 because
+  the normal port 5173 was occupied. Its web server also ran `npm run build`
+  successfully. The temporary config was removed after verification.
+- Initial `npm run test:browser -- tests/browser/developer-menu.spec.ts tests/browser/artwork-color.spec.ts`
+  could not start because port 5173 was in use; the isolated-port run above
+  resolved this without touching the other session.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+
+No TV deployment or physical acceptance claimed. Physical checks remain in
+[the visual-overhaul backlog](backlog.md#37-cinesphere-visual-overhaul).
+
 ## CSS transition main integration — 2026-12-16
 
 Merged `feat/shared-page-transition` through `d113e73` with main's `e0593d2`

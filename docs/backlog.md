@@ -1159,6 +1159,11 @@ Done when the chosen strategy passes navigation/focus/scroll checks and the user
 explicitly signs off on the TV's motion. The previous installation is not
 physical acceptance.
 
+The [floating developer menu](completed-work.md#floating-developer-menu--2026-12-16)
+adds optional bottom-corner access to persistent tint/accessibility controls and
+a diagnostics snapshot. Automated 1080p/4K checks passed; physical remote,
+placement and readability acceptance remain part of this wider TV UI check.
+
 Remaining original UI list items
 
 - Personalized shelves with Because You Watched, Recently Added and Top Rated.

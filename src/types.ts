@@ -49,6 +49,9 @@ export interface Preferences {
   subtitles: boolean;
   largeText: boolean;
   reducedMotion: boolean;
+  developerButton?: boolean;
+  developerButtonPosition?: "left" | "right";
+  backgroundTint?: boolean;
 }
 export interface Progress {
   provider?: "vidsrc" | "cinezo" | "vidlink" | "vidy";
@@ -100,4 +103,7 @@ export const defaults: Preferences = {
   subtitles: false,
   largeText: false,
   reducedMotion: false,
+  developerButton: false,
+  developerButtonPosition: "right",
+  backgroundTint: true,
 };

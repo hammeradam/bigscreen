@@ -1,3 +1,4 @@
+import { DeveloperSettings } from "./DeveloperSettings";
 import type { Preferences } from "../../types";
 import { CatalogSettings } from "./CatalogSettings";
 import { PlaybackSettings } from "./PlaybackSettings";
@@ -35,6 +36,11 @@ export function Settings({
           commit={commit}
         />
       </div>
+      <DeveloperSettings
+        preferences={preferences}
+        busy={busy}
+        commit={commit}
+      />
       <SettingsFooter notice={notice} />
     </main>
   );
