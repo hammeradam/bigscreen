@@ -167,3 +167,24 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.search-recents {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  margin-bottom: var(--space-lg);
+}
+.search-recents h2 {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+}
+.search-trending.results-grid {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 3 * var(--space-lg)) / 4);
+  margin: 0;
+}
+.keyboard-closed .search-trending.results-grid {
+  grid-template-columns: none;
+  grid-auto-columns: calc((100% - 5 * var(--space-lg)) / 6);
+}

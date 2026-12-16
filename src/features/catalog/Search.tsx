@@ -1,7 +1,7 @@
 import { CatalogSkeleton } from "../../components/CatalogSkeleton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { searchQuery } from "./queries";
+import { homeQuery, searchQuery } from "./queries";
 import {
   Search as SearchIcon,
   Delete,
@@ -53,6 +53,9 @@ export function Search({
   const [query, setQuery] = useState(initial.current?.query ?? "");
   const [symbols, setSymbols] = useState(initial.current?.symbols ?? false);
   const [keyboard, setKeyboard] = useState(initial.current?.keyboard ?? true);
+  const [keyboardReturn, setKeyboardReturn] = useState(
+    initial.current?.symbols ? "key-Å" : "key-F",
+  );
   const [debounced, setDebounced] = useState(query.trim());
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), 300);
@@ -63,17 +66,27 @@ export function Search({
     refetchOnMount: !initial.current,
     enabled: !!query.trim() && query.trim() === debounced,
   });
-  const loading =
-    !!query.trim() && (query.trim() !== debounced || result.isPending);
+  const discovery = useQuery({
+    ...homeQuery(client),
+    enabled: !query.trim(),
+    refetchOnMount: false,
+    retry: false,
+  });
+  const loading = query.trim()
+    ? query.trim() !== debounced || result.isPending
+    : discovery.isPending;
   const error = query.trim() === debounced ? (result.error?.message ?? "") : "";
-  const results = query.trim() ? (result.data ?? []) : [];
+  const results = query.trim()
+    ? (result.data ?? [])
+    : (discovery.data?.movies.slice(0, 6) ?? []);
   const firstResult = !loading && !error ? results[0] : undefined;
   const firstResultFocus = firstResult
-    ? `result-${firstResult.type}-${firstResult.id}`
+    ? `${query.trim() ? "result" : "trending"}-${firstResult.type}-${firstResult.id}`
     : undefined;
   const rightFocus =
+    (!query.trim() && recent.length ? "recent-search-0" : undefined) ??
     firstResultFocus ??
-    (!query.trim() && recent.length ? "recent-search-0" : undefined);
+    (error ? "search-retry" : undefined);
   useEffect(() => {
     if (recalled.current !== query || loading) return;
     recalled.current = undefined;
@@ -139,6 +152,7 @@ export function Search({
         <SearchIcon size={30} aria-hidden="true" />
         <input
           data-focus="search-input"
+          data-focus-down={keyboard ? `key-${keys[0]}` : rightFocus}
           aria-label="Search movies and TV shows"
           aria-describedby="search-help"
           placeholder="Search movies and TV shows"
@@ -164,7 +178,14 @@ export function Search({
       </div>
       <div className={`search-layout ${keyboard ? "" : "keyboard-closed"}`}>
         {keyboard && (
-          <section className="keyboard" aria-label="On-screen keyboard">
+          <section
+            className="keyboard"
+            aria-label="On-screen keyboard"
+            onFocusCapture={(event) => {
+              const id = (event.target as HTMLElement).dataset.focus;
+              if (id) setKeyboardReturn(id);
+            }}
+          >
             <div
               className="key-grid"
               role="group"
@@ -178,7 +199,7 @@ export function Search({
                   id={`key-${key}`}
                   data-focus-right={
                     (index + 1) % 6 === 0 || index === keys.length - 1
-                      ? rightFocus
+                      ? (rightFocus ?? `key-${key}`)
                       : undefined
                   }
                   onClick={() => change(query + key.toLowerCase())}
@@ -199,7 +220,7 @@ export function Search({
               </Button>
               <Button
                 id="key-clear"
-                data-focus-right={rightFocus}
+                data-focus-right={rightFocus ?? "key-clear"}
                 onClick={() => change("")}
               >
                 <X size={22} /> Clear
@@ -218,7 +239,7 @@ export function Search({
               <Button
                 id="key-done"
                 className="primary"
-                data-focus-right={rightFocus}
+                data-focus-right={rightFocus ?? "key-done"}
                 onClick={finish}
               >
                 Done
@@ -231,26 +252,71 @@ export function Search({
           </section>
         )}
         <section className="search-results" aria-live="polite">
+          {!query.trim() && !!recent.length && (
+            <section
+              className="search-recents"
+              aria-labelledby="recent-heading"
+            >
+              <h2 id="recent-heading">Recent searches</h2>
+              <div className="recent-searches">
+                {recent.map((term, index) => (
+                  <Button
+                    key={term}
+                    id={`recent-search-${index}`}
+                    data-focus-left={
+                      index === 0 && keyboard ? keyboardReturn : undefined
+                    }
+                    data-focus-down={firstResultFocus}
+                    onClick={() => {
+                      remember(term);
+                      recalled.current = term;
+                      setQuery(term);
+                      setKeyboard(false);
+                      focusById("search-input");
+                    }}
+                  >
+                    {term}
+                  </Button>
+                ))}
+                <Button
+                  id="recent-search-clear"
+                  data-focus-down={firstResultFocus}
+                  onClick={() => {
+                    saveRecent([]);
+                    focusById("search-input");
+                  }}
+                >
+                  Clear recent searches
+                </Button>
+              </div>
+            </section>
+          )}
           <h2>
-            {query.trim()
-              ? `Results for “${query}”`
-              : recent.length
-                ? "Recent searches"
-                : "Find your next favorite"}
+            {query.trim() ? `Results for “${query}”` : "Trending this week"}
           </h2>
-          {!loading && !error && !!results.length && (
+          {!!query.trim() && !loading && !error && !!results.length && (
             <p className="result-count">
               {results.length} {results.length === 1 ? "title" : "titles"} found
             </p>
           )}
           {loading ? (
-            <CatalogSkeleton label="Searching the catalog…" />
+            <CatalogSkeleton
+              label={
+                query.trim()
+                  ? "Searching the catalog…"
+                  : "Loading trending titles…"
+              }
+            />
           ) : error ? (
             <Empty
               title="Search couldn’t load"
               tone="error"
               action={
-                <Button id="search-retry" onClick={() => void result.refetch()}>
+                <Button
+                  id="search-retry"
+                  data-focus-left={keyboard ? keyboardReturn : undefined}
+                  onClick={() => void result.refetch()}
+                >
                   Try again
                 </Button>
               }
@@ -258,11 +324,26 @@ export function Search({
               {error}
             </Empty>
           ) : results.length ? (
-            <div className="results-grid">
-              {results.map((media) => (
+            <div
+              className={`results-grid${query.trim() ? "" : " shelf-track search-trending"}`}
+              data-scroll-id={!query.trim() ? "search-trending" : undefined}
+            >
+              {results.map((media, index) => (
                 <Card
                   key={`${media.type}-${media.id}`}
-                  id={`result-${media.type}-${media.id}`}
+                  id={`${query.trim() ? "result" : "trending"}-${media.type}-${media.id}`}
+                  focusLeft={
+                    keyboard && (query.trim() ? index % 4 === 0 : index === 0)
+                      ? keyboardReturn
+                      : undefined
+                  }
+                  focusUp={
+                    !query.trim() || index < (keyboard ? 4 : 6)
+                      ? !query.trim() && recent.length
+                        ? "recent-search-0"
+                        : "search-input"
+                      : undefined
+                  }
                   media={media}
                   saved={saved.has(`${media.type}:${media.id}`)}
                   client={client}
@@ -272,33 +353,6 @@ export function Search({
                   }}
                 />
               ))}
-            </div>
-          ) : !query.trim() && recent.length ? (
-            <div className="recent-searches">
-              {recent.map((term, index) => (
-                <Button
-                  key={term}
-                  id={`recent-search-${index}`}
-                  onClick={() => {
-                    remember(term);
-                    recalled.current = term;
-                    setQuery(term);
-                    setKeyboard(false);
-                    focusById("search-input");
-                  }}
-                >
-                  {term}
-                </Button>
-              ))}
-              <Button
-                id="recent-search-clear"
-                onClick={() => {
-                  saveRecent([]);
-                  focusById("search-input");
-                }}
-              >
-                Clear recent searches
-              </Button>
             </div>
           ) : (
             <Empty
@@ -311,7 +365,9 @@ export function Search({
             >
               {query
                 ? "Try a different title, or clear your search."
-                : "Search the TMDB movie and television catalog."}
+                : discovery.isError
+                  ? "Trending titles are unavailable. You can still search movies and TV shows."
+                  : "Search the TMDB movie and television catalog."}
             </Empty>
           )}
         </section>

@@ -1129,10 +1129,16 @@ adds a 180ms native opacity transition, preserves focus and exact scroll, and
 keeps immediate reduced-motion/older-Tizen navigation. All 58 targeted browser
 checks passed; physical acceptance remains part of the wider overhaul.
 
+The [Search discovery update](completed-work.md#search-discovery-and-remote-navigation--2026-12-16)
+adds selectable trending titles before typing, compact recent searches and explicit
+remote paths while preserving the existing expanded results and Details return.
+All eight new checks passed at 1080p/4K with normal/large text. The wider
+regression run passed 69 of 70 checks; only the documented loaded Details
+first-screen assertion above failed. Physical acceptance remains open.
+
 Remaining original UI list items
 
 - Personalized shelves with Because You Watched, Recently Added and Top Rated.
-- Redesigned search with trending titles before typing and more prominent results.
 
 ## Branch integration verification — 2026-11-25
 

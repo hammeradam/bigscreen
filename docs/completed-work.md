@@ -1152,3 +1152,85 @@ first-screen assertion in `ui-refinement.spec.ts:229` remains outside this chang
 that spec was not rerun and its follow-up stays open under #37. Personalized
 shelves and redesigned search remain on the original UI list. Physical acceptance
 remains part of the wider visual overhaul.
+
+## Search discovery and remote navigation — 2026-12-16
+
+Completed the approved Search portion of the visual overhaul on base `819cbb1`.
+Before typing, Search shows saved recent queries only when present and up to six
+selectable titles from the existing cached Home movie trending feed. The compact
+recent group retains its clear action. The trending titles occupy one horizontally
+scrollable row, showing four cards beside the keyboard and six after Done; titles
+and metadata remain below the posters. The existing shared Card retains logo
+prefetch, accessibility descriptions, saved badges and zoom-only artwork focus.
+
+Typed searches retain the existing debounce, editing, accents, skeletons, error
+messages/retry and four-column results. Done retains the existing six-column
+expansion and first-card focus when available. If Done is pressed during loading,
+focus stays in the field after the response arrives; Down enters the first card.
+This deliberately preserves the existing skeleton test contract and avoids a late
+response moving focus. Recalling a recent query retains its existing automatic
+first-result focus once that recalled search completes.
+
+Right from a keyboard edge enters the first recent query, first available card,
+or search retry. Left from the first card/first result column returns to the last
+keyboard control used on that mounted Search screen. Up from the first row goes
+to recents or the input; Down from recents enters the first card. Keyboard Right
+stays on its edge while there is no selectable destination (loading, empty or
+failed discovery). Trending uses an independent query observer with no mount
+refetch/retry, and failure leaves ordinary search available with a brief explanation.
+It reuses `homeQuery` and its cache instead of introducing a catalog endpoint;
+therefore a failed Home feed (including its TV feed) can make discovery unavailable.
+The results area scrolls independently when needed, including large text/long
+recent lists. Trending uses the existing shelf scroll-memory mechanism, preserving
+horizontal and vertical offsets and the exact selected card on Details return.
+
+Verification in this dedicated worktree:
+
+- `npm ci`: exit 0; existing peer/audit/install-script warnings reported.
+- `npm run check:types`: exit 0.
+- `npm run lint`: exit 0.
+- `npm run check:format`: exit 0, all matched files formatted. An initial run
+  caught formatting in the new spec; formatted before the final rerun.
+- `npm test`: exit 0, 62 files / 351 tests passed.
+- `npm run build`: exit 0, two successful tasks (type check and web build);
+  existing bundle-size warning reported.
+- `npm run test:browser -- --config .local/playwright.search.config.ts search-discovery.spec.ts catalog-polish.spec.ts ui-refinement.spec.ts remember-place.spec.ts browse.spec.ts focus-scope.spec.ts external-focus.spec.ts title-logo.spec.ts catalog-skeleton.spec.ts scroll-navigation.spec.ts`:
+  exit 1, **69 passed / 1 failed**. All eight new Search checks passed, covering
+  blank discovery with/without recents, trending failure, keyboard/card round trips,
+  loading focus, remote retry, Done expansion, captions and exact Details-return
+  focus/scroll at 1920×1080/3840×2160 with normal/large text. All existing Search,
+  skeleton, restoration, browse, focus, title-logo and scroll-navigation checks
+  passed. The sole failure is the existing `ui-refinement.spec.ts:229` Details
+  first-screen assertion: 1201.734375px > 1080px, unchanged from the baseline
+  documented under backlog #37. No Details layout change was made.
+- `npm run test:browser -- --config .local/playwright.search.config.ts app.spec.ts --grep 'on-screen keyboard searches'`:
+  exit 0, 1 passed (keyboard editing and Back hierarchy).
+- The ignored worktree-local Playwright config starts only this checkout's Vite
+  server on port **5197** with two workers. Port 5173 was untouched. The initial
+  `npm run test:browser -- --config .local/playwright.search.config.ts search-discovery.spec.ts`
+  attempt exited 1 because port 5187 was already occupied; left it untouched and
+  changed the local config to 5197. The first actual run of that same command
+  passed 6/7; the retry test queried a title absent from the fixture, corrected to
+  Batman. A development run with the full command above plus `app.spec.ts` exited
+  1 with 78 passed / 6 failed: the known Details failure, a hardcoded production
+  screenshot URL at unavailable port 4173, and four loading-focus assertions from
+  the then-in-progress asynchronous-focus approach. That approach was removed
+  and the final stable rerun above passed all Search/skeleton checks. The
+  unrelated hardcoded production screenshot test was excluded from the final
+  selection; it requires the default production preview server and was not claimed
+  passed using this isolated dev-server config.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+
+Twelve local PNG captures are intentionally ignored in
+`artifacts/search-discovery/`: `{1080,2160}-{normal,large}-{discovery,results-open,results-expanded}.png`.
+Reviewed the four discovery variants and the typed/expanded result layouts with
+the supported local image viewer: stationary header and captions, legible controls,
+poster artwork and six-column expansion. Initial cold captures included artwork
+still loading; later captures show the real fixture posters. Keyboard and results
+scroll independently; moving focus down into a full-height poster row can scroll
+part of the recent group above the viewport, and Up reveals it again.
+
+The personalized shelves, existing Home/Details behavior and header were left
+unchanged. No push, PR, merge, deployment, provider or physical-device acceptance
+is claimed. Physical acceptance remains part of the wider visual overhaul; the
+existing loaded Details viewport follow-up remains open in backlog #37.

@@ -78,6 +78,8 @@ export function Card({
   wide = false,
   disabled = false,
   client,
+  focusLeft,
+  focusUp,
 }: {
   media: Media;
   id: string;
@@ -87,6 +89,8 @@ export function Card({
   wide?: boolean;
   disabled?: boolean;
   client?: CatalogClient;
+  focusLeft?: string;
+  focusUp?: string;
 }) {
   const queryClient = useQueryClient();
   const prefetchLogo = client
@@ -109,6 +113,8 @@ export function Card({
       className={`media-card ${wide ? "wide" : ""} ${episodeTitle ? "has-episode" : ""}`}
       disabled={disabled}
       data-focus={id}
+      data-focus-left={focusLeft}
+      data-focus-up={focusUp}
       onClick={open}
       onFocus={prefetchLogo}
       onPointerEnter={prefetchLogo}
