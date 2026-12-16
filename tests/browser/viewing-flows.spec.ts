@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
+import { asDirectHost } from "./direct";
 import { catalog } from "../fixtures/catalog";
 
 test("watched status persists and Continue Watching can undo marking watched", async ({
@@ -180,9 +181,7 @@ test("playback setup cancels safely and tries the selected native player", async
     await expect(choice).toHaveAttribute("aria-pressed", "true");
     await expect(choice).toBeFocused();
     await expect(choices.getByRole("button", { pressed: true })).toHaveCount(1);
-    await expect(choice).toHaveAccessibleDescription(
-      /video URL|external web player/,
-    );
+    await expect(choice).toHaveAccessibleDescription(/video URL|web player/);
   }
   await page.locator('[data-focus="setup-next"]').click();
   await page.locator('[data-focus="setup-previous"]').click();
@@ -190,6 +189,52 @@ test("playback setup cancels safely and tries the selected native player", async
   await page.locator('[data-focus="setup-next"]').click();
   await page.locator('[data-focus="setup-open"]').click();
   await expect(page.getByLabel("Video URL", { exact: true })).toBeVisible();
+});
+
+test("first-play setup describes native playback for capture providers on Direct", async ({
+  page,
+}) => {
+  await asDirectHost(page);
+  await page.route("**/tv/status", (route) =>
+    route.fulfill({ json: { mode: "app", paired: false } }),
+  );
+  await page.route("**/tv/commands", (route) =>
+    route.fulfill({ json: { commands: [], paired: false } }),
+  );
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await page.evaluate(async () => {
+    const { storage } = await import("/src/lib/" + "storage.ts");
+    await storage.setPreferences({
+      ...(await storage.preferences()),
+      playbackSetupComplete: false,
+    });
+  });
+  await page.reload();
+  await page.locator('[data-focus="hero-details"]').click();
+  await page.locator('[data-focus="details-play"]').click();
+  const dialog = page.getByRole("dialog", { name: "Set up playback" });
+  await expect(dialog).toBeVisible();
+  const choices = page.getByRole("group", {
+    name: "Playback provider",
+    exact: true,
+  });
+  for (const provider of ["vidsrc", "vidlink", "vidy"]) {
+    const choice = choices.locator(`[data-focus="setup-${provider}"]`);
+    await choice.click();
+    await expect(choice).toHaveAccessibleDescription(/native player/);
+  }
+  await expect(dialog).not.toContainText("external web player");
+  const cinezo = choices.locator('[data-focus="setup-cinezo"]');
+  await cinezo.click();
+  await expect(cinezo).toHaveAccessibleDescription(/cursor mode/);
+  await page.locator('[data-focus="setup-next"]').click();
+  await expect(dialog).toContainText("full-screen cursor mode");
+  await page.locator('[data-focus="setup-previous"]').click();
+  await page.locator('[data-focus="setup-vidsrc"]').click();
+  await page.locator('[data-focus="setup-next"]').click();
+  await expect(dialog).toContainText("starts in the native player");
+  await expect(dialog).not.toContainText("cursor mode");
 });
 
 test("rejected credentials offer recovery and retry loads the catalog", async ({
