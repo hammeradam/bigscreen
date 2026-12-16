@@ -12,6 +12,8 @@ export const catalogKeys = {
     [...prefix(client), "genres", type] as const,
   details: (client: CatalogClient, media: Media) =>
     [...prefix(client), "details", media.type, media.id] as const,
+  logo: (client: CatalogClient, media: Media) =>
+    [...prefix(client), "logo", media.type, media.id] as const,
   season: (client: CatalogClient, media: Media, season: number) =>
     [...prefix(client), "season", media.id, season] as const,
   browse: (client: CatalogClient, type: MediaType, options: DiscoverOptions) =>
@@ -49,6 +51,14 @@ export const detailsQuery = (client: CatalogClient, media: Media) =>
   queryOptions({
     queryKey: catalogKeys.details(client, media),
     queryFn: ({ signal }) => client.details(media, { signal }),
+  });
+export const titleLogoQuery = (client: CatalogClient, media: Media) =>
+  queryOptions({
+    queryKey: catalogKeys.logo(client, media),
+    queryFn: ({ signal }) => client.titleLogo(media.type, media.id, signal),
+    enabled: client.live && !media.logo,
+    staleTime: 60 * 60 * 1000,
+    retry: false,
   });
 export const seasonQuery = (
   client: CatalogClient,

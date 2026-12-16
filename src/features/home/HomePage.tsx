@@ -199,6 +199,7 @@ export function HomePage({
                     id={`home-${mediaKey(media)}`}
                     open={() => open(media)}
                     saved={saved.has(mediaKey(media))}
+                    client={client}
                   />
                 ))}
               </Shelf>
@@ -215,6 +216,7 @@ export function HomePage({
                     id={`home-${mediaKey(media)}`}
                     open={() => open(media)}
                     saved={saved.has(mediaKey(media))}
+                    client={client}
                   />
                 ))}
               </Shelf>

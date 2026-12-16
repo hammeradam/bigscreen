@@ -412,6 +412,7 @@ export function Details({
                 id={`similar-${mediaKey(m)}`}
                 open={() => open(m)}
                 saved={saved.has(mediaKey(m))}
+                client={client}
               />
             ))}
           </Shelf>
