@@ -59,6 +59,11 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 35 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding. Identify affected dependency paths and resolve or document each finding. |
 | 36 | Validate playback provider switching, quality, and source recovery on the TV | S | Playback acceptance | [Playback options](completed-work.md#completed-playback-options-popup--2026-12-09) · [Source picker](completed-work.md#completed-playback-source-picker--2026-12-09) |
 | 37 | Implement the CineSphere visual overhaul | L | Design | [Proposed plan](superpowers/plans/2026-12-06-visual-overhaul.md) |
+| 38 | Make cast members selectable and browse their filmographies | M | Catalog discovery | User request 2026-12-16; see details below. |
+| 39 | Add collection progress and a next-unwatched shortcut | S | Catalog discovery | User request 2026-12-16; see details below. |
+| 40 | Add an A quick watch shelf | S–M | Catalog discovery | User request 2026-12-16; see details below. |
+| 41 | Add a trailer button to movie details | M | Catalog discovery | User request 2026-12-16; see details below. |
+| 42 | Add More from this director shelves | M | Catalog discovery | User request 2026-12-16; see details below. |
 
 
 
@@ -1108,17 +1113,78 @@ there.
 The [episode badge fix](completed-work.md#episode-number-badge-clears-progress-bar--2026-12-16)
 lifts the Details episode number above the progress bar.
 
-2026-12-15 · Catalog skeleton loading (in progress)
+The [catalog skeleton loading update](completed-work.md#catalog-skeleton-loading--2026-12-16)
+reserves artwork and captions while Home, Browse, Search and episodes load.
+Delayed-response, focus and error recovery checks passed at 1080p and 4K.
+Physical TV acceptance remains part of the wider overhaul.
 
-- [x] Review catalog loading states and card geometry.
-- [ ] Reserve artwork and caption space with noninteractive skeletons.
-- [ ] Verify delayed responses, focus, errors and TV layouts, then archive evidence.
+Follow-up discovered during skeleton verification:
 
-Remaining original UI list items after the current Continue Watching and loading work
+- Reconcile the loaded Details first-screen layout with the reserved title-logo
+  box. `ui-refinement.spec.ts` → “series without backdrop artwork puts episodes
+  within the first screen” fails identically on base `b6c3a77` and the skeleton
+  patch: the first episode card ends at 1201.73px in a 1080px viewport. Done when
+  the intended loaded layout and this assertion agree without regressing title
+  logos or remote episode access; rerun `ui-refinement.spec.ts`,
+  `title-logo.spec.ts` and `details-layout.spec.ts`. See the
+  [baseline evidence](completed-work.md#catalog-skeleton-loading--2026-12-16).
 
-- Cinematic page transitions between Home and Details, preserving focus.
+The [Home and Details crossfade](completed-work.md#home-and-details-crossfade--2026-12-16)
+adds a 180ms native opacity transition, preserves focus and exact scroll, and
+keeps immediate reduced-motion/older-Tizen navigation. All 58 targeted browser
+checks passed; physical acceptance remains part of the wider overhaul.
+
+The [Search discovery update](completed-work.md#search-discovery-and-remote-navigation--2026-12-16)
+adds selectable trending titles before typing, compact recent searches and explicit
+remote paths while preserving the existing expanded results and Details return.
+All eight new checks passed at 1080p/4K with normal/large text. The wider
+regression run passed 69 of 70 checks; only the documented loaded Details
+first-screen assertion above failed. Physical acceptance remains open.
+
+Remaining original UI list items
+
 - Personalized shelves with Because You Watched, Recently Added and Top Rated.
-- Redesigned search with trending titles before typing and more prominent results.
+
+### 38. Selectable cast and filmographies
+
+Make cast entries focusable and selectable. Retain TMDB person IDs and load a
+person's movie and TV credits, showing a browsable, deduplicated filmography.
+Done when selecting an actor opens their titles, selecting a title opens Details,
+and Back restores the previous cast focus and scroll. Cover missing credits,
+loading/retry, localization and TV remote navigation.
+
+### 39. Collection progress and next unwatched
+
+Show a summary such as “2 of 4 watched” next to the collection name, counting
+all collection entries (including the current film) against local watch history.
+Offer Next unwatched in release order, with undated/future titles handled
+explicitly and no playback-availability claims. Done when counts update after
+marking watched/unwatched and the shortcut opens the correct film; handle all
+watched and no released unwatched titles.
+
+### 40. A quick watch shelf
+
+Use TMDB Discover runtime/rating filters to offer movies under 90 minutes,
+excluding watched titles using local history. Choose a minimum vote threshold
+to avoid ranking titles highly on very few ratings. Done when the shelf has
+clear selection rules, deduplicated results, pagination/empty/retry handling,
+and remote-accessible cards that open Details.
+
+### 41. Movie trailers
+
+Add a trailer action backed by TMDB video metadata, preferring official,
+localized trailers with an English fallback. Hide the action when no supported
+trailer exists. Done when selection, unavailable-video errors and return to
+Details work; verify the chosen video host and playback approach on the
+physical TV before claiming device acceptance.
+
+### 42. More from this director
+
+Retain director person IDs from movie credits and use their directing credits
+to build a shelf such as “More from Denis Villeneuve”. Exclude the current film
+and duplicates; handle multiple/missing directors explicitly. Done when cards
+open the right movie, collection/recommendation rows remain distinct, and
+loading, failure, localization and remote navigation are covered.
 
 ## Branch integration verification — 2026-11-25
 

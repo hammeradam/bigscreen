@@ -727,3 +727,29 @@ kbd {
     grid-row: 1;
   }
 }
+
+/* Home ↔ Details only. The header stays live outside the page snapshots. */
+:root {
+  view-transition-name: none;
+}
+.app > .home-page,
+.app > .details-page {
+  view-transition-name: catalog-page;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(catalog-page) {
+  animation: none;
+}
+::view-transition-old(catalog-page),
+::view-transition-new(catalog-page) {
+  animation-duration: 180ms;
+  animation-timing-function: ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(catalog-page),
+  ::view-transition-new(catalog-page) {
+    animation: none;
+  }
+}

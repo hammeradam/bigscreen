@@ -1,3 +1,4 @@
+import { CatalogSkeleton } from "../../components/CatalogSkeleton";
 import { useArtworkColor } from "../../components/useArtworkColor";
 import { CollectionShelf } from "./CollectionShelf";
 import { CastShowcase } from "./CastShowcase";
@@ -28,7 +29,6 @@ import {
   Button,
   Card,
   Empty,
-  Loading,
   PlayIcon,
   Shelf,
 } from "../../components/UI";
@@ -295,7 +295,7 @@ export function Details({
               </div>
             </div>
             {episodeBusy ? (
-              <Loading label="Loading episodes…" />
+              <CatalogSkeleton layout="episodes" label="Loading episodes…" />
             ) : episodeError ? (
               <Empty
                 title="Episodes couldn’t load"

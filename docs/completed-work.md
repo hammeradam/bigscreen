@@ -3,6 +3,28 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Cast/collections integration and follow-up ideas — 2026-12-16
+
+- [x] Recorded the five requested ideas in backlog items 38–42: selectable cast
+  filmographies, collection progress/next unwatched, A quick watch, trailers
+  and director shelves, each with a concrete completion condition.
+- [x] Integrated main through `f94fa9f` (Search discovery, catalog skeletons and
+  Home/Details transitions). Preserved both branches' completed-work evidence
+  while resolving the archive conflict; shared Card and Details changes merged
+  without dropping collection, cast or navigation behavior.
+- [x] Combined-result `npm run check:types`, `npm run lint`, `npm test`,
+  `npm run check:format`, `npm run build` and `git diff --check` passed
+  (exit 0). All 359 unit tests passed; the build retained its existing
+  large-chunk warning.
+- [x] `npm run test:browser -- --config playwright.integration.config.ts tests/browser/collections.spec.ts tests/browser/cast-showcase.spec.ts tests/browser/details-layout.spec.ts tests/browser/page-transition.spec.ts tests/browser/search-discovery.spec.ts tests/browser/catalog-skeleton.spec.ts`
+  passed all 44 checks (exit 0). Temporary config reused dev port 5187 and
+  started preview on 4187, and was removed after verification. Covers the new
+  cast/collection features with main's loading, Search and transition changes.
+
+The five proposed features remain open in the backlog. Physical-device/provider
+acceptance is not inferred from these local checks. Local integration only;
+no push or deployment requested.
+
 ## Movie collection shelves — 2026-12-16
 
 - [x] Movie details now show More in this collection before More like this,
@@ -107,6 +129,65 @@ no deployment was performed.
   warning.
 
 Physical TV acceptance has not been claimed. No deployment was performed.
+## Catalog skeleton loading — 2026-12-16
+
+- [x] Reviewed the interrupted skeleton-only diff in the old design worktree
+  against base `b6c3a77`; left that worktree untouched. Adapted only Home,
+  Browse, Search, Details episode loading and catalog skeleton CSS.
+- [x] Added shared static `CatalogSkeleton` layouts with a visible status message,
+  decorative `aria-hidden` placeholders, and no focusable fake controls. Posters
+  reserve 2:3 artwork plus captions; episodes reserve 16:9 artwork at the current
+  23% card width. Search follows the keyboard's four/six-column layout. Home
+  reserves its 75vh spotlight and 7.5rem title box. Existing title logo
+  prefetch/persistence, background tints, card focus, Details hierarchy, season
+  controls, episode badge and Continue Watching behavior are preserved.
+- [x] Added 12 delayed-response and failure/retry browser checks for all four
+  loading screens, including focus, decorative accessibility, static artwork,
+  proportions and replacement with real results. Reviewed all ten screenshots
+  with `view_image` at 1920×1080 and 3840×2160.
+
+Verification in branch `t3/catalog-skeleton-loading`:
+
+- `npm ci` exited 0 with TypeScript peer-dependency warnings and seven audit
+  findings (one moderate, five high, one critical); dependency triage remains
+  in backlog item 35. No dependency files changed.
+- `npm run check:types`, `npm run lint`, `npm run check:format`, `npm test` and
+  `npm run build` each exited 0. Unit tests: 351 passed across 62 files. Web
+  build: both Turbo tasks succeeded, with the existing chunk-size warning.
+- Browser commands used ignored worktree-local config
+  `.local/playwright.skeleton.config.ts`, serving this checkout on
+  `http://127.0.0.1:5273` with `--strictPort`, `reuseExistingServer: false`, and
+  the repository's normal 1920×1080 default viewport. No other server was
+  stopped. An initial config launch exited 1 because URL-encoded spaces made
+  its server cwd invalid; decoding with `fileURLToPath` corrected the config.
+- `npm run test:browser -- --config .local/playwright.skeleton.config.ts tests/browser/catalog-skeleton.spec.ts --workers=2`
+  exited 0: all 12 passed.
+- `npm run test:browser -- --config .local/playwright.skeleton.config.ts tests/browser/catalog-skeleton.spec.ts tests/browser/browse.spec.ts tests/browser/catalog-polish.spec.ts tests/browser/details-layout.spec.ts tests/browser/details-requests.spec.ts tests/browser/home-spotlight.spec.ts tests/browser/title-logo.spec.ts tests/browser/artwork-color.spec.ts tests/browser/continue-watching.spec.ts tests/browser/remember-place.spec.ts tests/browser/ui-refinement.spec.ts tests/browser/cleaner-viewing.spec.ts --workers=3`
+  exited 1: 95 passed, one pre-existing loaded-layout failure in
+  `ui-refinement.spec.ts:229` (“series without backdrop artwork puts episodes
+  within the first screen”). Its first episode card ends at 1201.734375px
+  instead of within 1080px. All skeleton and title-logo/badge regression checks
+  passed. The wider run also logged one nonfatal Vite `[object Event]` error.
+- Baseline: temporarily reversed only this thread's five tracked source diffs,
+  ran `npm run test:browser -- --config .local/playwright.skeleton.config.ts tests/browser/ui-refinement.spec.ts --grep 'series without backdrop artwork' --workers=1 --output=test-results/skeleton-baseline`,
+  then restored the exact source patch. The command exited 1 on unmodified base
+  source at the identical 1201.734375px bound. The follow-up remains open in
+  backlog item 37; no accepted heading/layout behavior was changed to satisfy
+  this unrelated assertion.
+- `git diff --check` and `git diff --cached --check` exited 0 after final review.
+
+Screenshots (ignored artifacts in this worktree; `1x` = 1080p, `2x` = 4K):
+
+- `artifacts/catalog-skeleton/home-1x.png`, `home-2x.png`.
+- `artifacts/catalog-skeleton/browse-1x.png`, `browse-2x.png`.
+- `artifacts/catalog-skeleton/episodes-1x.png`, `episodes-2x.png`.
+- `artifacts/catalog-skeleton/search-open-1x.png`, `search-open-2x.png`.
+- `artifacts/catalog-skeleton/search-closed-1x.png`, `search-closed-2x.png`.
+
+Failure evidence is in `test-results/skeleton/ui-refinement-series-witho-1d467-des-within-the-first-screen/`
+and the matching directory under `test-results/skeleton-baseline/` (screenshot,
+trace and error context). Physical TV/provider acceptance was not performed.
+The original remaining UI items stay open in backlog item 37.
 
 ## Episode number badge clears progress bar — 2026-12-16
 
@@ -1118,3 +1199,164 @@ explicit sign-off.
   checks, and 37 native policy/bounds checks. The web build reported a chunk
   size warning.
 - `git diff --check` and `git diff --cached --check` exited 0.
+
+## Home and Details crossfade — 2026-12-16
+
+Completed the cinematic page-transition item under backlog #37 on base
+`346a8e4`, in the dedicated `t3/cinematic-page-crossfade` worktree.
+
+Home → Details and Details → Home use a restrained 180ms opacity crossfade
+when the same-document View Transition API is available. The main page is the
+only named snapshot; the header remains live and stationary. Group geometry
+animation is disabled, so there is no slide, translation or page zoom. The
+browser owns the snapshots; only one React page and one set of interactive
+controls exist. No enter animation was added to other pages.
+
+Navigation uses the browser's capture/update lifecycle with no timer, animation
+completion wait or data-fetch delay. React commits synchronously inside its
+update callback. Before every subsequent navigation action, any pending update
+is drained exactly once and the old transition is skipped, so a same-task Back
+sees the updated history and cannot later resurrect Details. Existing
+`useRouteFocus` restoration stays authoritative; remembered scroll is also
+applied before the new snapshot is captured. Playback, setup, onboarding and
+phone surfaces are outside this enhancement. Entering playback, reducing app
+motion, or disconnecting the catalog finishes any active transition.
+
+App Reduce motion and operating-system `prefers-reduced-motion` bypass the API.
+Unsupported older Tizen engines, or a synchronously failed API call, retain the
+existing immediate navigation path. There is deliberately no JavaScript DOM
+clone fallback with stale controls or extra TV texture/animation cost. Capture
+rejections are consumed without preventing the route update. OS reduced-motion
+CSS also disables an already-running fade when the preference changes.
+
+API behavior was checked against the official
+[Chrome same-document transition guide](https://developer.chrome.com/docs/web-platform/view-transitions/same-document)
+and the [MDN startViewTransition](https://developer.mozilla.org/en-US/docs/Web/API/Document/startViewTransition)
+and [skipTransition](https://developer.mozilla.org/en-US/docs/Web/API/ViewTransition/skipTransition)
+references on 2026-12-16.
+
+Verification:
+
+- `npm ci`: exit 0. Installed this checkout's dependencies; existing peer and
+  audit warnings were reported. The initial `npm run check:types` attempt before
+  installation exited 127 (`tsc` unavailable); the installed rerun passed.
+- `npm run check:types`: exit 0.
+- `npm run lint`: exit 0.
+- `npm run check:format`: exit 0, all matched files formatted.
+- `npm test`: exit 0, 62 files / 351 tests passed.
+- `npm run build`: exit 0, type check and web build successful; existing large
+  bundle warning reported.
+- `npm run test:browser -- --config .local/playwright.crossfade.config.ts page-transition.spec.ts home-spotlight.spec.ts details-layout.spec.ts focus-scope.spec.ts remember-place.spec.ts title-logo.spec.ts catalog-skeleton.spec.ts continue-watching.spec.ts scroll-navigation.spec.ts`:
+  exit 0, all 58 tests passed. Explicit spec filenames avoid unrelated broad
+  filters. The ignored local config starts only this checkout's dev server at
+  port 5186, uses two workers and 1920×1080 by default; tests also exercise
+  3840×2160. The main checkout's port 5173 server was left untouched.
+- `npm run test:browser -- --config .local/playwright.crossfade.config.ts page-transition.spec.ts`:
+  final rerun after waiting for reverse-fade completion before restored captures,
+  exit 0, all 9 tests passed. The first development run had 6 passes / 3 failures
+  from a mistaken settings label and a test loop querying Home before its pending
+  return committed; both harness issues were corrected before the 58-test run.
+- The 9 new tests exercise real native opacity animation, absence of animated
+  transforms, stable header bounds, one mounted page, exact vertical/horizontal
+  scroll and card focus restoration at 1080p/4K with normal/large text, Back during
+  a paused fade, same-task open/Back repeated four times, OS/app reduced motion,
+  unavailable API, and a throwing API.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+
+Twelve local PNG captures are in `artifacts/crossfade/`, intentionally ignored:
+`{1080p,2160p}-{normal,large}-{home,midpoint,restored}.png`. Midpoint captures
+pause the real browser fade at 90ms. All four midpoint variants were inspected
+with the image viewer: a sharp stationary header above the expected overlapping
+page bitmaps, without translation or zoom. Restored captures wait for the return
+transition to finish. Artwork availability varies between cold and warm captures;
+no layout or image-loading behavior was changed.
+
+No physical TV, native package, provider, phone, deployment, push, PR or merge
+check is claimed. Older-Tizen fallback was simulated by removing the API in
+Chromium, not run on hardware. The previously documented loaded Details
+first-screen assertion in `ui-refinement.spec.ts:229` remains outside this change;
+that spec was not rerun and its follow-up stays open under #37. Personalized
+shelves and redesigned search remain on the original UI list. Physical acceptance
+remains part of the wider visual overhaul.
+
+## Search discovery and remote navigation — 2026-12-16
+
+Completed the approved Search portion of the visual overhaul on base `819cbb1`.
+Before typing, Search shows saved recent queries only when present and up to six
+selectable titles from the existing cached Home movie trending feed. The compact
+recent group retains its clear action. The trending titles occupy one horizontally
+scrollable row, showing four cards beside the keyboard and six after Done; titles
+and metadata remain below the posters. The existing shared Card retains logo
+prefetch, accessibility descriptions, saved badges and zoom-only artwork focus.
+
+Typed searches retain the existing debounce, editing, accents, skeletons, error
+messages/retry and four-column results. Done retains the existing six-column
+expansion and first-card focus when available. If Done is pressed during loading,
+focus stays in the field after the response arrives; Down enters the first card.
+This deliberately preserves the existing skeleton test contract and avoids a late
+response moving focus. Recalling a recent query retains its existing automatic
+first-result focus once that recalled search completes.
+
+Right from a keyboard edge enters the first recent query, first available card,
+or search retry. Left from the first card/first result column returns to the last
+keyboard control used on that mounted Search screen. Up from the first row goes
+to recents or the input; Down from recents enters the first card. Keyboard Right
+stays on its edge while there is no selectable destination (loading, empty or
+failed discovery). Trending uses an independent query observer with no mount
+refetch/retry, and failure leaves ordinary search available with a brief explanation.
+It reuses `homeQuery` and its cache instead of introducing a catalog endpoint;
+therefore a failed Home feed (including its TV feed) can make discovery unavailable.
+The results area scrolls independently when needed, including large text/long
+recent lists. Trending uses the existing shelf scroll-memory mechanism, preserving
+horizontal and vertical offsets and the exact selected card on Details return.
+
+Verification in this dedicated worktree:
+
+- `npm ci`: exit 0; existing peer/audit/install-script warnings reported.
+- `npm run check:types`: exit 0.
+- `npm run lint`: exit 0.
+- `npm run check:format`: exit 0, all matched files formatted. An initial run
+  caught formatting in the new spec; formatted before the final rerun.
+- `npm test`: exit 0, 62 files / 351 tests passed.
+- `npm run build`: exit 0, two successful tasks (type check and web build);
+  existing bundle-size warning reported.
+- `npm run test:browser -- --config .local/playwright.search.config.ts search-discovery.spec.ts catalog-polish.spec.ts ui-refinement.spec.ts remember-place.spec.ts browse.spec.ts focus-scope.spec.ts external-focus.spec.ts title-logo.spec.ts catalog-skeleton.spec.ts scroll-navigation.spec.ts`:
+  exit 1, **69 passed / 1 failed**. All eight new Search checks passed, covering
+  blank discovery with/without recents, trending failure, keyboard/card round trips,
+  loading focus, remote retry, Done expansion, captions and exact Details-return
+  focus/scroll at 1920×1080/3840×2160 with normal/large text. All existing Search,
+  skeleton, restoration, browse, focus, title-logo and scroll-navigation checks
+  passed. The sole failure is the existing `ui-refinement.spec.ts:229` Details
+  first-screen assertion: 1201.734375px > 1080px, unchanged from the baseline
+  documented under backlog #37. No Details layout change was made.
+- `npm run test:browser -- --config .local/playwright.search.config.ts app.spec.ts --grep 'on-screen keyboard searches'`:
+  exit 0, 1 passed (keyboard editing and Back hierarchy).
+- The ignored worktree-local Playwright config starts only this checkout's Vite
+  server on port **5197** with two workers. Port 5173 was untouched. The initial
+  `npm run test:browser -- --config .local/playwright.search.config.ts search-discovery.spec.ts`
+  attempt exited 1 because port 5187 was already occupied; left it untouched and
+  changed the local config to 5197. The first actual run of that same command
+  passed 6/7; the retry test queried a title absent from the fixture, corrected to
+  Batman. A development run with the full command above plus `app.spec.ts` exited
+  1 with 78 passed / 6 failed: the known Details failure, a hardcoded production
+  screenshot URL at unavailable port 4173, and four loading-focus assertions from
+  the then-in-progress asynchronous-focus approach. That approach was removed
+  and the final stable rerun above passed all Search/skeleton checks. The
+  unrelated hardcoded production screenshot test was excluded from the final
+  selection; it requires the default production preview server and was not claimed
+  passed using this isolated dev-server config.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+
+Twelve local PNG captures are intentionally ignored in
+`artifacts/search-discovery/`: `{1080,2160}-{normal,large}-{discovery,results-open,results-expanded}.png`.
+Reviewed the four discovery variants and the typed/expanded result layouts with
+the supported local image viewer: stationary header and captions, legible controls,
+poster artwork and six-column expansion. Initial cold captures included artwork
+still loading; later captures show the real fixture posters. Keyboard and results
+scroll independently; moving focus down into a full-height poster row can scroll
+part of the recent group above the viewport, and Up reveals it again.
+
+The personalized shelves, existing Home/Details behavior and header were left
+unchanged. No push, PR, merge, deployment, provider or physical-device acceptance
+is claimed. Physical acceptance remains part of the wider visual overhaul; the
+existing loaded Details viewport follow-up remains open in backlog #37.

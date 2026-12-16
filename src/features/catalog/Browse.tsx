@@ -1,3 +1,4 @@
+import { CatalogSkeleton } from "../../components/CatalogSkeleton";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useInfiniteQuery,
@@ -11,7 +12,7 @@ import type { ViewMemory } from "../../lib/viewMemory";
 import { mediaKey, type Media, type MediaType } from "../../types";
 import { CatalogClient, type DiscoverSort } from "../../lib/tmdb";
 import { focusById } from "../../lib/remote";
-import { Button, Card, Empty, Loading } from "../../components/UI";
+import { Button, Card, Empty } from "../../components/UI";
 
 const sorts: [DiscoverSort, string][] = [
   ["popular", "Popular"],
@@ -257,7 +258,9 @@ function BrowseResults({
           </Button>
         </div>
       )}
-      {busy && !data.items.length && <Loading label="Loading titles…" />}
+      {busy && !data.items.length && (
+        <CatalogSkeleton label="Loading titles…" />
+      )}
       {data.more && !error && (
         <Button
           id="browse-more"

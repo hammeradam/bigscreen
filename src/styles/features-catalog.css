@@ -95,3 +95,88 @@
   opacity: 0.65;
   cursor: progress;
 }
+
+/* Static placeholders reserve real card space without motion or fake controls. */
+.catalog-skeleton {
+  position: relative;
+}
+.catalog-skeleton-status {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+  margin: var(--space-md) 0;
+}
+.catalog-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-lg);
+}
+.catalog-skeleton-posters .catalog-skeleton-grid {
+  padding: var(--space-sm) var(--space-sm) var(--space-md);
+}
+.catalog-skeleton-card {
+  min-width: 0;
+}
+.skeleton-art,
+.skeleton-line,
+.skeleton-action {
+  background: #ffffff0b;
+  border-radius: var(--radius-control);
+}
+.skeleton-art {
+  padding-top: 150%;
+  background: linear-gradient(145deg, #1a2835, #101a25);
+}
+.skeleton-line {
+  height: 0.75rem;
+  margin-top: var(--space-md);
+  width: 90%;
+}
+.skeleton-short {
+  width: 45%;
+}
+.catalog-skeleton-episodes .catalog-skeleton-grid {
+  grid-template-columns: repeat(4, 23%);
+}
+.catalog-skeleton-episodes .skeleton-art {
+  padding-top: 56.25%;
+}
+.search-results .catalog-skeleton-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.keyboard-closed .search-results .catalog-skeleton-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.catalog-skeleton-home .catalog-skeleton-status {
+  position: absolute;
+  top: var(--space-lg);
+  left: var(--page-gutter);
+  margin: 0;
+}
+.catalog-skeleton-hero {
+  min-height: 75vh;
+  display: flex;
+  align-items: flex-end;
+  padding: var(--space-5xl) var(--page-gutter) var(--space-2xl);
+  background: linear-gradient(120deg, var(--surface-canvas), #14202b);
+}
+.catalog-skeleton-copy {
+  width: 32rem;
+  max-width: 46%;
+}
+.catalog-skeleton-copy .skeleton-heading {
+  height: 7.5rem;
+  width: 80%;
+}
+.skeleton-action {
+  height: var(--control-height);
+  width: 10rem;
+  margin-top: var(--space-xl);
+}
+.catalog-skeleton-home .catalog-skeleton-grid {
+  padding: 0 var(--page-gutter) var(--space-xl);
+}
+.catalog-skeleton-home .skeleton-shelf-heading {
+  width: 12rem;
+  height: 1.25rem;
+  margin: var(--space-sm) var(--page-gutter) var(--space-lg);
+}

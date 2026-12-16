@@ -74,6 +74,7 @@ import { useAppBootstrap } from "./app/useAppBootstrap";
 import { useCatalogConnection } from "./app/useCatalogConnection";
 import { useGlobalKeys } from "./app/useGlobalKeys";
 import { useRemoteCommandChannel } from "./app/useRemoteCommandChannel";
+import { createPageTransition } from "./app/pageTransition";
 import { useRouteFocus } from "./app/useRouteFocus";
 const emptyHome: { movies: Media[]; tv: Media[] } = { movies: [], tv: [] };
 const offlineCatalogMessage =
@@ -105,6 +106,8 @@ export default function App() {
   const { preferences, setPreferences, catalogScope, setCatalogScope, ready } =
     useAppBootstrap(load, report);
   const navigationPorts = useRef<NavigationPorts>();
+  const [pageTransition] = useState(createPageTransition);
+  useEffect(() => () => pageTransition.finish(), [pageTransition]);
   const [initial] = useState(() => {
     const streamReturn =
       new URL(location.href).searchParams.get("streamReturn") === "1";
@@ -381,12 +384,28 @@ export default function App() {
   const catalogError = !homeResult.data
     ? (homeResult.error?.message ?? "")
     : "";
+  useEffect(() => {
+    if (preferences.reducedMotion || session.kind !== "idle" || !client.live)
+      pageTransition.finish();
+  }, [preferences.reducedMotion, session.kind, client.live, pageTransition]);
   const homeLoading = route.page === "home" && loading;
   const viewMemory = useMemo<ViewMemory>(
     () => (route.memory?.client === client ? route.memory : { client }),
     [route, client],
   );
   navigationPorts.current = {
+    finishTransition: pageTransition.finish,
+    transition: (from, to, update) =>
+      pageTransition.run(
+        from,
+        to,
+        update,
+        ready &&
+          client.live &&
+          !preferences.reducedMotion &&
+          session.kind === "idle" &&
+          !exit,
+      ),
     playbackActive: () =>
       [
         "setup",
