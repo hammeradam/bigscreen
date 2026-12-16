@@ -9,23 +9,29 @@ are historical evidence; physical acceptance remains in the open backlog.
   ready title logo with the matching Details backdrop and logo using native
   view transitions. Shared groups animate for 240ms with
   `cubic-bezier(0.2, 0, 0, 1)` while the page crossfade stays 180ms. Sharing
-  requires the Home hero media key to match Details and both old and new
-  elements to exist and be on screen; different-title cards, scrolled Home,
+  requires the Home hero media key to match Details, both old and new elements
+  to exist and be on screen, and both old and new backdrop images to be loaded
+  (`complete && naturalWidth > 0`); title logos retain their `data-ready`
+  guard. Different-title cards, scrolled Home, scrolled Details returns,
   missed logos, missing/failed backdrops, remembered non-zero Home scroll and
-  return-to-scrolled-Details falls back to the current behavior. Transient
+  return-to-scrolled-Details (a defensive guard: `open()` always creates a
+  fresh Details route, so `restoreScroll` on Details is currently a no-op) fall
+  back to the current behavior. Transient
   `.vt-shared-backdrop` / `.vt-shared-title` classes are cleared on finish,
   transition completion, interruption and catch/fallback. Reduced motion and
   unsupported or throwing `startViewTransition` keep the existing immediate
   path, and the header stays live outside the page snapshots.
 - [x] Added browser guard coverage in
   `tests/browser/shared-page-transition.spec.ts` for a different-title card,
-  scrolled Home open and Back, failed logo, and failed backdrop, plus cleanup
-  assertions in the `page-transition.spec.ts` same-task open/Back test. Guard
+  scrolled Home open and Back, scrolled Details return, failed logo, failed
+  Home and Details backdrops, plus cleanup assertions in the
+  `page-transition.spec.ts` same-task open/Back test and bypass modes. Guard
   tests wait for route focus to settle and scope the different-title crossfade
   durations to `::view-transition` animations so the unrelated 130ms button
-  focus-feedback transition does not mask the result. No changes to
-  `src/app/pageTransition.ts` were needed; Task 2's guards passed all new
-  assertions.
+  focus-feedback transition does not mask the result. Task 2's guards passed
+  the initial assertions; a later review fix added the loaded-image backdrop
+  guard in `src/app/pageTransition.ts` and the Details-side failed-backdrop
+  test.
 - [x] Verification used the ignored worktree-local
   `.local/playwright.shared.config.ts` on port 5187 with
   `testDir: "../tests/browser"` because port 5173 is occupied by an unrelated
@@ -42,6 +48,14 @@ are historical evidence; physical acceptance remains in the open backlog.
   exited 0 with **15 passed (22.4s)**.
 - [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
   `npm test` (63 files, 359 tests passed) and `git diff --check` all exited 0.
+- [x] Review fix wave focused suite:
+  `npm run test:browser -- --config .local/playwright.shared.config.ts tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts`
+  exited 0 with **17 passed (24.4s)**. Added the loaded-backdrop guard and
+  Details-side failed-backdrop test (using a CDP cache bypass so the second
+  request reaches the mocked route), a scrolled-Details return test, and
+  bypass-mode shared-class assertions. Re-ran `npm run check:types`,
+  `npm run lint`, `npm run check:format`, `npm test` (63 files, 359 tests
+  passed) and `git diff --check`, all exited 0.
 - [x] Physical QE65S90F acceptance remains a user check; it was not performed
   or marked passed.
 

@@ -1134,6 +1134,12 @@ adds a 180ms native opacity transition, preserves focus and exact scroll, and
 keeps immediate reduced-motion/older-Tizen navigation. All 58 targeted browser
 checks passed; physical acceptance remains part of the wider overhaul.
 
+The [shared Home/Details backdrop and logo
+transition](completed-work.md#shared-homedetails-backdrop-and-logo-transition--2026-12-16)
+morphs the spotlight backdrop and title logo into Details and back on the
+supported path; automated checks passed, and physical S90F acceptance remains
+open.
+
 The [Search discovery update](completed-work.md#search-discovery-and-remote-navigation--2026-12-16)
 adds selectable trending titles before typing, compact recent searches and explicit
 remote paths while preserving the existing expanded results and Details return.

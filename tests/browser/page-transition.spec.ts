@@ -139,8 +139,14 @@ for (const mode of ["os", "app", "unsupported", "throws"] as const) {
     }
     await page.locator('[data-focus="hero-details"]').click();
     await expect(page.locator('[data-focus="details-play"]')).toBeFocused();
+    await expect(
+      page.locator(".vt-shared-backdrop, .vt-shared-title"),
+    ).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+    await expect(
+      page.locator(".vt-shared-backdrop, .vt-shared-title"),
+    ).toHaveCount(0);
     expect(
       await page.evaluate(
         () =>

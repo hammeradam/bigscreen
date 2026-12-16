@@ -225,6 +225,41 @@ test("a scrolled Home skips shared elements on open and Back", async ({
   await releaseTransitions(page);
 });
 
+test("a scrolled Details skips shared elements on return and restores focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await mockArtwork(page);
+  await observeTransitions(page);
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".details-page")).toHaveCount(1);
+  await expect(page.locator('[data-focus="details-play"]')).toBeFocused();
+  await holdTransition(page);
+  await releaseTransitions(page);
+  await page.locator(".details-page").evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(
+    page.locator(".details-page .detail-backdrop"),
+  ).not.toBeInViewport();
+  await expect(
+    page.locator(".details-page .spotlight-logo"),
+  ).not.toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".home-page")).toHaveCount(1);
+  await holdTransition(page);
+  await expect(
+    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+  ).toHaveCount(0);
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await releaseTransitions(page);
+  await expect(
+    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+  ).toHaveCount(0);
+});
+
 test("a failed logo leaves only the backdrop shared", async ({ page }) => {
   await mockArtwork(page, (url) =>
     url.includes("/w500/eYvF1LhPKuoBxOAmWjFTAK7EPWl.png"),
@@ -259,6 +294,75 @@ test("a failed backdrop leaves only the logo shared", async ({ page }) => {
   ).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.locator(".details-page")).toHaveCount(1);
+  await holdTransition(page);
+  await expect(page.locator(".vt-shared-backdrop")).toHaveCount(0);
+  await expect(
+    page.locator(".details-page .spotlight-logo.vt-shared-title"),
+  ).toHaveCount(1);
+  await releaseTransitions(page);
+});
+
+test("a Details backdrop that fails after Home loaded is not shared", async ({
+  page,
+}) => {
+  let backdropRequests = 0;
+  await page.route("https://image.tmdb.org/**", (route) => {
+    const url = route.request().url();
+    const isBackdrop = url.includes("/w1280/");
+    if (isBackdrop) {
+      backdropRequests += 1;
+      if (backdropRequests > 1) return route.abort();
+    }
+    return route.fulfill({
+      contentType: "image/svg+xml",
+      ...(isBackdrop ? { headers: { "cache-control": "no-store" } } : {}),
+      body: svg(
+        isBackdrop ? 1280 : 500,
+        isBackdrop ? 720 : 170,
+        isBackdrop ? "#243b55" : "#7b8fa3",
+      ),
+    });
+  });
+  await page.route("**/movie/693134/images?**", (route) =>
+    route.fulfill({
+      json: {
+        logos: [
+          { iso_639_1: "en", file_path: "/eYvF1LhPKuoBxOAmWjFTAK7EPWl.png" },
+        ],
+      },
+    }),
+  );
+  await observeTransitions(page);
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await expect(page.locator(".home-page .hero-backdrop")).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .locator(".home-page .hero-backdrop")
+        .evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0),
+    )
+    .toBe(true);
+  await expect(
+    page.locator(".home-page .spotlight-logo[data-ready]"),
+  ).toBeVisible();
+  // Clear the cache so the Details request reaches the route instead of
+  // reusing the Home image from Chromium's memory cache.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.clearBrowserCache");
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".details-page")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      page
+        .locator(".details-page .detail-backdrop")
+        .evaluate(
+          (el: HTMLImageElement) => el.complete && el.naturalWidth === 0,
+        ),
+    )
+    .toBe(true);
+  expect(backdropRequests).toBeGreaterThan(1);
   await holdTransition(page);
   await expect(page.locator(".vt-shared-backdrop")).toHaveCount(0);
   await expect(

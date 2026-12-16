@@ -40,6 +40,10 @@ export function createPageTransition() {
     document.querySelector<HTMLElement>(
       page === "home" ? ".home-page" : ".details-page",
     );
+  const loadedImage = (element: Element): element is HTMLImageElement =>
+    element instanceof HTMLImageElement &&
+    element.complete &&
+    element.naturalWidth > 0;
   const findShared = (
     root: HTMLElement | null,
     page: Route["page"],
@@ -53,7 +57,9 @@ export function createPageTransition() {
         : root.querySelector(
             page === "home" ? ".hero-backdrop" : ".detail-backdrop",
           );
-    return element?.getAttribute("data-media") === key ? element : null;
+    if (!element || element.getAttribute("data-media") !== key) return null;
+    if (role === "backdrop" && !loadedImage(element)) return null;
+    return element;
   };
   const finish = () => {
     active?.skipTransition();
