@@ -264,7 +264,7 @@ export function Details({
             </div>
           )}
         </section>
-        <CastShowcase media={details} />
+        <CastShowcase key={mediaKey(details)} media={details} />
         {details.type === "tv" && (
           <section
             className="episodes"

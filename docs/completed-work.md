@@ -3,6 +3,30 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Expandable cast preview — 2026-12-16
+
+- [x] Cast now starts with one full row and an 80%-height preview of the second
+  row faded to transparent. A centered Show all cast button expands the grid;
+  Show less restores the preview. The toggle is omitted when everyone fits in
+  one row, exposes its expanded state and retains keyboard focus. Hidden rows
+  are excluded from the accessibility tree until expansion.
+- [x] Measures actual grid rows and updates on resizing/text-size changes so
+  names can wrap without clipping the first row. Opening another title resets
+  expansion. Existing portrait and saved-cast behavior is preserved.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm run build` and `git diff --check` passed (exit 0). Build retained the
+  existing large-chunk warning.
+- [x] `npm run test:browser -- --config playwright.cast.config.ts tests/browser/cast-showcase.spec.ts tests/browser/details-layout.spec.ts`
+  passed all 11 tests (exit 0), covering the preview, gradient, centered toggle,
+  keyboard expansion/collapse and existing cast/episode layouts at 1920, 900 and
+  390px with normal and large text. The initial run had 8 passes and 3 failures
+  because the test locator used only the collapsed button label; the locator
+  was corrected to follow both labels. The temporary config reused the dev
+  server on 5187 and started preview on 4187, then was removed.
+
+Dev server remains available on port 5187. Physical TV acceptance is unverified;
+no deployment was performed.
+
 ## Cast portraits and character names — 2026-12-16
 
 - [x] Replaced the comma-separated Starring text with a responsive Cast section:

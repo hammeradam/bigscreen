@@ -46,6 +46,8 @@ for (const width of [1920, 900, 390]) {
       .click();
     const section = page.getByRole("region", { name: "Cast", exact: true });
     await section.scrollIntoViewIfNeeded();
+    const toggle = section.getByRole("button", { name: "Show all cast" });
+    if (await toggle.count()) await toggle.click();
     const members = section.getByRole("listitem");
     await expect(members).toHaveCount(4);
     await expect(members.first()).toHaveText("Timothée ChalametPaul Atreides");
@@ -81,6 +83,70 @@ for (const width of [1920, 900, 390]) {
           "50%",
         );
       }
+    }
+  });
+}
+
+for (const width of [1920, 900, 390]) {
+  test(`cast preview fades the second row and expands from its centered button at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1080 });
+    await page.route("https://api.themoviedb.org/3/movie/693134?**", (route) =>
+      route.fulfill({
+        json: {
+          id: 693134,
+          title: "Dune: Part Two",
+          credits: {
+            cast: Array.from({ length: 12 }, (_, i) => ({
+              name: `Actor ${i}`,
+              character: `Character ${i}`,
+            })),
+          },
+        },
+      }),
+    );
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: "Details for Dune: Part Two", exact: true })
+      .click();
+    const section = page.getByRole("region", { name: "Cast", exact: true });
+    const toggle = section.getByRole("button", {
+      name: /Show all cast|Show less/,
+    });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.scrollIntoViewIfNeeded();
+    for (const largeText of [false, true]) {
+      await page
+        .locator(".app")
+        .evaluate(
+          (app, on) => app.classList.toggle("large-text", on),
+          largeText,
+        );
+      await expect
+        .poll(() => section.getByRole("listitem").count())
+        .toBeLessThan(12);
+      const preview = section.locator(".cast-preview");
+      await expect(preview).toHaveCSS("overflow", "hidden");
+      await expect(preview).toHaveCSS("mask-image", /linear-gradient/);
+      const frame = (await preview.boundingBox())!;
+      const hidden = section.locator('.cast-member[aria-hidden="true"]');
+      const second = (await hidden.first().boundingBox())!;
+      expect(second.y).toBeLessThan(frame.y + frame.height);
+      expect(second.y + second.height).toBeGreaterThan(frame.y + frame.height);
+      const button = (await toggle.boundingBox())!;
+      expect(button.x + button.width / 2).toBeCloseTo(width / 2, 0);
+      await toggle.focus();
+      await page.keyboard.press("Enter");
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(toggle).toHaveText("Show less");
+      await expect(section.getByRole("listitem")).toHaveCount(12);
+      await expect(preview).toHaveCSS("mask-image", "none");
+      await expect(toggle).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(toggle).toHaveText("Show all cast");
+      await expect(toggle).toBeFocused();
     }
   });
 }

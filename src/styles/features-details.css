@@ -408,3 +408,15 @@
   color: var(--text-secondary);
   margin-top: var(--space-2xs);
 }
+
+.cast-preview {
+  overflow: hidden;
+}
+.cast-toggle {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-md);
+}
+.cast-toggle .button {
+  margin: 0;
+}
