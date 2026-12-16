@@ -42,7 +42,7 @@
 - Consumes: existing `mediaKey(media)` from `src/types.ts`; existing `image(details.backdrop, "w1280")`.
 - Produces: `.hero-backdrop[data-media]`, `.spotlight-logo[data-ready][data-media]`, and `.detail-backdrop[data-media]`; `pageTransition` can query these markers later.
 
-- [ ] **Step 1: Write the failing browser test for dedicated Details artwork**
+- [x] **Step 1: Write the failing browser test for dedicated Details artwork**
 
 Create `tests/browser/shared-page-transition.spec.ts` with a deterministic image route and this first test:
 
@@ -84,12 +84,12 @@ test("Details paints the backdrop as a dedicated image inside the gradient wrapp
 });
 ```
 
-- [ ] **Step 2: Run the new test and verify it fails for the missing `.detail-backdrop`**
+- [x] **Step 2: Run the new test and verify it fails for the missing `.detail-backdrop`**
 
 Run: `npx playwright test tests/browser/shared-page-transition.spec.ts -g "dedicated image"` (or `npm run test:browser -- tests/browser/shared-page-transition.spec.ts -g "dedicated image"`).
 Expected: FAIL — locator `.details-page .detail-backdrop` resolves to 0 elements before implementation.
 
-- [ ] **Step 3: Implement the dedicated Details image and media markers**
+- [x] **Step 3: Implement the dedicated Details image and media markers**
 
 In `src/features/home/HomePage.tsx`, add `data-media={mediaKey(media)}` to the `.hero-backdrop` `<img>` only.
 
@@ -138,7 +138,7 @@ Leave the existing `.detail-background:after` layers intact, with `pointer-event
 Run: `npm run test:browser -- tests/browser/shared-page-transition.spec.ts -g "dedicated image"`.
 Expected: PASS.
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```bash
 git add src/features/home/HomePage.tsx src/components/MediaTitle.tsx src/features/catalog/Details.tsx src/styles/features-details.css tests/browser/shared-page-transition.spec.ts
