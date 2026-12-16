@@ -153,3 +153,116 @@ test("Home spotlight shares its backdrop and logo with Details and back", async 
     ),
   ).toBe(2);
 });
+
+test("a different-title card keeps the plain 180ms crossfade", async ({
+  page,
+}) => {
+  await mockArtwork(page);
+  await observeTransitions(page);
+  await page.goto("/");
+  await expect(page.locator('[data-focus="home-movie:414906"]')).toBeVisible();
+  await page.locator('[data-focus="home-movie:414906"]').click();
+  await expect(page.locator(".details-page")).toHaveCount(1);
+  await holdTransition(page);
+  await expect(
+    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+  ).toHaveCount(0);
+  // Focus feedback on the newly focused Play button is an unrelated 130ms
+  // box-shadow transition; only the page view transition speaks to the crossfade.
+  const animations = await page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((animation) =>
+        (animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith(
+          "::view-transition",
+        ),
+      )
+      .map((animation) => animation.effect?.getTiming().duration),
+  );
+  expect(animations.length).toBeGreaterThan(0);
+  expect(animations.every((duration) => duration === 180)).toBe(true);
+  await releaseTransitions(page);
+});
+
+test("a scrolled Home skips shared elements on open and Back", async ({
+  page,
+}) => {
+  await mockArtwork(page);
+  await observeTransitions(page);
+  await page.goto("/");
+  await expect(page.locator(".hero-backdrop")).toBeVisible();
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await page.locator(".home-page").evaluate((el) => {
+    el.scrollTop = 1000;
+  });
+  await expect(page.locator(".hero-backdrop")).not.toBeInViewport();
+  await page
+    .locator('[data-focus="home-movie:693134"]')
+    .evaluate((el: HTMLElement) => el.click());
+  await expect(page.locator(".details-page")).toHaveCount(1);
+  await holdTransition(page);
+  await expect(
+    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      document
+        .getAnimations()
+        .map((animation) => animation.effect?.getTiming().duration),
+    ),
+  ).not.toContain(240);
+  await releaseTransitions(page);
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".home-page")).toHaveCount(1);
+  await holdTransition(page);
+  await expect(
+    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+  ).toHaveCount(0);
+  expect(
+    await page.locator(".home-page").evaluate((el) => el.scrollTop),
+  ).toBeGreaterThan(0);
+  await releaseTransitions(page);
+});
+
+test("a failed logo leaves only the backdrop shared", async ({ page }) => {
+  await mockArtwork(page, (url) =>
+    url.includes("/w500/eYvF1LhPKuoBxOAmWjFTAK7EPWl.png"),
+  );
+  await observeTransitions(page);
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await expect(page.locator(".home-page .spotlight-logo")).toHaveCount(1);
+  await expect(
+    page.locator(".home-page .spotlight-logo[data-ready]"),
+  ).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".details-page")).toHaveCount(1);
+  await holdTransition(page);
+  await expect(
+    page.locator(".details-page .detail-backdrop.vt-shared-backdrop"),
+  ).toHaveCount(1);
+  await expect(page.locator(".vt-shared-title")).toHaveCount(0);
+  await releaseTransitions(page);
+});
+
+test("a failed backdrop leaves only the logo shared", async ({ page }) => {
+  await mockArtwork(page, (url) =>
+    url.includes("/w1280/o869RihWTdTyBcEZBjz0izvEsVf.jpg"),
+  );
+  await observeTransitions(page);
+  await page.goto("/");
+  await expect(page.locator(".hero-poster")).toBeVisible();
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await expect(
+    page.locator(".home-page .spotlight-logo[data-ready]"),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".details-page")).toHaveCount(1);
+  await holdTransition(page);
+  await expect(page.locator(".vt-shared-backdrop")).toHaveCount(0);
+  await expect(
+    page.locator(".details-page .spotlight-logo.vt-shared-title"),
+  ).toHaveCount(1);
+  await releaseTransitions(page);
+});

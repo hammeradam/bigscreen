@@ -3,6 +3,48 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Shared Home/Details backdrop and logo transition — 2026-12-16
+
+- [x] Opening the Home hero now shares its visible spotlight backdrop and
+  ready title logo with the matching Details backdrop and logo using native
+  view transitions. Shared groups animate for 240ms with
+  `cubic-bezier(0.2, 0, 0, 1)` while the page crossfade stays 180ms. Sharing
+  requires the Home hero media key to match Details and both old and new
+  elements to exist and be on screen; different-title cards, scrolled Home,
+  missed logos, missing/failed backdrops, remembered non-zero Home scroll and
+  return-to-scrolled-Details falls back to the current behavior. Transient
+  `.vt-shared-backdrop` / `.vt-shared-title` classes are cleared on finish,
+  transition completion, interruption and catch/fallback. Reduced motion and
+  unsupported or throwing `startViewTransition` keep the existing immediate
+  path, and the header stays live outside the page snapshots.
+- [x] Added browser guard coverage in
+  `tests/browser/shared-page-transition.spec.ts` for a different-title card,
+  scrolled Home open and Back, failed logo, and failed backdrop, plus cleanup
+  assertions in the `page-transition.spec.ts` same-task open/Back test. Guard
+  tests wait for route focus to settle and scope the different-title crossfade
+  durations to `::view-transition` animations so the unrelated 130ms button
+  focus-feedback transition does not mask the result. No changes to
+  `src/app/pageTransition.ts` were needed; Task 2's guards passed all new
+  assertions.
+- [x] Verification used the ignored worktree-local
+  `.local/playwright.shared.config.ts` on port 5187 with
+  `testDir: "../tests/browser"` because port 5173 is occupied by an unrelated
+  checkout's dev server; the process on 5173 was not disturbed, and the local
+  config is not committed.
+- [x] Initial guard run:
+  `npm run test:browser -- --config .local/playwright.shared.config.ts tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts -g "different-title|scrolled Home|failed logo|failed backdrop|same-task open"`
+  exited 1 before test-determinism fixes (route-focus timing reset the Home
+  scroll and swallowed Enter; the 130ms button feedback transition appeared in
+  the 180ms check). Final guard run of the same command exited 0 with
+  **5 passed (3.8s)**.
+- [x] Focused transition suite:
+  `npm run test:browser -- --config .local/playwright.shared.config.ts tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts`
+  exited 0 with **15 passed (22.4s)**.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm test` (63 files, 359 tests passed) and `git diff --check` all exited 0.
+- [x] Physical QE65S90F acceptance remains a user check; it was not performed
+  or marked passed.
+
 ## Details labels and Home footer — 2026-12-16
 
 - [x] Restored the removal from `1ce35f1` and added browser coverage that
