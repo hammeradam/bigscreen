@@ -412,10 +412,10 @@ test("a failed backdrop leaves only the logo shared", async ({ page }) => {
 
 Add cleanup assertions to `tests/browser/page-transition.spec.ts` inside the existing `"same-task open and Back drains a pending capture without resurrecting Details"` test: after its `300ms` wait and after its final Back, assert `page.locator(".vt-shared-backdrop, .vt-shared-title")` has count `0`.
 
-- [ ] **Step 2: Run the new guard tests and verify they fail before adding guards**
+- [ ] **Step 2: Run the guard tests against Task 2's implementation**
 
 Run: `npm run test:browser -- tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts -g "different-title|scrolled Home|failed logo|failed backdrop|same-task open"`.
-Expected: FAIL on at least one guard — before guards, matching scrolled/missing-artwork cases would still try to share or the cleanup assertions would catch leaked classes.
+Expected: PASS if Task 2's guards are complete. If any guard fails, it is a missing/incorrect guard from Task 2 — implement the fix in Step 3 rather than weakening the test.
 
 - [ ] **Step 3: Implement any missing guards and fix failing assertions**
 
