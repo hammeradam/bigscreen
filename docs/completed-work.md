@@ -1562,3 +1562,38 @@ No deployment or physical TV acceptance is claimed.
 
 Original dimensions and download sizes depend on the selected asset. No
 physical TV performance acceptance or deployment is claimed.
+
+## Settled-card Details, tint and logo prefetch — 2026-12-16
+
+- [x] Fetch Details after 400ms of card hover/focus. Cancel the timer when
+  neither interaction remains, on unmount, or when the title/client changes.
+  Share the existing Details query/cache so opening during or after prefetch
+  reuses its request/result. Use silent catalog requests for speculative work;
+  failures do not raise a global recovery banner and opening can retry.
+- [x] Reuse Details' logo metadata and seed the logo query, including absent
+  logos, instead of issuing a separate logo lookup for each focused card.
+  Known logos and cover images still warm immediately. Resolved Details also
+  warm updated cover/logo paths.
+- [x] Share artwork-color sampling between card prefetch and the Home/Details
+  hook, deduplicating in-flight sampling and retaining the existing 40-color
+  cache. Warm the tint immediately from the card and again from Details when
+  its artwork differs; completed samples are available on the first render.
+- [x] Deduplicate pending logo image objects until load/error, preserving the
+  existing loaded/failed state and text fallback.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`: exit 0.
+- [x] `npm test`: exit 0, **64 files / 362 tests passed**, including a new
+  pending-logo deduplication and success/failure regression check.
+- [x] `npm run test:browser -- --config .local/playwright.cover.config.ts card-details-prefetch.spec.ts cover-prefetch.spec.ts title-logo.spec.ts artwork-color.spec.ts details-requests.spec.ts home-spotlight.spec.ts shared-page-transition.spec.ts page-transition.spec.ts`:
+  exit 0, **43 passed**. Covers dwell timing for hover/focus, cancellation,
+  cached and in-flight Details reuse, logo lookup avoidance, tint reuse, silent
+  failure/retry, and existing artwork/navigation behavior at 1080p/2160p.
+- [x] `npm run test:browser -- --config .local/playwright.cover.config.ts card-details-prefetch.spec.ts --repeat-each=3`:
+  exit 0, **15 passed**. A preceding development run of the five new tests
+  passed 4/5: hover raced Home's initial focus restoration and lost its hover
+  when the page scrolled. The test now waits for initial hero focus before
+  hovering. The repeated run and final 43-test run above passed.
+- [x] Reviewed the final and staged diffs; `git diff --check` and
+  `git diff --cached --check`: exit 0 before commit.
+
+The ignored local Playwright config starts only this checkout's Vite server on
+port 5207. No deployment, push, merge or physical TV acceptance is claimed.

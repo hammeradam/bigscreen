@@ -18,12 +18,22 @@ test("focusing a card prefetches its title logo before the details screen opens"
     lookups.push(route.request().url());
     return route.fulfill(imagesRoute("/batman-logo.png"));
   });
+  await page.route("**/movie/414906?**", (route) =>
+    route.fulfill({
+      json: {
+        id: 414906,
+        title: "The Batman",
+        genres: [],
+        images: { logos: [{ iso_639_1: "en", file_path: "/batman-logo.png" }] },
+      },
+    }),
+  );
   const artwork = page.waitForRequest("**/w500/batman-logo.png");
   await page.goto("/");
   const card = page.locator('[data-focus="home-movie:414906"]');
   await card.focus();
   await artwork;
-  expect(lookups).toHaveLength(1);
+  expect(lookups).toHaveLength(0);
   await expect(card).toBeFocused();
 });
 
