@@ -314,3 +314,24 @@ input::placeholder {
   --artwork-rgb: 8, 14, 20 !important;
   --surface-canvas: #080e14 !important;
 }
+
+.debug-focus-targets [data-focus]:not(:focus) {
+  outline: 1px dashed #76d9b2;
+  outline-offset: -2px;
+}
+.debug-focus-targets [data-focus]:focus {
+  outline: 2px solid #ffc96a;
+  outline-offset: 2px;
+}
+.debug-layout-bounds
+  :is(main, .shelf, .hero, .detail-heading, .settings-panel) {
+  outline: 1px dashed #b49bff;
+  outline-offset: -1px;
+}
+.developer-extra-controls {
+  border-bottom: var(--border-thin) solid var(--border-subtle);
+  padding-bottom: var(--space-sm);
+}
+.developer-popover .actions {
+  flex-wrap: wrap;
+}

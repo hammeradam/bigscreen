@@ -3,6 +3,39 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Expanded developer controls — 2026-12-17
+
+- [x] Added an expandable More controls section with persistent Focus targets
+  and Layout bounds switches. Green outlines show remote targets, gold marks
+  current focus and purple outlines show page/section boundaries. Overlays only
+  apply while developer tools are enabled.
+- [x] Added a persistent Page transitions switch independent of Reduce motion.
+  Turning it off bypasses Home/Details animation and finishes existing motion;
+  Reduce motion still takes precedence.
+- [x] Added Refresh catalog to invalidate catalog queries and refetch active
+  ones, with busy/success/failure feedback. Kept saved titles and history intact.
+- [x] Added Reset appearance for tint, motion, text size, transitions and debug
+  overlays, preserving connection, playback and developer-button enablement.
+- [x] Added Copy diagnostics using a freshly sampled, bounded summary; clipboard
+  failure leaves the visible diagnostic data available with an explanatory status.
+  No tokens, stream URLs, query keys or account information are included.
+
+Verification:
+
+- `npm run check:types`, `npm run lint`, `npm run check:format`: each exit 0.
+- `npm test`: exit 0, 64 files / 362 tests passed, including damaged preference
+  fallback checks for the three new switches.
+- `npm run test:browser -- --config .local/playwright.developer.config.ts tests/browser/developer-menu.spec.ts tests/browser/artwork-color.spec.ts`:
+  exit 0, all 7 passed. Added 1080p/4K coverage for actual outline effects,
+  persistence, absence of page-motion mutations while transitions are disabled,
+  actual catalog requests and refresh failure, reset, copied diagnostic contents
+  and clipboard failure. Existing placement, tint and dismissal checks pass.
+  Ignored local configuration runs on ports 5273/4273 and ran `npm run build`
+  successfully before starting the preview server.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+
+Physical TV acceptance remains under the existing visual-overhaul backlog.
+
 ## Developer popover refinement — 2026-12-17
 
 Supersedes the original developer menu's centered modal and configurable corner.

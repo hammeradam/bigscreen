@@ -65,6 +65,9 @@ it("defaults damaged preference fields individually without losing valid setting
     largeText: true,
     developerButton: "yes",
     backgroundTint: "no",
+    pageTransitions: "no",
+    focusTargets: "yes",
+    layoutBounds: 1,
   });
   const preferences = await storage.preferences();
   expect(preferences.token).toBe("");
@@ -73,6 +76,9 @@ it("defaults damaged preference fields individually without losing valid setting
   expect(preferences.largeText).toBe(true);
   expect(preferences.developerButton).toBe(false);
   expect(preferences.backgroundTint).toBe(true);
+  expect(preferences.pageTransitions).toBe(true);
+  expect(preferences.focusTargets).toBe(false);
+  expect(preferences.layoutBounds).toBe(false);
 });
 it("skips damaged records while retaining valid saved titles and progress", async () => {
   await storage.save(catalog[0]);

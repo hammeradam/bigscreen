@@ -51,6 +51,9 @@ export interface Preferences {
   reducedMotion: boolean;
   developerButton?: boolean;
   backgroundTint?: boolean;
+  pageTransitions?: boolean;
+  focusTargets?: boolean;
+  layoutBounds?: boolean;
 }
 export interface Progress {
   provider?: "vidsrc" | "cinezo" | "vidlink" | "vidy";
@@ -104,4 +107,7 @@ export const defaults: Preferences = {
   reducedMotion: false,
   developerButton: false,
   backgroundTint: true,
+  pageTransitions: true,
+  focusTargets: false,
+  layoutBounds: false,
 };

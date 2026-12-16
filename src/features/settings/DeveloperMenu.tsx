@@ -7,7 +7,8 @@ import { focusableElements, focusById } from "../../lib/remote";
 import { useLatest } from "../../app/useLatest";
 import { isDirectHost } from "../../platform/runtime";
 import { useSettingsCommit } from "./useSettingsCommit";
-import type { Preferences } from "../../types";
+import { catalogKeys } from "../catalog/queries";
+import { defaults, type Preferences } from "../../types";
 
 const toggles = [
   ["backgroundTint", "Background tint"],
@@ -86,6 +87,9 @@ function DeveloperPopover({
     };
   }, [closeRef]);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [showControls, setShowControls] = useState(false);
+  const [toolBusy, setToolBusy] = useState(false);
+  const [toolNotice, setToolNotice] = useState("");
   const queryClient = useQueryClient();
   const { busy, notice, commit } = useSettingsCommit(preferences, save);
   const snapshot = () => {
@@ -104,6 +108,35 @@ function DeveloperPopover({
     };
   };
   const [diagnostics, setDiagnostics] = useState(snapshot);
+  const refreshCatalog = async () => {
+    setToolBusy(true);
+    setToolNotice("");
+    try {
+      await queryClient.invalidateQueries(
+        { queryKey: catalogKeys.root, refetchType: "active" },
+        { throwOnError: true },
+      );
+      setDiagnostics(snapshot());
+      setToolNotice("Catalog refreshed.");
+    } catch {
+      setToolNotice(
+        "Catalog refresh failed. Check your connection and try again.",
+      );
+    } finally {
+      setToolBusy(false);
+    }
+  };
+  const copyDiagnostics = async () => {
+    setToolNotice("");
+    const current = snapshot();
+    setDiagnostics(current);
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(current, null, 2));
+      setToolNotice("Diagnostics copied.");
+    } catch {
+      setToolNotice("Clipboard unavailable. Diagnostics are shown below.");
+    }
+  };
   return (
     <section
       ref={panel}
@@ -137,15 +170,82 @@ function DeveloperPopover({
               id={`developer-${key}`}
               label={label}
               checked={enabled}
-              disabled={busy}
-              onChange={(checked) =>
-                void commit({ ...preferences, [key]: checked })
-              }
+              disabled={busy || toolBusy}
+              onChange={(checked) => {
+                setToolNotice("");
+                void commit({ ...preferences, [key]: checked });
+              }}
             />
           );
         })}
+        <Button
+          id="developer-controls"
+          className="developer-diagnostics-toggle"
+          aria-expanded={showControls}
+          onClick={() => setShowControls(!showControls)}
+        >
+          {showControls ? "Fewer controls" : "More controls"}
+        </Button>
+        {showControls && (
+          <div className="developer-extra-controls">
+            {(
+              [
+                ["pageTransitions", "Page transitions"],
+                ["focusTargets", "Focus targets"],
+                ["layoutBounds", "Layout bounds"],
+              ] as const
+            ).map(([key, label]) => (
+              <Switch
+                key={key}
+                id={`developer-${key}`}
+                label={label}
+                checked={
+                  key === "pageTransitions"
+                    ? preferences[key] !== false
+                    : !!preferences[key]
+                }
+                disabled={busy || toolBusy}
+                onChange={(checked) => {
+                  setToolNotice("");
+                  void commit({ ...preferences, [key]: checked });
+                }}
+              />
+            ))}
+            <p className="fine-print">
+              Overlays highlight remote targets and page sections. Reduce motion
+              also disables page transitions.
+            </p>
+            <div className="actions">
+              <Button
+                id="developer-catalog-refresh"
+                disabled={busy || toolBusy}
+                onClick={() => void refreshCatalog()}
+              >
+                {toolBusy ? "Refreshing…" : "Refresh catalog"}
+              </Button>
+              <Button
+                id="developer-reset-appearance"
+                disabled={busy || toolBusy}
+                onClick={() => {
+                  setToolNotice("");
+                  void commit({
+                    ...preferences,
+                    backgroundTint: defaults.backgroundTint,
+                    reducedMotion: defaults.reducedMotion,
+                    largeText: defaults.largeText,
+                    pageTransitions: defaults.pageTransitions,
+                    focusTargets: defaults.focusTargets,
+                    layoutBounds: defaults.layoutBounds,
+                  });
+                }}
+              >
+                Reset appearance
+              </Button>
+            </div>
+          </div>
+        )}
         <p role="status" className="fine-print">
-          {notice}
+          {toolNotice || notice}
         </p>
         <Button
           id="developer-diagnostics"
@@ -172,6 +272,11 @@ function DeveloperPopover({
               onClick={() => setDiagnostics(snapshot())}
             >
               Refresh diagnostics
+            </Button>
+          )}
+          {showDiagnostics && (
+            <Button id="developer-copy" onClick={() => void copyDiagnostics()}>
+              Copy diagnostics
             </Button>
           )}
           <Button id="developer-close" onClick={close}>

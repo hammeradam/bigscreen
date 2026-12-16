@@ -22,6 +22,9 @@ export const preferencesSchema = z.object({
   reducedMotion: z.boolean().catch(defaults.reducedMotion),
   developerButton: z.boolean().catch(false),
   backgroundTint: z.boolean().catch(true),
+  pageTransitions: z.boolean().catch(true),
+  focusTargets: z.boolean().catch(false),
+  layoutBounds: z.boolean().catch(false),
 });
 const collectionReferenceSchema = z.object({ id, name: z.string().min(1) });
 export const mediaSchema: z.ZodType<Media> = z.lazy(() =>

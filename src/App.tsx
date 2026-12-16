@@ -391,9 +391,20 @@ export default function App() {
     ? (homeResult.error?.message ?? "")
     : "";
   useEffect(() => {
-    if (preferences.reducedMotion || session.kind !== "idle" || !client.live)
+    if (
+      preferences.reducedMotion ||
+      preferences.pageTransitions === false ||
+      session.kind !== "idle" ||
+      !client.live
+    )
       pageTransition.finish();
-  }, [preferences.reducedMotion, session.kind, client.live, pageTransition]);
+  }, [
+    preferences.reducedMotion,
+    preferences.pageTransitions,
+    session.kind,
+    client.live,
+    pageTransition,
+  ]);
   const homeLoading = route.page === "home" && loading;
   const hero = home.movies[0] ?? home.tv[0];
   const viewMemory = useMemo<ViewMemory>(
@@ -410,6 +421,7 @@ export default function App() {
         ready &&
           client.live &&
           !preferences.reducedMotion &&
+          preferences.pageTransitions !== false &&
           session.kind === "idle" &&
           !exit,
         hero ? mediaKey(hero) : undefined,
@@ -543,7 +555,7 @@ export default function App() {
     );
   return (
     <div
-      className={`app ${preferences.backgroundTint === false ? "tint-disabled" : ""} ${preferences.largeText ? "large-text" : ""} ${preferences.reducedMotion ? "reduce-motion" : ""}`}
+      className={`app ${preferences.developerButton && preferences.focusTargets ? "debug-focus-targets" : ""} ${preferences.developerButton && preferences.layoutBounds ? "debug-layout-bounds" : ""} ${preferences.backgroundTint === false ? "tint-disabled" : ""} ${preferences.largeText ? "large-text" : ""} ${preferences.reducedMotion ? "reduce-motion" : ""}`}
     >
       {preferences.developerButton &&
         !playback &&

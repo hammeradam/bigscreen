@@ -124,3 +124,142 @@ for (const viewport of [
     await expect(floating).toHaveCount(0);
   });
 }
+
+for (const width of [1920, 3840]) {
+  test(`extra developer tools work and persist at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: (width * 9) / 16 });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (value: string) => {
+            sessionStorage.setItem("copied-diagnostics", value);
+          },
+        },
+      });
+    });
+    await page.goto("/");
+    await page.locator('[data-focus="nav-settings"]').click();
+    await page
+      .getByRole("switch", { name: "Floating developer button" })
+      .click();
+    await page.locator('[data-focus="nav-home"]').click();
+    const floating = page.getByRole("button", { name: "Open developer menu" });
+    const panel = page.getByRole("dialog", { name: "Developer menu" });
+    await floating.click();
+    await expect(
+      panel.getByRole("switch", { name: "Focus targets" }),
+    ).toHaveCount(0);
+    await panel.getByRole("button", { name: "More controls" }).click();
+    await panel.getByRole("switch", { name: "Focus targets" }).click();
+    await expect(page.locator('[data-focus="hero-details"]')).toHaveCSS(
+      "outline-style",
+      "dashed",
+    );
+    await panel.getByRole("switch", { name: "Layout bounds" }).click();
+    await expect(page.locator(".home-page")).toHaveCSS(
+      "outline-style",
+      "dashed",
+    );
+    await panel.getByRole("switch", { name: "Page transitions" }).click();
+    await expect(
+      panel.getByRole("switch", { name: "Page transitions" }),
+    ).not.toBeChecked();
+    const refreshRequest = page.waitForRequest((request) =>
+      request.url().includes("api.themoviedb.org/3/trending/"),
+    );
+    await panel
+      .getByRole("button", { name: "Refresh catalog", exact: true })
+      .click();
+    await refreshRequest;
+    await expect(panel.getByRole("status")).toHaveText("Catalog refreshed.");
+    await panel.getByRole("button", { name: "Show diagnostics" }).click();
+    await panel.getByRole("button", { name: "Copy diagnostics" }).click();
+    await expect(panel.getByRole("status")).toHaveText("Diagnostics copied.");
+    const copied = await page.evaluate(() =>
+      sessionStorage.getItem("copied-diagnostics"),
+    );
+    expect(JSON.parse(copied!)).toMatchObject({
+      host: "Browser",
+      page: "home",
+    });
+    expect(copied).not.toContain("fixture-token");
+    await page.reload();
+    await expect(page.locator(".home-page")).toHaveCSS(
+      "outline-style",
+      "dashed",
+    );
+    await floating.click();
+    await panel.getByRole("button", { name: "More controls" }).click();
+    await expect(
+      panel.getByRole("switch", { name: "Page transitions" }),
+    ).not.toBeChecked();
+    await expect(
+      panel.getByRole("switch", { name: "Focus targets" }),
+    ).toBeChecked();
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    await page.evaluate(() => {
+      (window as unknown as { motionMutations: number }).motionMutations = 0;
+      new MutationObserver((mutations) => {
+        (window as unknown as { motionMutations: number }).motionMutations +=
+          mutations.filter(
+            (m) => m.attributeName === "data-page-motion",
+          ).length;
+      }).observe(document.documentElement, { attributes: true, subtree: true });
+    });
+    await page.locator('[data-focus="hero-details"]').click();
+    await expect(page.locator(".details-page")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { motionMutations: number }).motionMutations,
+      ),
+    ).toBe(0);
+    await floating.click();
+    await panel.getByRole("button", { name: "More controls" }).click();
+    await panel.getByRole("switch", { name: "Background tint" }).click();
+    await panel.getByRole("button", { name: "Reset appearance" }).click();
+    await expect(
+      panel.getByRole("switch", { name: "Background tint" }),
+    ).toBeChecked();
+    await expect(
+      panel.getByRole("switch", { name: "Page transitions" }),
+    ).toBeChecked();
+    await expect(
+      panel.getByRole("switch", { name: "Layout bounds" }),
+    ).not.toBeChecked();
+    await expect(
+      panel.getByRole("switch", { name: "Focus targets" }),
+    ).not.toBeChecked();
+    await expect(page.locator(".app")).not.toHaveClass(
+      /debug-layout-bounds|debug-focus-targets/,
+    );
+    await expect(floating).toBeVisible();
+    await panel.getByRole("button", { name: "Show diagnostics" }).click();
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async () => {
+            throw new Error("Unavailable");
+          },
+        },
+      });
+    });
+    await panel.getByRole("button", { name: "Copy diagnostics" }).click();
+    await expect(panel.getByRole("status")).toHaveText(
+      "Clipboard unavailable. Diagnostics are shown below.",
+    );
+    await page.route("https://api.themoviedb.org/3/**", (route) =>
+      route.abort(),
+    );
+    await panel
+      .getByRole("button", { name: "Refresh catalog", exact: true })
+      .click();
+    await expect(panel.getByRole("status")).toHaveText(
+      "Catalog refresh failed. Check your connection and try again.",
+    );
+  });
+}
