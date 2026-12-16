@@ -68,7 +68,7 @@ test("a failed backdrop falls back to a contained poster without hiding the shel
   page,
 }) => {
   await page.route("https://image.tmdb.org/**", (route) =>
-    route.request().url().includes("/w1280/")
+    route.request().url().includes("/original/")
       ? route.abort()
       : route.fulfill({
           contentType: "image/svg+xml",

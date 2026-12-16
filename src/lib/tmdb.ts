@@ -82,6 +82,7 @@ export interface DiscoverOptions {
 let nextClient = 0;
 export interface CatalogRequest {
   signal?: AbortSignal;
+  silent?: boolean;
 }
 export class CatalogClient {
   constructor(
@@ -101,7 +102,7 @@ export class CatalogClient {
     options: CatalogRequest = {},
   ): Promise<T> {
     return catalogRequest(
-      { ...this.preferences, owner: this },
+      { ...this.preferences, owner: options.silent ? undefined : this },
       path,
       decode,
       params,

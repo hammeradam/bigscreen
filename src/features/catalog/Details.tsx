@@ -67,6 +67,7 @@ export function Details({
   });
   const detailResult = useQuery(detailsQuery(client, media));
   const details = detailResult.data ?? media;
+  const backdrop = image(details.backdrop, "original");
   const artworkStyle = useArtworkColor(details.backdrop || details.poster);
   const busy = detailResult.isPending;
   const error = detailResult.error?.message ?? "";
@@ -121,10 +122,12 @@ export function Details({
     >
       <div
         className="detail-background"
-        style={{
-          backgroundImage: `url('${image(details.backdrop, "w1280") || ""}')`,
-        }}
-      />
+        aria-hidden="true"
+        data-media={backdrop ? mediaKey(details) : undefined}
+      >
+        {backdrop && <img className="detail-backdrop" src={backdrop} alt="" />}
+        <div className="detail-shade" />
+      </div>
       <div className="detail-content">
         <Button id="details-back" className="text-button" onClick={back}>
           <ArrowLeft /> Back

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { titleLogoQuery } from "../features/catalog/queries";
 import { image, type CatalogClient } from "../lib/tmdb";
 import type { Media } from "../types";
+import { mediaKey } from "../types";
 import {
   isTitleLogoFailed,
   isTitleLogoReady,
@@ -41,6 +42,7 @@ export function MediaTitle({
           className="spotlight-logo"
           src={src}
           alt=""
+          data-media={mediaKey(media)}
           data-ready={ready ? "" : undefined}
           onLoad={() => {
             markTitleLogoReady(src);

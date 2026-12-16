@@ -4,12 +4,11 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Film, Play, BookmarkCheck, CircleAlert } from "lucide-react";
 import type { Media, Progress } from "../types";
 import { image, type CatalogClient } from "../lib/tmdb";
 import { focusById } from "../lib/remote";
-import { prefetchTitleLogo } from "./titleLogo";
+import { useCardPrefetch } from "./useCardPrefetch";
 export function Button({
   id,
   children,
@@ -94,10 +93,7 @@ export function Card({
   focusLeft?: string;
   focusUp?: string;
 }) {
-  const queryClient = useQueryClient();
-  const prefetchLogo = client
-    ? () => void prefetchTitleLogo(queryClient, client, media)
-    : undefined;
+  const prefetch = useCardPrefetch(media, client);
   const episodeTitle = progress?.episode?.title?.trim();
   const episodeTitleId = `${id}-episode-title`;
   const episodeLabel = progress?.episode
@@ -119,8 +115,7 @@ export function Card({
       data-focus-left={focusLeft}
       data-focus-up={focusUp}
       onClick={open}
-      onFocus={prefetchLogo}
-      onPointerEnter={prefetchLogo}
+      {...prefetch}
       aria-describedby={`${episodeTitle ? `${episodeTitleId} ` : ""}${metadataId}${saved ? ` ${savedId}` : ""}${watched ? ` ${watchedId}` : ""}`}
       aria-label={
         progress
