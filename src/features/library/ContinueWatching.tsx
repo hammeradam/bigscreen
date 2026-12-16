@@ -60,6 +60,7 @@ function ResumeItem({
         progress={entry}
         disabled={managing}
         open={() => resume(entry)}
+        client={client}
       />
       {children}
     </div>

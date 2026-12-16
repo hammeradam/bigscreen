@@ -3,6 +3,30 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Title logo prefetch and stable title box — 2026-12-16
+
+- [x] Measured the reported jump: the Details heading grew from an 81.75px text
+  line to a 180px logo and moved the facts below it down 98.25px. The heading
+  now reserves the 7.5rem logo box from the first paint and stacks the text and
+  logo in one grid cell, so the swap no longer moves nearby content.
+- [x] Prefetches a card's localized logo lookup and image on focus or pointer
+  enter, so Details opens with the logo already warm instead of flashing text.
+- [x] Moved the logo lookup into the `catalog` query namespace and added it to
+  the persisted catalog schema. The lookup now survives restarts for the same
+  hour as other catalog data. The image bytes were already HTTP-cacheable
+  (TMDB sends `Cache-Control: public, max-age=31919000`); the missing cache was
+  the lookup, which ran on every cold start, plus the image request only
+  starting at navigation time.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format` and
+  `git diff --check` passed. `npm test` passed 351 tests. `npm run build`
+  passed with the existing chunk-size warning.
+- [x] `npx playwright test` with a worktree-local config against the local Vite
+  server passed the two new title-logo checks (prefetch on focus; zero movement
+  while the logo loads) and all eight `home-spotlight` checks.
+- [x] `details-layout`, `catalog-polish` and `artwork-color` passed all 12
+  checks, and `app` passed all 14 checks including the built preview.
+  Physical TV acceptance remains open in [the backlog](backlog.md).
+
 ## Smarter Continue Watching — 2026-12-15
 
 - [x] Added the saved episode name below the series title, retaining season,

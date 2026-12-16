@@ -749,6 +749,7 @@ export default function App() {
       ) : route.page === "list" ? (
         <MyListPage
           key={`${catalogRevision}-${tabRevision}`}
+          client={client}
           memory={viewMemory}
           saved={saved}
           open={open}

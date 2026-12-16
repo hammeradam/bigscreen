@@ -81,6 +81,7 @@ export function FollowedShows({
             media={media}
             id={`following-${media.id}`}
             open={() => open(media)}
+            client={client}
           />
         ))}
       </Shelf>

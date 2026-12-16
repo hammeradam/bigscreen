@@ -81,6 +81,31 @@ it("strips unrecognized metadata fields and never restores mutations", () => {
   expect(result.clientState.mutations).toEqual([]);
 });
 
+it("persists title logo lookups alongside other catalog queries", () => {
+  const client = new QueryClient();
+  clients.push(client);
+  client.setQueryData(
+    ["catalog", "scope", "en-US", "logo", "movie", 693134],
+    "/dune-logo.png",
+  );
+  client.setQueryData(
+    ["catalog", "scope", "en-US", "logo", "tv", 100088],
+    null,
+  );
+  const result = boundPersistedCatalog(
+    {
+      timestamp: 1000,
+      buster: "catalog-v2",
+      clientState: dehydrate(client),
+    },
+    "scope",
+    1000,
+  )!;
+  expect(
+    result.clientState.queries.map((query) => query.state.data).sort(),
+  ).toEqual([null, "/dune-logo.png"].sort());
+});
+
 it("coalesces pending snapshots and removal waits for an active write", async () => {
   const { persisted } = snapshot();
   persisted.timestamp = Date.now();

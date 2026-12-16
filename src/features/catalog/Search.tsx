@@ -264,6 +264,7 @@ export function Search({
                   id={`result-${media.type}-${media.id}`}
                   media={media}
                   saved={saved.has(`${media.type}:${media.id}`)}
+                  client={client}
                   open={() => {
                     remember(query);
                     open(media);

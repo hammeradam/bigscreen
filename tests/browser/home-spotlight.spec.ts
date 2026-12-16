@@ -238,7 +238,7 @@ test("the spotlight prefers a localized logo and keeps its accessible title and 
     level: 1,
   });
   await expect(heading.locator(".spotlight-logo")).toBeInViewport({ ratio: 1 });
-  await expect(heading).toHaveText("");
+  await expect(heading.locator(".spotlight-title-text")).toBeHidden();
   await expect(explore).toBeFocused();
   await explore.click();
   const detailsTitle = page.locator(".detail-hero").getByRole("heading", {
@@ -248,7 +248,7 @@ test("the spotlight prefers a localized logo and keeps its accessible title and 
   await expect(detailsTitle.locator(".spotlight-logo")).toBeInViewport({
     ratio: 1,
   });
-  await expect(detailsTitle).toHaveText("");
+  await expect(detailsTitle.locator(".spotlight-title-text")).toBeHidden();
   await expect(page.locator('[data-focus="details-play"]')).toBeFocused();
 });
 

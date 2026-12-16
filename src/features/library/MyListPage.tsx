@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from "react";
 import { ArrowRight, BookmarkPlus } from "lucide-react";
 import type { ViewMemory } from "../../lib/viewMemory";
 import { focusById } from "../../lib/remote";
+import type { CatalogClient } from "../../lib/tmdb";
 import type { MediaType, Media } from "../../types";
 import { mediaKey } from "../../types";
 import { Button, Card, Empty } from "../../components/UI";
@@ -11,11 +12,13 @@ const filters = [
   ["tv", "TV Shows"],
 ] as const;
 export function MyListPage({
+  client,
   saved,
   open,
   browse,
   memory,
 }: {
+  client: CatalogClient;
   saved: Media[];
   open: (media: Media) => void;
   browse: () => void;
@@ -68,6 +71,7 @@ export function MyListPage({
               id={`saved-${mediaKey(media)}`}
               open={() => open(media)}
               saved
+              client={client}
             />
           ))}
         </div>

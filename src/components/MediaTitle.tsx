@@ -1,7 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { titleLogoQuery } from "../features/catalog/queries";
 import { image, type CatalogClient } from "../lib/tmdb";
 import type { Media } from "../types";
+import {
+  isTitleLogoFailed,
+  isTitleLogoReady,
+  markTitleLogoFailed,
+  markTitleLogoReady,
+  preloadTitleLogo,
+} from "./titleLogo";
 
 export function MediaTitle({
   client,
@@ -10,29 +18,38 @@ export function MediaTitle({
   client: CatalogClient;
   media: Media;
 }) {
-  const { type, id, title } = media;
-  const { data } = useQuery({
-    queryKey: ["spotlight-logo", client.scope, client.language, type, id],
-    queryFn: ({ signal }) => client.titleLogo(type, id, signal),
-    enabled: client.live && !media.logo,
-    staleTime: 60 * 60 * 1000,
-    retry: false,
-  });
+  const { title } = media;
+  const { data } = useQuery(titleLogoQuery(client, media));
   const src = image(media.logo || data);
   const [loaded, setLoaded] = useState<string>();
-  const ready = src && loaded === src;
+  useEffect(() => preloadTitleLogo(src), [src]);
+  const ready =
+    !!src &&
+    !isTitleLogoFailed(src) &&
+    (loaded === src || isTitleLogoReady(src));
   return (
-    <h1 aria-label={title}>
-      {!ready && title}
+    <h1 className="spotlight-title" aria-label={title}>
+      <span
+        className="spotlight-title-text"
+        data-ready={ready ? "" : undefined}
+      >
+        {title}
+      </span>
       {src && (
         <img
           key={src}
           className="spotlight-logo"
           src={src}
           alt=""
-          hidden={!ready}
-          onLoad={() => setLoaded(src)}
-          onError={() => setLoaded(undefined)}
+          data-ready={ready ? "" : undefined}
+          onLoad={() => {
+            markTitleLogoReady(src);
+            setLoaded(src);
+          }}
+          onError={() => {
+            markTitleLogoFailed(src);
+            setLoaded(undefined);
+          }}
         />
       )}
     </h1>

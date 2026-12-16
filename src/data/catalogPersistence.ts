@@ -20,6 +20,7 @@ const keySchema = z.union([
   z.tuple([...prefix, z.literal("search"), z.string().max(100)]),
   z.tuple([...prefix, z.literal("genres"), type]),
   z.tuple([...prefix, z.literal("details"), type, id]),
+  z.tuple([...prefix, z.literal("logo"), type, id]),
   z.tuple([...prefix, z.literal("season"), id, id]),
   z.tuple([
     ...prefix,
@@ -55,6 +56,7 @@ const payloads = {
   search: z.array(mediaSchema),
   genres: z.array(z.object({ id: z.number().int(), name: z.string() })),
   details: mediaSchema,
+  logo: z.string().nullable(),
   season: z.array(episodeSchema),
   browse: browseData,
 };

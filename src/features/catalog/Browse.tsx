@@ -239,6 +239,7 @@ function BrowseResults({
             id={`browse-${mediaKey(media)}`}
             open={() => open(media)}
             saved={saved.has(mediaKey(media))}
+            client={client}
           />
         ))}
       </div>
