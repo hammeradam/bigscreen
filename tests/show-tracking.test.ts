@@ -1,6 +1,9 @@
 import "fake-indexeddb/auto";
+import { QueryClient } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
+import { createLibraryCommands, libraryKeys } from "../src/data/library";
 import { repositories } from "../src/data/repositories";
+import { playbackKey, type Progress } from "../src/types";
 import { catalog } from "./fixtures/catalog";
 
 it("persists follow revisions and unfollow tombstones without changing saved titles", async () => {
@@ -190,8 +193,6 @@ it("marks a season atomically and restores earlier completion and resume state",
   ).toEqual([]);
 });
 it("manual toggle respects durable history after resume entry removal", async () => {
-  const { QueryClient } = await import("@tanstack/react-query");
-  const { createLibraryCommands } = await import("../src/data/library");
   const client = new QueryClient();
   const commands = createLibraryCommands(client);
   try {
@@ -207,6 +208,72 @@ it("manual toggle respects durable history after resume entry removal", async ()
     expect(await commands.markWatched(media, episode)).toBe(true);
     await commands.removeProgress("tv:129:1:1");
     expect(await commands.markWatched(media, episode)).toBe(false);
+  } finally {
+    client.clear();
+  }
+});
+it.each([
+  { label: "a first viewing", seriesId: 130, previousWatched: undefined },
+  { label: "a rewatch", seriesId: 131, previousWatched: true },
+  { label: "an explicit unwatch", seriesId: 132, previousWatched: false },
+])("undoes marking an episode watched after $label", async (testCase) => {
+  const { seriesId, previousWatched } = testCase;
+  const media = { ...catalog[0], type: "tv" as const, id: seriesId };
+  const episode = {
+    id: 481,
+    season: 1,
+    number: 1,
+    title: "One",
+    overview: "",
+    still: null,
+  };
+  const key = playbackKey(media, episode);
+  const entry: Progress = {
+    key,
+    media,
+    episode,
+    provider: "vidy",
+    positionKnown: true,
+    seconds: 160,
+    duration: 1000,
+    updatedAt: 2,
+    watched: false,
+  };
+  if (previousWatched !== undefined) {
+    await repositories.setProgress({
+      ...entry,
+      provider: undefined,
+      watched: previousWatched,
+      updatedAt: 1,
+    });
+  }
+  await repositories.setProgress(entry);
+  const progress = async () =>
+    (await repositories.progress()).find((item) => item.key === key);
+  const history = async () =>
+    (await repositories.episodeHistory()).find((item) => item.key === key);
+  const originalHistory =
+    previousWatched === undefined
+      ? undefined
+      : { key, watched: previousWatched, updatedAt: 1 };
+  expect(await history()).toEqual(originalHistory);
+
+  const client = new QueryClient();
+  const commands = createLibraryCommands(client);
+  try {
+    await commands.load();
+    await commands.watchProgress(entry);
+    expect(await progress()).toMatchObject({
+      provider: "vidy",
+      positionKnown: true,
+      watched: true,
+    });
+    expect(await history()).toMatchObject({ key, watched: true });
+
+    await commands.undoRemove();
+    expect(await progress()).toEqual(entry);
+    expect(client.getQueryData(libraryKeys.progress)).toContainEqual(entry);
+    expect(await history()).toEqual(originalHistory);
   } finally {
     client.clear();
   }

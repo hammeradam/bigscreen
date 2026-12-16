@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { asDirectHost } from "./direct";
-import { catalog } from "../fixtures/catalog";
+import { catalog, demoEpisodes } from "../fixtures/catalog";
 
 test("watched status persists and Continue Watching can undo marking watched", async ({
   page,
@@ -53,6 +53,43 @@ test("watched status persists and Continue Watching can undo marking watched", a
   await expect(page.locator('[data-focus="details-watched"]')).toHaveText(
     "Mark unwatched",
   );
+});
+
+test("undoing an episode completion restores its resume action and time left after reload", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await page.evaluate(
+    async ({ media, episode }) => {
+      const { storage } = await import("/src/lib/" + "storage.ts");
+      await storage.setProgress({
+        key: "tv:100088:1:1",
+        media,
+        episode,
+        seconds: 160,
+        duration: 1000,
+        updatedAt: Date.now(),
+      });
+    },
+    { media: catalog.find((m) => m.id === 100088)!, episode: demoEpisodes[0] },
+  );
+  await page.reload();
+  await page.locator('[data-focus="continue-manage"]').click();
+  await page.locator('[data-focus="mark-tv:100088:1:1"]').click();
+  await page.getByRole("button", { name: "Undo marking watched" }).click();
+  await expect(
+    page.locator('[data-focus="remove-tv:100088:1:1"]'),
+  ).toBeFocused();
+
+  await page.reload();
+  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Details for The Last of Us", exact: true })
+    .click();
+  const episode = page.locator('[data-focus="episode-1"]');
+  await expect(episode.locator(".episode-state")).toHaveText("14 min left");
+  await expect(episode).toHaveAccessibleName(/^Resume season 1, episode 1/);
 });
 
 test("series restores the last season and continues into the next season", async ({

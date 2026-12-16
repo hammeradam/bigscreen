@@ -8,13 +8,21 @@ import {
   type Episode,
   type Progress,
 } from "../types";
+import type { ProgressSnapshot } from "./showRepository";
 export const libraryKeys = {
   saved: ["library", "saved"],
   progress: ["library", "progress"],
 } as const;
 type Repository = Pick<
   typeof storage,
-  "saved" | "progress" | "save" | "unsave" | "setProgress" | "removeProgress"
+  | "saved"
+  | "progress"
+  | "save"
+  | "unsave"
+  | "setProgress"
+  | "removeProgress"
+  | "watchEpisodeProgress"
+  | "restoreProgressSnapshots"
 > &
   Partial<Pick<typeof storage, "episodeHistory">>;
 const localOptions = {
@@ -45,7 +53,7 @@ export function createLibraryCommands(
     string,
     { operation: string; promise: Promise<unknown> }
   >();
-  let undo: Progress | undefined;
+  let undo: Progress | ProgressSnapshot | undefined;
   function run<T>(
     key: string,
     operation: string,
@@ -72,6 +80,10 @@ export function createLibraryCommands(
       ...items.filter((p) => p.key !== entry.key),
       entry,
     ]);
+  const forgetProgress = (key: string) =>
+    client.setQueryData<Progress[]>(libraryKeys.progress, (items = []) =>
+      items.filter((item) => item.key !== key),
+    );
   return {
     load: () =>
       Promise.all([
@@ -191,14 +203,18 @@ export function createLibraryCommands(
         const entries = await client.ensureQueryData(progressQuery(repo));
         const previous = entries.find((entry) => entry.key === key);
         await repo.removeProgress(key);
-        client.setQueryData<Progress[]>(libraryKeys.progress, (items = []) =>
-          items.filter((item) => item.key !== key),
-        );
+        forgetProgress(key);
         undo = previous;
       });
     },
     watchProgress(entry: Progress) {
       return run(`progress:${entry.key}`, "watch", async () => {
+        if (entry.media.type === "tv" && entry.episode) {
+          const marked = await repo.watchEpisodeProgress(entry);
+          publishProgress(marked.entry);
+          undo = marked.snapshot;
+          return;
+        }
         const updated = { ...entry, watched: true, updatedAt: Date.now() };
         await repo.setProgress(updated);
         publishProgress(updated);
@@ -209,8 +225,14 @@ export function createLibraryCommands(
       const entry = undo;
       if (!entry) return Promise.resolve();
       return run(`progress:${entry.key}`, "undo", async () => {
-        await repo.setProgress(entry);
-        publishProgress(entry);
+        if ("history" in entry) {
+          await repo.restoreProgressSnapshots([entry]);
+          if (entry.progress) publishProgress(entry.progress);
+          else forgetProgress(entry.key);
+        } else {
+          await repo.setProgress(entry);
+          publishProgress(entry);
+        }
         if (undo === entry) undo = undefined;
       });
     },

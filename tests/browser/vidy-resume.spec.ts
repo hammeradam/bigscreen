@@ -1,8 +1,23 @@
 import { readFile } from "node:fs/promises";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { asDirectHost } from "./direct";
-import { catalog } from "../fixtures/catalog";
+import { catalog, demoEpisodes } from "../fixtures/catalog";
+
+const seekEpisode = "tv:100088:1:1";
+async function savedEpisode(page: Page) {
+  return page.evaluate(async (key) => {
+    const path = "/src/lib/storage.ts";
+    const { storage } = await import(path);
+    const progress = (await storage.progress()).find(
+      (entry: { key: string }) => entry.key === key,
+    );
+    const history = (await storage.episodeHistory()).find(
+      (entry: { key: string }) => entry.key === key,
+    );
+    return { seconds: progress?.seconds, watched: history?.watched ?? false };
+  }, seekEpisode);
+}
 
 for (const scenario of [
   "resume",
@@ -13,8 +28,16 @@ for (const scenario of [
   "blocked-seek",
   "metadata",
   "retry-near-end",
+  "stalled-seek-pause",
+  "stalled-seek-back",
+  "stalled-seek-periodic",
+  "stalled-seek-retry",
+  "completed-seek-pause",
 ] as const) {
-  const restart = scenario === "restart" || scenario === "retry-restart";
+  const stalled = scenario.startsWith("stalled-seek-");
+  const postStartupSeek = stalled || scenario === "completed-seek-pause";
+  const restart =
+    scenario === "restart" || scenario === "retry-restart" || postStartupSeek;
   test(`home Continue Watching ${scenario} Vidy after early startup samples`, async ({
     page,
   }) => {
@@ -32,8 +55,10 @@ for (const scenario of [
       r.fulfill({ json: { commands: [], paired: false } }),
     );
     await page.route("**/tv/provider-progress", (r) => r.fulfill({ json: [] }));
+    let holdLateFragments = stalled;
     await page.route(`${prefix}**`, async (route) => {
       const name = new URL(route.request().url()).pathname.split("/").pop()!;
+      if (holdLateFragments && /0000[456]\.m4s$/.test(name)) return;
       await route.fulfill({
         headers: { "Access-Control-Allow-Origin": "*" },
         contentType: name.endsWith("m3u8")
@@ -93,7 +118,8 @@ for (const scenario of [
           this.muted = true;
           if (
             scenario === "blocked-seek" ||
-            (scenario === "retry-restart" &&
+            ((scenario === "retry-restart" ||
+              scenario === "stalled-seek-retry") &&
               Number((this as HTMLVideoElement).dataset.earlySamples) >= 2) ||
             (scenario === "retry-near-end" &&
               (this as HTMLVideoElement).dataset.retrySample === "true")
@@ -127,8 +153,9 @@ for (const scenario of [
     );
     await page.goto("/");
     await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+    const key = postStartupSeek ? seekEpisode : "movie:693134";
     await page.evaluate(
-      (media) =>
+      ({ key, media, episode }) =>
         new Promise<void>((resolve) => {
           const request = indexedDB.open("cinesphere", 1);
           request.onsuccess = () => {
@@ -136,15 +163,16 @@ for (const scenario of [
             const tx = db.transaction("progress", "readwrite");
             tx.objectStore("progress").put(
               {
-                key: "movie:693134",
+                key,
                 media,
+                episode,
                 provider: "vidy",
                 positionKnown: true,
                 seconds: 8,
                 duration: 12,
                 updatedAt: Date.now(),
               },
-              "movie:693134",
+              key,
             );
             tx.oncomplete = () => {
               db.close();
@@ -152,10 +180,16 @@ for (const scenario of [
             };
           };
         }),
-      catalog.find((m) => m.id === 693134)!,
+      {
+        key,
+        media: catalog.find(
+          (m) => m.id === (postStartupSeek ? 100088 : 693134),
+        )!,
+        episode: postStartupSeek ? demoEpisodes[0] : undefined,
+      },
     );
     await page.reload();
-    await page.locator('[data-focus="continue-movie:693134"]').click();
+    await page.locator(`[data-focus="continue-${key}"]`).click();
     await page
       .getByRole("button", {
         name: restart ? "Start over" : "Continue watching",
@@ -171,6 +205,73 @@ for (const scenario of [
     expect(
       Number(await page.locator("video").getAttribute("data-early-samples")),
     ).toBeGreaterThanOrEqual(1);
+    if (postStartupSeek) {
+      const video = page.locator("video");
+      const currentTime = () =>
+        video.evaluate((v: HTMLVideoElement) => v.currentTime);
+      await expect.poll(currentTime).toBeGreaterThan(0.5);
+      if (scenario === "completed-seek-pause") {
+        await video.evaluate(async (v: HTMLVideoElement) => {
+          // A pause can arrive immediately after seeked without a timeupdate.
+          const suppressSample = (event: Event) =>
+            event.stopImmediatePropagation();
+          v.addEventListener("timeupdate", suppressSample, true);
+          const paused = new Promise<void>((resolve) =>
+            v.addEventListener("pause", () => resolve(), { once: true }),
+          );
+          v.addEventListener("seeked", () => v.pause(), { once: true });
+          v.currentTime = 4;
+          await paused;
+          v.removeEventListener("timeupdate", suppressSample, true);
+        });
+        await expect
+          .poll(() => savedEpisode(page))
+          .toEqual({ seconds: expect.closeTo(4, 1), watched: false });
+        return;
+      }
+
+      const periodic = scenario === "stalled-seek-periodic";
+      const now = Date.now();
+      if (periodic) await page.clock.setFixedTime(now + 6000);
+      const accepted = await video.evaluate((v: HTMLVideoElement) => {
+        v.dispatchEvent(new Event("timeupdate"));
+        const before = v.currentTime;
+        v.currentTime = 11.85;
+        return before;
+      });
+      await expect(video).toHaveJSProperty("seeking", true);
+      if (scenario === "stalled-seek-pause") {
+        // Chromium sends timeupdate before pause even while still seeking.
+        await video.evaluate((v: HTMLVideoElement) => v.pause());
+      } else {
+        // Other engines can report the target before the pause or seeked.
+        if (periodic) await page.clock.setFixedTime(now + 12000);
+        await video.evaluate((v) => v.dispatchEvent(new Event("timeupdate")));
+      }
+      await expect(
+        page.getByRole("slider", { name: "Playback position" }),
+      ).toHaveAttribute("aria-valuenow", "12");
+
+      if (scenario === "stalled-seek-retry") {
+        await video.evaluate((v) => v.dispatchEvent(new Event("error")));
+        holdLateFragments = false;
+        await page
+          .getByRole("button", { name: "Try again", exact: true })
+          .click();
+        await expect(video).toHaveAttribute("data-early-samples", "2");
+        await expect.poll(currentTime).toBeCloseTo(accepted, 1);
+        await expect(video).toHaveJSProperty("seeking", false);
+        return;
+      }
+      if (scenario === "stalled-seek-back") {
+        await page.keyboard.press("Escape");
+        await expect(video).toHaveCount(0);
+      }
+      await expect
+        .poll(() => savedEpisode(page))
+        .toEqual({ seconds: expect.closeTo(accepted, 1), watched: false });
+      return;
+    }
     if (scenario === "unapplied-seek") {
       await expect(page.locator("video")).toHaveAttribute(
         "data-dropped-resume-seek",
@@ -293,6 +394,7 @@ for (const scenario of [
             }
             return v.currentTime;
           }, scenario === "retry-near-end");
+        await expect(page.locator("video")).toHaveJSProperty("seeking", false);
         await page.locator("video").evaluate((v: HTMLVideoElement) => {
           v.addEventListener("durationchange", () => {
             if (

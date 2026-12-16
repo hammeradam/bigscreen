@@ -126,12 +126,14 @@ export async function reconcileReminderConflicts() {
   });
 }
 let historyMigration: Promise<unknown> | undefined;
-export async function episodeHistory() {
-  historyMigration ??= migrateEpisodeHistory().catch((error) => {
+function ensureEpisodeHistory() {
+  return (historyMigration ??= migrateEpisodeHistory().catch((error) => {
     historyMigration = undefined;
     throw error;
-  });
-  await historyMigration;
+  }));
+}
+export async function episodeHistory() {
+  await ensureEpisodeHistory();
   return (await all<unknown>("settings")).flatMap((value) => {
     const parsed = historySchema.safeParse(value);
     return parsed.success ? [parsed.data] : [];
@@ -249,13 +251,62 @@ export async function reminderInbox(): Promise<ReminderInbox> {
   );
   return parsed.success ? parsed.data : { items: [], updatedAt: 0 };
 }
-const seasonUndoSchema = z.array(
-  z.object({
-    key: z.string(),
-    progress: progressSchema.nullable(),
-    history: historySchema.nullable(),
-  }),
-);
+const progressSnapshotSchema = z.object({
+  key: z.string(),
+  progress: progressSchema.nullable(),
+  history: historySchema.nullable(),
+});
+export type ProgressSnapshot = z.infer<typeof progressSnapshotSchema>;
+
+export async function watchEpisodeProgress(value: Progress) {
+  const entry = progressSchema.parse(value);
+  if (entry.media.type !== "tv" || !entry.episode)
+    throw new Error("Choose a TV episode.");
+  await ensureEpisodeHistory();
+  const db = await open();
+  return retryQuota(
+    () =>
+      new Promise<{ entry: Progress; snapshot: ProgressSnapshot }>(
+        (resolve, reject) => {
+          const tx = db.transaction(["settings", "progress"], "readwrite");
+          const settings = tx.objectStore("settings");
+          const progress = tx.objectStore("progress");
+          const historyKey = `episode-history:${entry.key}`;
+          const previousProgress = progress.get(entry.key);
+          const previousHistory = settings.get(historyKey);
+          let updated: Progress;
+          let snapshot: ProgressSnapshot;
+          // Both reads run in request order in this transaction. Snapshot
+          // the stored pair even if the shelf still shows an older sample.
+          previousHistory.onsuccess = () => {
+            const prior = decodeProgress(previousProgress.result) ?? null;
+            const parsedHistory = historySchema.safeParse(
+              previousHistory.result,
+            );
+            const history = parsedHistory.success ? parsedHistory.data : null;
+            snapshot = { key: entry.key, progress: prior, history };
+            updated = {
+              ...(prior ?? entry),
+              watched: true,
+              updatedAt: Date.now(),
+            };
+            progress.put(updated, entry.key);
+            if (!history?.watched) {
+              settings.put(
+                { key: entry.key, watched: true, updatedAt: updated.updatedAt },
+                historyKey,
+              );
+            }
+          };
+          tx.oncomplete = () => {
+            if (!snapshot.history?.watched) publishEpisodeHistory();
+            resolve({ entry: updated, snapshot });
+          };
+          tx.onerror = tx.onabort = () => reject(tx.error);
+        },
+      ),
+  );
+}
 export async function setSeasonWatched(
   media: Media,
   episodes: Episode[],
@@ -278,16 +329,16 @@ export async function setSeasonWatched(
       watched,
     }),
   );
-  await episodeHistory();
+  await ensureEpisodeHistory();
   const db = await open();
-  return new Promise<z.infer<typeof seasonUndoSchema>>((resolve, reject) => {
+  return new Promise<ProgressSnapshot[]>((resolve, reject) => {
     const tx = db.transaction(["settings", "progress"], "readwrite");
     const settings = tx.objectStore("settings");
     const progress = tx.objectStore("progress");
     const histories = settings.getAll();
     const entries = progress.getAll();
     let ready = 0;
-    let undo: z.infer<typeof seasonUndoSchema> = [];
+    const undo: ProgressSnapshot[] = [];
     const apply = () => {
       if (++ready !== 2) return;
       for (const entry of validated) {
@@ -327,26 +378,27 @@ export async function setSeasonWatched(
     tx.onerror = tx.onabort = () => reject(tx.error);
   });
 }
-export async function restoreSeasonWatched(
-  value: z.infer<typeof seasonUndoSchema>,
-) {
-  const entries = seasonUndoSchema.parse(value);
+export async function restoreProgressSnapshots(value: ProgressSnapshot[]) {
+  const entries = z.array(progressSnapshotSchema).parse(value);
   const db = await open();
-  return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(["settings", "progress"], "readwrite");
-    for (const entry of entries) {
-      const progress = tx.objectStore("progress"),
-        settings = tx.objectStore("settings");
-      if (entry.progress) progress.put(entry.progress, entry.key);
-      else progress.delete(entry.key);
-      if (entry.history)
-        settings.put(entry.history, `episode-history:${entry.key}`);
-      else settings.delete(`episode-history:${entry.key}`);
-    }
-    tx.oncomplete = () => {
-      publishEpisodeHistory();
-      resolve();
-    };
-    tx.onerror = tx.onabort = () => reject(tx.error);
-  });
+  return retryQuota(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(["settings", "progress"], "readwrite");
+        const progress = tx.objectStore("progress");
+        const settings = tx.objectStore("settings");
+        for (const entry of entries) {
+          if (entry.progress) progress.put(entry.progress, entry.key);
+          else progress.delete(entry.key);
+          if (entry.history)
+            settings.put(entry.history, `episode-history:${entry.key}`);
+          else settings.delete(`episode-history:${entry.key}`);
+        }
+        tx.oncomplete = () => {
+          publishEpisodeHistory();
+          resolve();
+        };
+        tx.onerror = tx.onabort = () => reject(tx.error);
+      }),
+  );
 }

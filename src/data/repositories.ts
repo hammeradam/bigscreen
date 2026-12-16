@@ -38,7 +38,8 @@ import {
   updateReminderAcknowledgements,
   reminderInbox,
   setSeasonWatched,
-  restoreSeasonWatched,
+  watchEpisodeProgress,
+  restoreProgressSnapshots,
 } from "./showRepository";
 export const repositories = {
   subtitlePreference: async (key: string) => {
@@ -71,7 +72,9 @@ export const repositories = {
   clearSavedSubtitle: async (key: string) =>
     write("settings", savedSubtitleStorageKey(key), null, true),
   setSeasonWatched,
-  restoreSeasonWatched,
+  restoreSeasonWatched: restoreProgressSnapshots,
+  watchEpisodeProgress,
+  restoreProgressSnapshots,
   reminderAcknowledgements,
   updateReminderAcknowledgements,
   reminderInbox,

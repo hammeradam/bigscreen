@@ -3,6 +3,53 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Native stream handoff, seek progress and episode Undo — 2026-12-16
+
+- [x] Play and Play/Pause preserve an in-flight native capture while loading
+  and while the provider page is active. Each key reproduced a failure before
+  the guard. `npm run test:native` then passed 1,142 Direct integration checks
+  and 37 policy and bounds checks, including successful handoff, the original
+  95-second timeout, Back and ordinary provider reload.
+- [x] Saving progress and recovering a stream now use the same confirmed
+  sample. A pending seek still previews its destination. Pause, Back, periodic
+  saving and retry no longer accept a stalled seek to 11.85 seconds in a
+  12-second episode. A completed seek followed immediately by pause saves its
+  destination. The separate startup clock-crossing investigation stays open
+  in [backlog item 30](backlog.md#30-require-actual-seek-confirmation).
+- [x] Continue Watching snapshots an episode's stored progress and history in
+  the mark transaction. Undo restores both together, including absent history,
+  an explicit unwatch or a prior completion. `npm test -- tests/show-tracking.test.ts -t 'undoes marking an episode watched'`
+  went from two failures to all three cases passing. The browser now shows
+  Resume and 14 minutes left after reload. Three local transaction-abort
+  checks also preserved the previous state and allowed Undo to be retried.
+- [x] All six new browser checks failed against the original app at `e0593d2`.
+  `npm run test:browser -- --config /tmp/cinesphere-playback-fixes.XTjOZ9VY/episode.config.ts tests/browser/vidy-resume.spec.ts tests/browser/viewing-flows.spec.ts -g 'stalled-seek|completed-seek|undoing an episode completion' --workers=3 --fully-parallel --repeat-each=3`
+  passed all 18 runs with the fixes. Three repeats of the original Chromium
+  probe also kept the saved position below one second while seeking into
+  unavailable HLS fragments.
+- [x] `npm run check:types && npm run lint && npm run check:format && npm test`
+  exited 0 with 364 tests passing in 63 files. `npm run build:direct` exited 0
+  with zero native warnings or errors and the existing Vite chunk-size warning.
+  `unzip -tq artifacts/CineSphere-Direct-0.1.0-dev.tpk` exited 0 and the native,
+  web and phone digests matched the embedded manifest.
+- [x] `npm run test:direct` passed all 62 tests. `git diff --check` exited 0.
+
+The full browser suite remains red. Port 5173 was in use, so a temporary
+config ran the worktree on 5189 and kept the build preview on 4173.
+`npm run test:browser -- --config /tmp/cinesphere-playback-fixes.XTjOZ9VY/browser.config.ts --workers=4`
+exited 1 twice, with 343 then 342 of 345 passing. All new checks passed both
+times. The same three failures reproduced on an unmodified archive of
+`e0593d2` and remain in the [backlog](backlog.md).
+
+| Browser check | Baseline result | Backlog |
+| --- | --- | --- |
+| `phone-commands.spec.ts:149` | 3/3 failed. Down reached Details before Home regained focus after Back. Reduced motion restored the intended behavior. | 53 |
+| `ui-refinement.spec.ts:229` | 3/3 failed. The first episode ended at 1154.73px in a 1080px viewport. | 37 |
+| `library-commands.spec.ts:4` | 1/6 failed before the duplicate Save clicks because the button had yet to mount. | 54 |
+
+Verification used local fixtures and the .NET 6 SDK from the main checkout.
+No live provider, physical TV or phone acceptance was performed. No deployment.
+
 ## Short collection focus below the cast toggle — 2026-12-16
 
 - [x] Fixed Down navigation from the cast toggle skipping a collection shelf
