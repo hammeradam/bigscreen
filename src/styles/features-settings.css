@@ -220,35 +220,79 @@ input::placeholder {
 .developer-settings {
   margin-top: var(--space-xl);
 }
-.developer-settings h3 {
-  margin: var(--space-md) 0;
-}
 .developer-button {
   position: fixed;
+  right: var(--space-lg);
   bottom: var(--space-lg);
   z-index: 20;
-  width: 3.5rem;
-  height: 3.5rem;
+  width: 3rem;
+  min-height: 3rem;
+  height: 3rem;
   padding: 0;
   border-radius: 50%;
   background: var(--surface-panel);
   box-shadow: 0 0.25rem 1rem #0008;
 }
-.developer-button-left {
-  left: var(--space-lg);
+.developer-button svg.lucide {
+  margin: 0;
+  width: 1.25rem;
+  height: 1.25rem;
 }
-.developer-button-right {
+.developer-popover {
+  position: fixed;
   right: var(--space-lg);
+  bottom: calc(var(--space-lg) + 3.5rem);
+  z-index: 21;
+  width: min(24rem, calc(100vw - 2 * var(--space-lg)));
+  max-height: calc(100vh - 3 * var(--space-lg) - 3.5rem);
+  overflow-y: auto;
+  padding: var(--space-md);
+  border: var(--border-thin) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  box-shadow: 0 0.5rem 2rem #0008;
 }
-.developer-dialog {
-  min-width: 0;
+.developer-popover h2 {
+  font-size: 1rem;
+  margin: 0 var(--space-sm) var(--space-sm);
 }
-.developer-dialog h3 {
-  margin-top: var(--space-md);
+.developer-popover .button {
+  min-height: 2.5rem;
+  padding: 0.625rem var(--space-sm);
+  font-size: 0.875rem;
+}
+.developer-popover .setting-row strong {
+  font-size: 0.875rem;
+}
+.developer-popover .fine-print {
+  margin: 0;
+  font-size: 0.75rem;
+}
+.developer-popover .fine-print:not(:empty) {
+  padding: var(--space-sm);
+}
+.developer-popover .actions {
+  margin-top: var(--space-sm);
+}
+.developer-diagnostics-toggle {
+  width: 100%;
+  margin-top: var(--space-sm);
+}
+.switch-row .toggle {
+  box-sizing: border-box;
+  height: 1.5rem;
+  padding: 0.25rem;
+}
+.switch-row .toggle:after {
+  flex-shrink: 0;
+}
+.switch-row:focus .toggle {
+  box-shadow: 0 0 0 1px #344556;
 }
 .developer-diagnostics {
   margin: var(--space-md) 0 var(--space-lg);
-  font-size: var(--font-label);
+  font-size: 0.75rem;
 }
 .developer-diagnostics > div {
   display: flex;

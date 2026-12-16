@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code2 } from "lucide-react";
-import { Button, Modal } from "../../components/UI";
-import { focusableElements } from "../../lib/remote";
+import { Button } from "../../components/UI";
+import { Switch } from "../../components/Switch";
+import { focusableElements, focusById } from "../../lib/remote";
+import { useLatest } from "../../app/useLatest";
 import { isDirectHost } from "../../platform/runtime";
 import { useSettingsCommit } from "./useSettingsCommit";
 import type { Preferences } from "../../types";
@@ -30,16 +32,17 @@ export function DeveloperMenu({
     <>
       <Button
         id="developer-button"
-        className={`developer-button developer-button-${preferences.developerButtonPosition ?? "right"}`}
+        className="developer-button"
         aria-label="Open developer menu"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        aria-controls={open ? "developer-popover" : undefined}
+        onClick={() => setOpen(!open)}
       >
         <Code2 aria-hidden="true" />
       </Button>
       {open && (
-        <DeveloperDialog
+        <DeveloperPopover
           preferences={preferences}
           save={save}
           page={page}
@@ -50,7 +53,7 @@ export function DeveloperMenu({
   );
 }
 
-function DeveloperDialog({
+function DeveloperPopover({
   preferences,
   save,
   page,
@@ -61,6 +64,28 @@ function DeveloperDialog({
   page: string;
   close: () => void;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  const closeRef = useLatest(close);
+  useEffect(() => {
+    focusById("developer-backgroundTint", { preventScroll: true });
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Element;
+      if (
+        !panel.current?.contains(target) &&
+        !target.closest('[data-focus="developer-button"]')
+      )
+        closeRef.current();
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      setTimeout(() => {
+        if (document.activeElement === document.body)
+          focusById("developer-button", { preventScroll: true });
+      }, 0);
+    };
+  }, [closeRef]);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const queryClient = useQueryClient();
   const { busy, notice, commit } = useSettingsCommit(preferences, save);
   const snapshot = () => {
@@ -80,13 +105,15 @@ function DeveloperDialog({
   };
   const [diagnostics, setDiagnostics] = useState(snapshot);
   return (
-    <Modal
-      label="Developer menu"
-      initial="developer-backgroundTint"
-      onClose={close}
+    <section
+      ref={panel}
+      id="developer-popover"
+      role="dialog"
+      aria-label="Developer menu"
+      className="developer-popover"
+      data-focus-scope
     >
       <div
-        className="developer-dialog"
         onKeyDown={(event) => {
           if (event.key !== "Tab") return;
           const elements = focusableElements(event.currentTarget);
@@ -98,55 +125,60 @@ function DeveloperDialog({
           ]?.focus();
         }}
       >
-        <div className="eyebrow">DEVELOPER TOOLS</div>
-        <h2>Developer menu</h2>
-        <p className="fine-print">
-          Appearance changes are saved on this device. Diagnostics refresh on
-          opening or on request.
-        </p>
+        <h2>Developer tools</h2>
         {toggles.map(([key, label]) => {
           const enabled =
             key === "backgroundTint"
               ? preferences[key] !== false
               : preferences[key];
           return (
-            <Button
+            <Switch
               key={key}
               id={`developer-${key}`}
-              className="setting-row"
-              aria-pressed={enabled}
+              label={label}
+              checked={enabled}
               disabled={busy}
-              onClick={() => void commit({ ...preferences, [key]: !enabled })}
-            >
-              <strong>{label}</strong>
-              <span>{enabled ? "On" : "Off"}</span>
-            </Button>
+              onChange={(checked) =>
+                void commit({ ...preferences, [key]: checked })
+              }
+            />
           );
         })}
         <p role="status" className="fine-print">
           {notice}
         </p>
-        <h3>Diagnostics</h3>
-        <dl className="developer-diagnostics">
-          {Object.entries(diagnostics).map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <Button
+          id="developer-diagnostics"
+          className="developer-diagnostics-toggle"
+          aria-expanded={showDiagnostics}
+          onClick={() => setShowDiagnostics(!showDiagnostics)}
+        >
+          {showDiagnostics ? "Hide diagnostics" : "Show diagnostics"}
+        </Button>
+        {showDiagnostics && (
+          <dl className="developer-diagnostics">
+            {Object.entries(diagnostics).map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         <div className="actions">
-          <Button
-            id="developer-refresh"
-            onClick={() => setDiagnostics(snapshot())}
-          >
-            Refresh diagnostics
-          </Button>
+          {showDiagnostics && (
+            <Button
+              id="developer-refresh"
+              onClick={() => setDiagnostics(snapshot())}
+            >
+              Refresh diagnostics
+            </Button>
+          )}
           <Button id="developer-close" onClick={close}>
             Close
           </Button>
         </div>
       </div>
-    </Modal>
+    </section>
   );
 }

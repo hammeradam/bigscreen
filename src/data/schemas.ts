@@ -21,7 +21,6 @@ export const preferencesSchema = z.object({
   largeText: z.boolean().catch(defaults.largeText),
   reducedMotion: z.boolean().catch(defaults.reducedMotion),
   developerButton: z.boolean().catch(false),
-  developerButtonPosition: z.enum(["left", "right"]).catch("right"),
   backgroundTint: z.boolean().catch(true),
 });
 const collectionReferenceSchema = z.object({ id, name: z.string().min(1) });

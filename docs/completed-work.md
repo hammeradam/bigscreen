@@ -3,6 +3,34 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Developer popover refinement — 2026-12-17
+
+Supersedes the original developer menu's centered modal and configurable corner.
+
+- [x] Centered the floating icon by overriding the shared button SVG margin;
+  reduced the button to 3rem and fixed it to the bottom right. Removed the
+  corner selector and preference; old persisted corner values are ignored.
+- [x] Replaced the modal/scrim with a compact, anchored popover. Diagnostics
+  expand on demand. Outside click, trigger toggle, Close and Back dismiss it;
+  directional focus, Tab wrapping and focus return remain supported.
+- [x] Added a reusable Switch component using the existing toggle styling,
+  with `role="switch"`, `aria-checked`, and associated label/description. Used
+  it for developer-button enablement and all three developer appearance controls.
+
+Verification:
+
+- `npm run check:types`, `npm run lint`, `npm run check:format`: each exit 0.
+- `npm test`: exit 0, 64 files / 362 tests passed.
+- `npm run test:browser -- --config .local/playwright.developer.config.ts tests/browser/developer-menu.spec.ts tests/browser/artwork-color.spec.ts`:
+  exit 0, all 5 passed. 1080p/4K checks assert the icon is centered within 1px,
+  popover sits above and aligns with the button, no modal scrim/corner controls
+  remain, switches persist, diagnostics expand, and dismissal/focus paths work.
+  Ignored local config uses isolated ports 5273/4273 and successfully runs
+  `npm run build` before starting the preview server.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+- Development server remains on port 5173 from this worktree; HTTP check returned
+  200. No physical TV deployment or acceptance claimed.
+
 ## Floating developer menu — 2026-12-16
 
 - [x] Added Settings → Developer tools with an opt-in floating button and

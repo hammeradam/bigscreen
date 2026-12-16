@@ -50,7 +50,6 @@ export interface Preferences {
   largeText: boolean;
   reducedMotion: boolean;
   developerButton?: boolean;
-  developerButtonPosition?: "left" | "right";
   backgroundTint?: boolean;
 }
 export interface Progress {
@@ -104,6 +103,5 @@ export const defaults: Preferences = {
   largeText: false,
   reducedMotion: false,
   developerButton: false,
-  developerButtonPosition: "right",
   backgroundTint: true,
 };

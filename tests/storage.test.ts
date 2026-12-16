@@ -64,7 +64,6 @@ it("defaults damaged preference fields individually without losing valid setting
     autoplay: "yes",
     largeText: true,
     developerButton: "yes",
-    developerButtonPosition: "top",
     backgroundTint: "no",
   });
   const preferences = await storage.preferences();
@@ -73,7 +72,6 @@ it("defaults damaged preference fields individually without losing valid setting
   expect(preferences.language).toBe("hu-HU");
   expect(preferences.largeText).toBe(true);
   expect(preferences.developerButton).toBe(false);
-  expect(preferences.developerButtonPosition).toBe("right");
   expect(preferences.backgroundTint).toBe(true);
 });
 it("skips damaged records while retaining valid saved titles and progress", async () => {
