@@ -25,7 +25,14 @@ are historical evidence; physical acceptance remains in the open backlog.
   while the logo loads) and all eight `home-spotlight` checks.
 - [x] `details-layout`, `catalog-polish` and `artwork-color` passed all 12
   checks, and `app` passed all 14 checks including the built preview.
-  Physical TV acceptance remains open in [the backlog](backlog.md).
+- [x] Merged into `main` as `9432438`. On `main`, `npm run check:types`,
+  `npm run lint`, `npm run check:format` and `npm test` (351 tests) passed, and
+  `npx playwright test tests/browser/title-logo.spec.ts tests/browser/details-layout.spec.ts`
+  passed all 6 checks. The task worktree and branch were removed after the merge.
+- [x] Physical TV acceptance: signed off by the user on 2026-12-16. The heading
+  no longer flashes placeholder text or moves nearby content while a wide
+  localized logo loads, and the logo lookup returns from the persisted catalog
+  cache after a restart.
 
 ## Smarter Continue Watching — 2026-12-15
 

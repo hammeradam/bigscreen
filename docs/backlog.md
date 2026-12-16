@@ -59,7 +59,6 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 35 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding. Identify affected dependency paths and resolve or document each finding. |
 | 36 | Validate playback provider switching, quality, and source recovery on the TV | S | Playback acceptance | [Playback options](completed-work.md#completed-playback-options-popup--2026-12-09) · [Source picker](completed-work.md#completed-playback-source-picker--2026-12-09) |
 | 37 | Implement the CineSphere visual overhaul | L | Design | [Proposed plan](superpowers/plans/2026-12-06-visual-overhaul.md) |
-| 38 | Validate the title logo prefetch and stable heading on the TV | S | Design acceptance | [Implementation evidence](completed-work.md#title-logo-prefetch-and-stable-title-box--2026-12-16) |
 
 
 
@@ -1103,7 +1102,8 @@ adds episode names and a focused play cue while preserving saved progress.
 
 The [title logo prefetch update](completed-work.md#title-logo-prefetch-and-stable-title-box--2026-12-16)
 reserves the logo box, prefetches focused cards' logos and persists the logo
-lookup. Physical acceptance remains item 38.
+lookup. TV acceptance was signed off by the user on 2026-12-16 and archived
+there.
 
 2026-12-15 · Catalog skeleton loading (in progress)
 
@@ -1116,14 +1116,6 @@ Remaining original UI list items after the current Continue Watching and loading
 - Cinematic page transitions between Home and Details, preserving focus.
 - Personalized shelves with Because You Watched, Recently Added and Top Rated.
 - Redesigned search with trending titles before typing and more prominent results.
-
-### 38. Title logo prefetch acceptance
-
-Open Details from a focused card on the TV, including a title with a wide
-localized logo, and confirm the heading neither flashes placeholder text nor
-moves the facts, synopsis and actions while the logo loads. Reopen the app and
-confirm the logo lookup comes back from the persisted catalog cache. Done when
-the physical result is signed off and recorded here.
 
 ## Branch integration verification — 2026-11-25
 
