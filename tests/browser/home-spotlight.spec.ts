@@ -2,6 +2,17 @@ import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { catalog, demoEpisodes } from "../fixtures/catalog";
 
+test("Home footer contains only the shortcut to Movies", async ({ page }) => {
+  await page.goto("/");
+  const footer = page.locator(".collection-footer");
+  await expect(footer).toHaveText("Browse movies");
+  await expect(footer.locator(".brand")).toHaveCount(0);
+  await footer.getByRole("button", { name: "Browse movies" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Movies", exact: true }),
+  ).toBeVisible();
+});
+
 for (const scale of [1, 2]) {
   test(`Home preserves the full spotlight and reveals resume progress on Down at ${scale}×`, async ({
     page,

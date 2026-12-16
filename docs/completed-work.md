@@ -3,6 +3,18 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Details labels and Home footer — 2026-12-16
+
+- [x] Restored the removal from `1ce35f1` and added browser coverage that
+  movie and series Details start with the title. Removed the Home footer
+  logo and slogan, leaving a centered Browse movies shortcut.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm test` (359 passed) and `git diff --check` passed (exit 0).
+- [x] `npm run test:browser -- --config playwright.labels.config.ts tests/browser/home-spotlight.spec.ts tests/browser/details-layout.spec.ts tests/browser/collections.spec.ts`
+  passed all 20 tests (exit 0), including navigation to Movies. Port 5173
+  was occupied on rerun, so the temporary config used 5278 and 4278 and
+  was removed afterward.
+
 ## Cast/collections integration and follow-up ideas — 2026-12-16
 
 - [x] Recorded the five requested ideas in backlog items 38–42: selectable cast

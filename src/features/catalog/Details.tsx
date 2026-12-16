@@ -130,11 +130,6 @@ export function Details({
           <ArrowLeft /> Back
         </Button>
         <section className="detail-hero">
-          <div className="eyebrow">
-            {details.type === "movie"
-              ? "THE MOVIE COLLECTION"
-              : "A SERIES WORTH STAYING FOR"}
-          </div>
           <MediaTitle client={client} media={details} />
           <div className="detail-facts">
             {details.year ||

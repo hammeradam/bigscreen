@@ -11,7 +11,6 @@ import { mediaKey } from "../../types";
 import { image } from "../../lib/tmdb";
 import { focusById } from "../../lib/remote";
 import { formatRuntime } from "../../lib/media";
-import { Brand } from "../../components/Brand";
 import { Button, Card, Empty, Shelf } from "../../components/UI";
 import { ContinueWatching } from "../library/ContinueWatching";
 
@@ -223,10 +222,8 @@ export function HomePage({
               </Shelf>
             )}
             <div className="collection-footer">
-              <Brand />
-              <span>A little less scrolling. A little more cinema.</span>
               <Button id="home-browse" className="text-button" onClick={browse}>
-                Explore the collection <ArrowRight size={20} />
+                Browse movies <ArrowRight size={20} />
               </Button>
             </div>
           </div>

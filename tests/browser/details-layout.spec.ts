@@ -2,6 +2,22 @@ import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { catalog, demoEpisodes } from "../fixtures/catalog";
 
+for (const [section, title] of [
+  ["Movies", "Dune: Part Two"],
+  ["TV Shows", "The Last of Us"],
+]) {
+  test(`${section} details start with the title without a promotional label`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: section, exact: true }).click();
+    await page
+      .getByRole("button", { name: `Details for ${title}`, exact: true })
+      .click();
+    await expect(page.locator(".detail-hero > h1:first-child")).toBeVisible();
+  });
+}
+
 for (const width of [1920, 900]) {
   test(`season actions open in an anchored popover with larger text at ${width}px`, async ({
     page,
