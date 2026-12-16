@@ -1,3 +1,6 @@
+> Superseded 2026-12-16 by the [CSS motion plan](2026-12-16-css-page-motion.md),
+> following the user decision to use CSS everywhere. Historical record follows.
+
 # Shared Home ↔ Details Backdrop and Logo Implementation Plan
 
 > **Performance follow-up 2026-12-16:** The implementation below remains complete,

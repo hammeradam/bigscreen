@@ -1151,9 +1151,10 @@ first-screen assertion above failed. Physical acceptance remains open.
 Home/Details TV transition performance remains open after the user's slow-motion
 report. Real navigation captures measured 760–825ms at 1080p, with 315–330ms
 before animation readiness and frame gaps over 100ms. Three rendering experiments
-did not consistently resolve the stalls and were removed. Next: choose a TV
-motion strategy before further implementation; see the
-[performance investigation](reviews/2026-12-16-tv-transition-performance.md).
+did not consistently resolve the stalls and were removed. User chose CSS
+everywhere; the replacement is implemented, automatically verified and installed as `5fbf195a5a3a181b`. See the
+[CSS completion evidence](completed-work.md#css-homedetails-motion-everywhere--2026-12-16)
+and [earlier investigation](reviews/2026-12-16-tv-transition-performance.md).
 Done when the chosen strategy passes navigation/focus/scroll checks and the user
 explicitly signs off on the TV's motion. The previous installation is not
 physical acceptance.

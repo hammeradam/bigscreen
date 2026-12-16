@@ -716,49 +716,57 @@ kbd {
   }
 }
 
-/* Home ↔ Details only. The header stays live outside the page snapshots. */
-:root {
-  view-transition-name: none;
+/* Home ↔ Details: ordinary CSS layers, without browser page snapshots. */
+[data-page-motion] {
+  animation: page-motion-fade-in 180ms ease-out both;
 }
-.app > .home-page,
-.app > .details-page {
-  view-transition-name: catalog-page;
-}
-::view-transition {
+.page-motion-overlay {
+  position: fixed;
+  z-index: 6;
+  overflow: hidden;
   pointer-events: none;
 }
-::view-transition-group(catalog-page) {
-  animation: none;
+.page-motion-art {
+  pointer-events: none;
+  animation: page-motion-move 240ms cubic-bezier(0.2, 0, 0, 1) both;
+  will-change: transform, opacity;
 }
-::view-transition-old(catalog-page),
-::view-transition-new(catalog-page) {
-  animation-duration: 180ms;
-  animation-timing-function: ease-out;
+.page-motion-old {
+  animation-name: page-motion-move, page-motion-fade-out;
 }
-.vt-shared-backdrop {
-  view-transition-name: shared-backdrop;
+.page-motion-new {
+  animation-name: page-motion-move, page-motion-fade-in;
 }
-.vt-shared-title {
-  view-transition-name: shared-title;
+.page-motion-hidden {
+  opacity: 0;
 }
-::view-transition-group(shared-backdrop),
-::view-transition-group(shared-title),
-::view-transition-old(shared-backdrop),
-::view-transition-new(shared-backdrop),
-::view-transition-old(shared-title),
-::view-transition-new(shared-title) {
-  animation-duration: 240ms;
-  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+@keyframes page-motion-move {
+  from {
+    transform: var(--motion-from);
+  }
+  to {
+    transform: var(--motion-to);
+  }
+}
+@keyframes page-motion-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes page-motion-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(catalog-page),
-  ::view-transition-new(catalog-page),
-  ::view-transition-group(shared-backdrop),
-  ::view-transition-group(shared-title),
-  ::view-transition-old(shared-backdrop),
-  ::view-transition-new(shared-backdrop),
-  ::view-transition-old(shared-title),
-  ::view-transition-new(shared-title) {
+  [data-page-motion],
+  .page-motion-art {
     animation: none;
   }
 }

@@ -34,57 +34,61 @@ async function mockArtwork(
 
 async function observeTransitions(page: import("@playwright/test").Page) {
   await page.addInitScript(() => {
-    const start = document.startViewTransition.bind(document);
-    const state = window as unknown as {
-      transitions: ViewTransition[];
-      transitionReady: Promise<void>;
+    document.startViewTransition = () => {
+      throw Error("Native transitions must not be used");
     };
-    state.transitions = [];
-    document.startViewTransition = ((update: () => void) => {
-      const transition = start(update);
-      state.transitions.push(transition);
-      state.transitionReady = transition.ready;
-      return transition;
-    }) as typeof document.startViewTransition;
+    document.addEventListener("animationstart", (event) => {
+      if (!(event as AnimationEvent).animationName.startsWith("page-motion-"))
+        return;
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation instanceof CSSAnimation &&
+            animation.animationName.startsWith("page-motion-"),
+        )
+        .forEach((animation) => animation.pause());
+    });
   });
 }
 
 async function holdTransition(page: import("@playwright/test").Page) {
-  await page.evaluate(async () => {
-    await (window as unknown as { transitionReady: Promise<void> })
-      .transitionReady;
-    document.getAnimations().forEach((animation) => animation.pause());
-  });
-  return page.evaluate(() =>
-    document.getAnimations().map((animation) => ({
-      duration: animation.effect?.getTiming().duration,
-      frames: (animation.effect as KeyframeEffect).getKeyframes(),
-    })),
-  );
-}
-
-async function viewTransitionDurations(page: import("@playwright/test").Page) {
+  await expect(page.locator("[data-page-motion]")).toHaveCount(1);
   return page.evaluate(() =>
     document
       .getAnimations()
-      .filter((animation) =>
-        (animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith(
-          "::view-transition",
-        ),
+      .filter(
+        (animation) =>
+          animation instanceof CSSAnimation &&
+          animation.animationName.startsWith("page-motion-"),
       )
-      .map((animation) => animation.effect?.getTiming().duration),
+      .map((animation) => ({
+        duration: animation.effect?.getTiming().duration,
+        frames: (animation.effect as KeyframeEffect).getKeyframes(),
+      })),
   );
 }
 
+async function motionDurations(page: import("@playwright/test").Page) {
+  return (await holdTransition(page)).map((animation) => animation.duration);
+}
+
 async function releaseTransitions(page: import("@playwright/test").Page) {
-  await page.evaluate(async () => {
-    document.getAnimations().forEach((animation) => animation.finish());
-    await Promise.all(
-      (window as unknown as { transitions: ViewTransition[] }).transitions.map(
-        (transition) => transition.finished.catch(() => {}),
-      ),
-    );
-  });
+  await page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation instanceof CSSAnimation &&
+          animation.animationName.startsWith("page-motion-"),
+      )
+      .forEach((animation) => animation.finish()),
+  );
+  await expect(
+    page.locator(
+      ".page-motion-overlay, [data-page-motion], .page-motion-hidden",
+    ),
+  ).toHaveCount(0);
 }
 
 test("Home spotlight shares its backdrop layer and title logo with Details and back", async ({
@@ -107,16 +111,16 @@ test("Home spotlight shares its backdrop layer and title logo with Details and b
   await page.keyboard.press("Enter");
   await expect(page.locator(".details-page")).toHaveCount(1);
   await expect(
-    page.locator(".details-page .detail-background.vt-shared-backdrop"),
+    page.locator(".details-page .detail-background.page-motion-hidden"),
   ).toHaveCount(1);
-  await expect(page.locator(".detail-backdrop.vt-shared-backdrop")).toHaveCount(
+  await expect(page.locator(".detail-backdrop.page-motion-hidden")).toHaveCount(
     0,
   );
   await expect(
     page.locator(".details-page .detail-background .detail-shade"),
   ).toHaveCount(1);
   await expect(
-    page.locator(".details-page .spotlight-logo.vt-shared-title"),
+    page.locator(".details-page .spotlight-logo.page-motion-hidden"),
   ).toHaveCount(1);
   const animations = await holdTransition(page);
   expect(
@@ -127,19 +131,24 @@ test("Home spotlight shares its backdrop layer and title logo with Details and b
     ),
   ).toBe(true);
   expect(animations.some((animation) => animation.duration === 180)).toBe(true);
+  await expect(
+    page.locator(
+      ".page-motion-overlay [data-focus], .page-motion-overlay [id]",
+    ),
+  ).toHaveCount(0);
   await releaseTransitions(page);
   await expect(
-    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+    page.locator(".page-motion-overlay, .page-motion-hidden"),
   ).toHaveCount(0);
 
   await page.keyboard.press("Escape");
   await expect(page.locator(".home-page")).toHaveCount(1);
   await holdTransition(page);
   await expect(
-    page.locator(".home-page .hero-visual.vt-shared-backdrop"),
+    page.locator(".home-page .hero-visual.page-motion-hidden"),
   ).toHaveCount(1);
   await expect(
-    page.locator(".home-page .spotlight-logo.vt-shared-title"),
+    page.locator(".home-page .spotlight-logo.page-motion-hidden"),
   ).toHaveCount(1);
   await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
   expect(
@@ -149,17 +158,16 @@ test("Home spotlight shares its backdrop layer and title logo with Details and b
   ).toBe(true);
   await releaseTransitions(page);
   await expect(
-    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+    page.locator(".page-motion-overlay, .page-motion-hidden"),
   ).toHaveCount(0);
-  expect(
-    await page.evaluate(
-      () =>
-        (window as unknown as { transitions: unknown[] }).transitions.length,
+  await expect(
+    page.locator(
+      ".page-motion-overlay [data-focus], .page-motion-overlay [id]",
     ),
-  ).toBe(2);
+  ).toHaveCount(0);
 });
 
-test("a different-title card keeps the plain 180ms crossfade", async ({
+test("a different-title card keeps the plain 180ms CSS fade", async ({
   page,
 }) => {
   await mockArtwork(page);
@@ -170,9 +178,9 @@ test("a different-title card keeps the plain 180ms crossfade", async ({
   await expect(page.locator(".details-page")).toHaveCount(1);
   await holdTransition(page);
   await expect(
-    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+    page.locator(".page-motion-overlay, .page-motion-hidden"),
   ).toHaveCount(0);
-  const animations = await viewTransitionDurations(page);
+  const animations = await motionDurations(page);
   expect(animations.length).toBeGreaterThan(0);
   expect(animations.every((duration) => duration === 180)).toBe(true);
   await releaseTransitions(page);
@@ -196,7 +204,7 @@ test("a scrolled Home skips shared elements on open and Back", async ({
   await expect(page.locator(".details-page")).toHaveCount(1);
   await holdTransition(page);
   await expect(
-    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+    page.locator(".page-motion-overlay, .page-motion-hidden"),
   ).toHaveCount(0);
   expect(
     await page.evaluate(() =>
@@ -211,7 +219,7 @@ test("a scrolled Home skips shared elements on open and Back", async ({
   await expect(page.locator(".home-page")).toHaveCount(1);
   await holdTransition(page);
   await expect(
-    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+    page.locator(".page-motion-overlay, .page-motion-hidden"),
   ).toHaveCount(0);
   expect(
     await page.locator(".home-page").evaluate((el) => el.scrollTop),
@@ -245,12 +253,12 @@ test("a scrolled Details skips shared elements on return and restores focus", as
   await expect(page.locator(".home-page")).toHaveCount(1);
   await holdTransition(page);
   await expect(
-    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+    page.locator(".page-motion-overlay, .page-motion-hidden"),
   ).toHaveCount(0);
   await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
   await releaseTransitions(page);
   await expect(
-    page.locator(".vt-shared-backdrop, .vt-shared-title"),
+    page.locator(".page-motion-overlay, .page-motion-hidden"),
   ).toHaveCount(0);
 });
 
@@ -269,9 +277,11 @@ test("a failed logo leaves the backdrop layer shared", async ({ page }) => {
   await expect(page.locator(".details-page")).toHaveCount(1);
   await holdTransition(page);
   await expect(
-    page.locator(".details-page .detail-background.vt-shared-backdrop"),
+    page.locator(".details-page .detail-background.page-motion-hidden"),
   ).toHaveCount(1);
-  await expect(page.locator(".vt-shared-title")).toHaveCount(0);
+  await expect(
+    page.locator('.page-motion-new[data-motion-role="backdrop"]'),
+  ).toHaveCount(0);
   await releaseTransitions(page);
 });
 
@@ -293,9 +303,11 @@ test("a failed Home backdrop leaves only the logo shared", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator(".details-page")).toHaveCount(1);
   await holdTransition(page);
-  await expect(page.locator(".vt-shared-backdrop")).toHaveCount(0);
   await expect(
-    page.locator(".details-page .spotlight-logo.vt-shared-title"),
+    page.locator('.page-motion-new[data-motion-role="backdrop"]'),
+  ).toHaveCount(0);
+  await expect(
+    page.locator(".details-page .spotlight-logo.page-motion-hidden"),
   ).toHaveCount(1);
   await releaseTransitions(page);
 });
@@ -362,9 +374,105 @@ test("a Details backdrop that fails after Home loaded is not shared", async ({
     .toBe(true);
   expect(backdropRequests).toBeGreaterThan(1);
   await holdTransition(page);
-  await expect(page.locator(".vt-shared-backdrop")).toHaveCount(0);
   await expect(
-    page.locator(".details-page .spotlight-logo.vt-shared-title"),
+    page.locator('.page-motion-new[data-motion-role="backdrop"]'),
+  ).toHaveCount(0);
+  await expect(
+    page.locator(".details-page .spotlight-logo.page-motion-hidden"),
   ).toHaveCount(1);
   await releaseTransitions(page);
 });
+
+for (const height of [1080, 2160]) {
+  for (const largeText of [false, true]) {
+    test(`CSS artwork moves between actual bounds at ${height}p, large text ${largeText}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: (height * 16) / 9, height });
+      await mockArtwork(page);
+      await observeTransitions(page);
+      await page.goto("/");
+      await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+      if (largeText) {
+        await page
+          .getByRole("button", { name: "Settings", exact: true })
+          .click();
+        await page
+          .getByRole("button", { name: "Larger interface text" })
+          .click();
+        await page.getByRole("button", { name: "Home", exact: true }).click();
+      }
+      await expect(
+        page.locator(".home-page .spotlight-logo[data-ready]"),
+      ).toBeVisible();
+      const roles = [
+        {
+          role: "backdrop",
+          from: ".home-page .hero-visual",
+          to: ".details-page .detail-background",
+        },
+        {
+          role: "title",
+          from: ".home-page .spotlight-logo",
+          to: ".details-page .spotlight-logo",
+        },
+      ];
+      const before = await Promise.all(
+        roles.map((role) => page.locator(role.from).boundingBox()),
+      );
+      await page
+        .locator('[data-focus="hero-details"]')
+        .evaluate((el: HTMLElement) => el.click());
+      await holdTransition(page);
+      const geometry = await page.evaluate((roles) => {
+        const overlay = document.querySelector(".page-motion-overlay")!;
+        const animations = document
+          .getAnimations()
+          .filter(
+            (a) =>
+              a instanceof CSSAnimation &&
+              a.animationName.startsWith("page-motion-"),
+          );
+        animations.forEach((a) => (a.currentTime = 0));
+        const starts = roles.map((role) =>
+          document
+            .querySelector(`.page-motion-old[data-motion-role="${role.role}"]`)!
+            .getBoundingClientRect()
+            .toJSON(),
+        );
+        // Sample just before completion so normal animation-end cleanup cannot
+        // remove the layer between the geometry reads.
+        animations.forEach((a) => (a.currentTime = 239));
+        const ends = roles.map((role) => ({
+          actual: document
+            .querySelector(`.page-motion-new[data-motion-role="${role.role}"]`)!
+            .getBoundingClientRect()
+            .toJSON(),
+          target: document
+            .querySelector(role.to)!
+            .getBoundingClientRect()
+            .toJSON(),
+        }));
+        return {
+          starts,
+          ends,
+          hidden: overlay.getAttribute("aria-hidden"),
+          controls: overlay.querySelectorAll("[data-focus], [id]").length,
+        };
+      }, roles);
+      for (let i = 0; i < roles.length; i++) {
+        for (const axis of ["x", "y", "width", "height"] as const) {
+          expect(geometry.starts[i][axis]).toBeCloseTo(before[i]![axis], 0);
+          expect(geometry.ends[i].actual[axis]).toBeCloseTo(
+            geometry.ends[i].target[axis],
+            0,
+          );
+        }
+      }
+      expect(geometry.hidden).toBe("true");
+      expect(geometry.controls).toBe(0);
+      await releaseTransitions(page);
+      await expect(page.locator('[data-focus="details-play"]')).toBeFocused();
+    });
+  }
+}

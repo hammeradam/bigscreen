@@ -68,9 +68,10 @@ ignored artifacts surviving.
 
 ## Next decision and verification
 
-User decision pending: use ordinary CSS motion on TV while keeping desktop View
-Transitions, use immediate TV navigation, or continue profiling the TV snapshot
-path. No fourth implementation experiment was started.
+User decision received: “just css everywhere”. The
+[CSS replacement plan](../superpowers/plans/2026-12-16-css-page-motion.md)
+replaces View Transitions on TV and desktop. The experiments above remain
+historical measurements of the discarded snapshot path.
 
 - Initial `npm run build:tv -- --no-tests` exited 1 because this worktree lacks
   the local .NET SDK. Retried with the root checkout's SDK and explicit tool paths.

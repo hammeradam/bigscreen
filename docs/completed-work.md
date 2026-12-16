@@ -3,6 +3,63 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## CSS Home/Details motion everywhere — 2026-12-16
+
+Replaces the native View Transitions implementation below following the user's
+“just css everywhere” decision. No `startViewTransition` calls or
+`::view-transition` CSS remain in application source. Routes update synchronously;
+the incoming page fades for 180ms. Matching visible, ready artwork uses CSS
+translate/scale and opacity for 240ms on ordinary decorative clones of the
+composite backdrop and logo. There are at most two artwork pairs; no outgoing
+page or controls are cloned. The header stays live and stationary.
+
+Clones preserve artwork tint variables, strip IDs and remote focus markers, and
+live in a clipped, pointer-transparent, aria-hidden/inert overlay. The real
+artwork keeps its layout geometry while hidden. Animation completion, a new
+navigation, app motion/playback changes, unmount and a one-second safety timeout
+remove the layers and restore artwork. Reduced motion bypasses motion; browsers
+without the native API use the same CSS path. Failed/missing/off-screen artwork
+and other titles keep the page fade. Scroll and focus remain owned by existing
+route memory and focus handling.
+
+A data attribute activates the page fade without changing its class-based scroll
+identifier or letting React's loading-state class updates erase the animation.
+The first browser run exposed this issue: 10/16 passed, with four exact-scroll
+failures and two animation-observation races. Fixed the identifier and observation
+race; the next 16-test run passed. Added four geometry checks; initial versions
+sought to animation completion and lost their layers to legitimate cleanup.
+They now sample both endpoints atomically, just before completion. One overlapping
+rerun was rejected because port 5188 was occupied and disturbed the first run's
+ignored trace output; all final runs were sequential.
+
+Verification in the dedicated transition worktree:
+
+- `npm run check:types`, `npm run lint`, `npm run check:format`: each exited 0
+  after the final test changes.
+- `npm test`: exit 0, 63 files / 359 tests passed.
+- `npm run test:browser -- --config .local/playwright.verify.config.ts tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts`:
+  exit 0, **20 passed (15.3s)**. Covers 1080p/4K, normal/large text, actual
+  shared-artwork start/end bounds, loaded/failed assets, scrolled returns, focus,
+  exact scroll, rapid Back, reduced motion and unavailable/throwing native APIs.
+  The ignored config uses isolated port 5188.
+- `DIRECT_DOTNET='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' TIZEN_CLI=/Users/hammeradam/tizen-studio/tools/ide/bin/tizen SDB_CLI=/Users/hammeradam/tizen-studio/tools/sdb npm run build:tv`:
+  exit 0. Web/phone bundles, **1,129 native HTTP integration checks**, **37 native
+  policy/bounds checks**, native package build, signing, install, launch, startup
+  health and installed-build identity verification passed. Build ID
+  **`5fbf195a5a3a181b`** on QE65S90FATXXH. Source manifest uses parent `f86c6a3`
+  with dirty=true for the pending CSS change; the application source has not
+  changed since that build. Later edits were tests and documentation only.
+  Native tick age 16ms and app heartbeat age 334ms at startup verification.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+
+Build output is ignored in `artifacts/transition-performance/css-tv-build.log`;
+final browser output is `artifacts/transition-performance/css-browser.log`.
+The [plan](superpowers/plans/2026-12-16-css-page-motion.md) supersedes the native
+plan/spec. The [earlier measurements](reviews/2026-12-16-tv-transition-performance.md)
+apply to the discarded native snapshot path. No new frame-rate or latency
+measurement, provider check, or physical smoothness acceptance is claimed.
+User sign-off remains open in backlog #37.
+
 ## Shared Home/Details backdrop-layer and logo transition — 2026-12-16
 
 - [x] Opening the Home hero now shares its visible composite spotlight

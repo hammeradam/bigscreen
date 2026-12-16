@@ -5,24 +5,12 @@ import type { Route } from "./navigation";
 
 type SharedRole = "backdrop" | "title";
 
-const sharedClasses: Record<SharedRole, string> = {
-  backdrop: "vt-shared-backdrop",
-  title: "vt-shared-title",
-};
 const sharedRoles = ["backdrop", "title"] as const;
 
-// Snapshots belong to the browser: no outgoing React tree or duplicate controls.
-// Unsupported TV engines keep the existing immediate navigation path.
+// Only decorative artwork is copied. The route and its controls update immediately;
+// CSS animates ordinary layers without capturing either page as a bitmap.
 export function createPageTransition() {
-  let pending: (() => void) | undefined;
-  let active: ViewTransition | undefined;
-  const clearShared = () => {
-    document
-      .querySelectorAll(".vt-shared-backdrop, .vt-shared-title")
-      .forEach((element) => {
-        element.classList.remove("vt-shared-backdrop", "vt-shared-title");
-      });
-  };
+  let cleanup: (() => void) | undefined;
   const onScreen = (element: Element | null): element is HTMLElement => {
     if (!(element instanceof HTMLElement)) return false;
     if (getComputedStyle(element).visibility === "hidden") return false;
@@ -69,10 +57,8 @@ export function createPageTransition() {
     return loadedImage(image) ? element : null;
   };
   const finish = () => {
-    active?.skipTransition();
-    active = undefined;
-    pending?.();
-    clearShared();
+    cleanup?.();
+    cleanup = undefined;
   };
   const run = (
     from: Route,
@@ -88,7 +74,6 @@ export function createPageTransition() {
     if (
       !enabled ||
       !pair ||
-      typeof document.startViewTransition !== "function" ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       update();
@@ -105,56 +90,112 @@ export function createPageTransition() {
       key && homeMediaKey === key && !(homeScroll && homeScroll.top !== 0)
         ? key
         : undefined;
-    const marked: Partial<Record<SharedRole, Element>> = {};
-    if (sharedKey) {
-      const oldRoot = pageRoot(from.page);
-      for (const role of sharedRoles) {
-        const oldElement = findShared(oldRoot, from.page, role, sharedKey);
-        if (!oldElement || !onScreen(oldElement)) continue;
-        oldElement.classList.add(sharedClasses[role]);
-        marked[role] = oldElement;
-      }
-    }
-    // A second remote command can arrive before the browser invokes update.
-    // Drain that update first, exactly once, so Back sees the real history.
-    const commit = () => {
-      if (pending !== commit) return;
-      pending = undefined;
-      flushSync(update);
-      // Capture the remembered viewport, not a freshly mounted page at zero.
-      // useRouteFocus remains responsible for focus and final restoration.
-      if (to.memory?.scroll) restoreScroll(to.memory.scroll);
-      if (!sharedKey) return;
-      const newRoot = pageRoot(to.page);
-      for (const role of sharedRoles) {
-        const oldElement = marked[role];
-        if (!oldElement) continue;
-        const newElement = findShared(newRoot, to.page, role, sharedKey);
-        if (newElement && onScreen(newElement)) {
-          newElement.classList.add(sharedClasses[role]);
-        } else {
-          oldElement.classList.remove(sharedClasses[role]);
-        }
-      }
+    const oldRoot = pageRoot(from.page);
+    const sources = sharedKey
+      ? sharedRoles.flatMap((role) => {
+          const element = findShared(oldRoot, from.page, role, sharedKey);
+          return onScreen(element)
+            ? [
+                {
+                  role,
+                  rect: element.getBoundingClientRect(),
+                  clone: copyArtwork(element),
+                },
+              ]
+            : [];
+        })
+      : [];
+    flushSync(update);
+    if (to.memory?.scroll) restoreScroll(to.memory.scroll);
+    const root = pageRoot(to.page);
+    if (!root) return;
+    const bounds = root.getBoundingClientRect();
+    const overlay = document.createElement("div");
+    overlay.className = "page-motion-overlay";
+    overlay.setAttribute("aria-hidden", "true");
+    overlay.setAttribute("inert", "");
+    Object.assign(overlay.style, {
+      left: `${bounds.left}px`,
+      top: `${bounds.top}px`,
+      width: `${bounds.width}px`,
+      height: `${bounds.height}px`,
+    });
+    const hidden: HTMLElement[] = [];
+    let completionTarget: HTMLElement = root;
+    const place = (
+      clone: HTMLElement,
+      rect: DOMRect,
+      from: DOMRect,
+      to: DOMRect,
+    ) => {
+      Object.assign(clone.style, {
+        position: "absolute",
+        inset: "auto",
+        left: "0",
+        top: "0",
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+        maxWidth: "none",
+        margin: "0",
+        transformOrigin: "0 0",
+      });
+      clone.style.setProperty(
+        "--motion-from",
+        `translate(${from.left - bounds.left}px, ${from.top - bounds.top}px) scale(${from.width / rect.width}, ${from.height / rect.height})`,
+      );
+      clone.style.setProperty(
+        "--motion-to",
+        `translate(${to.left - bounds.left}px, ${to.top - bounds.top}px) scale(${to.width / rect.width}, ${to.height / rect.height})`,
+      );
     };
-    pending = commit;
-    try {
-      const transition = document.startViewTransition(commit);
-      active = transition;
-      // A hidden document or interrupted capture can reject ready. Navigation
-      // still completes; neither promise failure should become an app error.
-      void transition.ready.catch(() => {});
-      void transition.finished
-        .catch(() => {})
-        .then(() => {
-          if (active !== transition) return;
-          active = undefined;
-          clearShared();
-        });
-    } catch {
-      commit();
-      clearShared();
+    for (const source of sources) {
+      const target = findShared(root, to.page, source.role, sharedKey!);
+      if (!onScreen(target)) continue;
+      const rect = target.getBoundingClientRect();
+      const next = copyArtwork(target);
+      place(source.clone, source.rect, source.rect, rect);
+      place(next, rect, source.rect, rect);
+      source.clone.classList.add("page-motion-art", "page-motion-old");
+      next.classList.add("page-motion-art", "page-motion-new");
+      source.clone.dataset.motionRole = next.dataset.motionRole = source.role;
+      overlay.append(source.clone, next);
+      completionTarget = next;
+      // Opacity preserves layout and remote focus geometry.
+      target.classList.add("page-motion-hidden");
+      hidden.push(target);
     }
+    let timer: ReturnType<typeof setTimeout>;
+    const done = () => {
+      clearTimeout(timer);
+      completionTarget.removeEventListener("animationend", onEnd);
+      root.removeAttribute("data-page-motion");
+      hidden.forEach((element) =>
+        element.classList.remove("page-motion-hidden"),
+      );
+      overlay.remove();
+      if (cleanup === done) cleanup = undefined;
+    };
+    const onEnd = (event: AnimationEvent) => {
+      if (event.target === completionTarget) done();
+    };
+    completionTarget.addEventListener("animationend", onEnd);
+    cleanup = done;
+    root.setAttribute("data-page-motion", "");
+    if (hidden.length) document.body.append(overlay);
+    timer = setTimeout(done, 1000);
   };
   return { run, finish };
+}
+
+function copyArtwork(element: HTMLElement): HTMLElement {
+  const clone = element.cloneNode(true) as HTMLElement;
+  // Clones must never appear in remote navigation, accessibility, or ID queries.
+  for (const node of [clone, ...clone.querySelectorAll<HTMLElement>("*")]) {
+    for (const attribute of ["id", "data-focus", "tabindex", "autofocus"])
+      node.removeAttribute(attribute);
+  }
+  const style = getComputedStyle(element);
+  for (const property of ["--artwork-rgb", "--surface-canvas"])
+    clone.style.setProperty(property, style.getPropertyValue(property));
+  return clone;
 }
