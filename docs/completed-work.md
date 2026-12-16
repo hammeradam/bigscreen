@@ -3,6 +3,31 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## CSS transition main integration — 2026-12-16
+
+Merged `feat/shared-page-transition` through `d113e73` with main's `e0593d2`
+collection-focus fix. The only conflict was simultaneous archive insertions;
+both records were retained. No application conflict or extra source edit.
+
+Verification of the combined tree:
+
+- `npm test`: exit 0, 63 files / 361 tests passed.
+- `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm run build`: each exited 0; build retained the existing large-chunk warning.
+- `npm run test:browser -- --config .local/playwright.transition-merge.config.ts tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts tests/browser/collections.spec.ts`:
+  exit 0, 25 passed (17.3s), including the collection-focus regression and all
+  CSS transition cases. Ignored local config used port 5188.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+
+At the user's request, preserved the uncommitted review notes in the main
+checkout at `.superpowers/sdd/2026-12-16-shared-home-details-transition/`.
+Timing/build/browser logs were preserved in `artifacts/transition-performance/`.
+Moved the active dev server to main using
+`npm run dev -- --port 5187 --strictPort`; Vite reported ready at
+`http://127.0.0.1:5187/`. Remove the merged task worktree and branch after the
+merge commit is confirmed; preserve other worktrees and the pre-existing
+untracked `.worktrees/`. No push or additional TV deployment.
+
 ## Short collection focus below the cast toggle — 2026-12-16
 
 - [x] Fixed Down navigation from the cast toggle skipping a collection shelf
@@ -24,6 +49,109 @@ are historical evidence; physical acceptance remains in the open backlog.
   code. The temporary config used port 5287 and was removed after verification.
 
 No physical TV acceptance or deployment claimed.
+
+## CSS Home/Details motion everywhere — 2026-12-16
+
+Replaces the native View Transitions implementation below following the user's
+“just css everywhere” decision. No `startViewTransition` calls or
+`::view-transition` CSS remain in application source. Routes update synchronously;
+the incoming page fades for 180ms. Matching visible, ready artwork uses CSS
+translate/scale and opacity for 240ms on ordinary decorative clones of the
+composite backdrop and logo. There are at most two artwork pairs; no outgoing
+page or controls are cloned. The header stays live and stationary.
+
+Clones preserve artwork tint variables, strip IDs and remote focus markers, and
+live in a clipped, pointer-transparent, aria-hidden/inert overlay. The real
+artwork keeps its layout geometry while hidden. Animation completion, a new
+navigation, app motion/playback changes, unmount and a one-second safety timeout
+remove the layers and restore artwork. Reduced motion bypasses motion; browsers
+without the native API use the same CSS path. Failed/missing/off-screen artwork
+and other titles keep the page fade. Scroll and focus remain owned by existing
+route memory and focus handling.
+
+A data attribute activates the page fade without changing its class-based scroll
+identifier or letting React's loading-state class updates erase the animation.
+The first browser run exposed this issue: 10/16 passed, with four exact-scroll
+failures and two animation-observation races. Fixed the identifier and observation
+race; the next 16-test run passed. Added four geometry checks; initial versions
+sought to animation completion and lost their layers to legitimate cleanup.
+They now sample both endpoints atomically, just before completion. One overlapping
+rerun was rejected because port 5188 was occupied and disturbed the first run's
+ignored trace output; all final runs were sequential.
+
+Verification in the dedicated transition worktree:
+
+- `npm run check:types`, `npm run lint`, `npm run check:format`: each exited 0
+  after the final test changes.
+- `npm test`: exit 0, 63 files / 359 tests passed.
+- `npm run test:browser -- --config .local/playwright.verify.config.ts tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts`:
+  exit 0, **20 passed (15.3s)**. Covers 1080p/4K, normal/large text, actual
+  shared-artwork start/end bounds, loaded/failed assets, scrolled returns, focus,
+  exact scroll, rapid Back, reduced motion and unavailable/throwing native APIs.
+  The ignored config uses isolated port 5188.
+- `DIRECT_DOTNET='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' TIZEN_CLI=/Users/hammeradam/tizen-studio/tools/ide/bin/tizen SDB_CLI=/Users/hammeradam/tizen-studio/tools/sdb npm run build:tv`:
+  exit 0. Web/phone bundles, **1,129 native HTTP integration checks**, **37 native
+  policy/bounds checks**, native package build, signing, install, launch, startup
+  health and installed-build identity verification passed. Build ID
+  **`5fbf195a5a3a181b`** on QE65S90FATXXH. Source manifest uses parent `f86c6a3`
+  with dirty=true for the pending CSS change; the application source has not
+  changed since that build. Later edits were tests and documentation only.
+  Native tick age 16ms and app heartbeat age 334ms at startup verification.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+
+Build output is ignored in `artifacts/transition-performance/css-tv-build.log`;
+final browser output is `artifacts/transition-performance/css-browser.log`.
+The [plan](superpowers/plans/2026-12-16-css-page-motion.md) supersedes the native
+plan/spec. The [earlier measurements](reviews/2026-12-16-tv-transition-performance.md)
+apply to the discarded native snapshot path. No new frame-rate or latency
+measurement, provider check, or physical smoothness acceptance is claimed.
+User sign-off remains open in backlog #37.
+
+## Shared Home/Details backdrop-layer and logo transition — 2026-12-16
+
+- [x] Opening the Home hero now shares its visible composite spotlight
+  backdrop layer and ready title logo with the matching Details backdrop layer
+  and logo using native view transitions. The backdrop layer wraps the cover
+  image and gradient together (`.hero-visual` on Home, `.detail-background` on
+  Details) so they move as one snapshot; both cover images use `center 42%`
+  focus. Shared groups animate for 240ms with `cubic-bezier(0.2, 0, 0, 1)`
+  while the page crossfade stays 180ms. Sharing requires the Home hero media
+  key to match Details, both old and new elements to exist and be on screen,
+  and both cover images to be loaded (`complete && naturalWidth > 0`); title
+  logos retain their `data-ready` guard. Different-title cards, scrolled Home,
+  scrolled Details returns, missed logos, missing/failed backdrops, remembered
+  non-zero Home scroll and return-to-scrolled-Details (a defensive guard:
+  `open()` always creates a fresh Details route, so `restoreScroll` on Details
+  is currently a no-op) fall back to the current behavior. Transient
+  `.vt-shared-backdrop` / `.vt-shared-title` classes are cleared on finish,
+  transition completion, interruption and catch/fallback. Reduced motion and
+  unsupported or throwing `startViewTransition` keep the existing immediate
+  path, and the header stays live outside the page snapshots.
+- [x] Browser review history: an initial bare-image shared backdrop was
+  rejected because the gradient stayed in the page snapshot and the crops
+  jumped; a title-only revision was approved as better, then superseded by the
+  composite backdrop-layer implementation above.
+- [x] Added browser guard coverage in
+  `tests/browser/shared-page-transition.spec.ts` for composite backdrop + logo
+  forward and reverse moves, a different-title card, scrolled Home open and
+  Back, scrolled Details return, failed logo leaving the backdrop shared,
+  failed Home backdrop leaving only the logo shared, and a Details backdrop
+  failing after Home loaded, plus cleanup assertions in
+  `tests/browser/page-transition.spec.ts` for the same-task open/Back test and
+  bypass modes. Guard tests wait for route focus to settle and scope
+  crossfade-duration checks to `::view-transition` animations so unrelated
+  focus-feedback transitions do not mask the result.
+- [x] Verification used the ignored worktree-local Playwright config
+  `.local/playwright.verify.config.ts` on port 5188 because port 5173 is
+  occupied by an unrelated checkout's dev server and port 5187 hosts the
+  branch dev server; local configs are not committed.
+- [x] Composite-layer focused browser run:
+  `npm run test:browser -- --config .local/playwright.verify.config.ts tests/browser/shared-page-transition.spec.ts tests/browser/page-transition.spec.ts`
+  exited 0 with **16 passed (22.4s)**. `npm run check:types`,
+  `npm run lint`, `npm run check:format`, `git diff --check`, and `npm test`
+  (after final revision) passed; see commit evidence.
+- [x] Physical QE65S90F acceptance remains a user check; it was not marked
+  passed.
 
 ## Details labels and Home footer — 2026-12-16
 

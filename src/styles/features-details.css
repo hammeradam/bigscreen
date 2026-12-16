@@ -42,13 +42,20 @@
   left: 0;
   right: 0;
   height: 67.5vh;
-  background-size: cover;
-  background-position: center top;
+  overflow: hidden;
 }
-.detail-background:after {
-  content: "";
+.detail-backdrop {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+.detail-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background:
     linear-gradient(
       90deg,
@@ -336,7 +343,7 @@
   .credit-grid {
     width: 100%;
   }
-  .detail-background:after {
+  .detail-shade {
     background:
       linear-gradient(
         90deg,
