@@ -107,18 +107,15 @@ export function CastShowcase({ media }: { media: Media }) {
         <div className="cast-toggle">
           <Button
             id="cast-expand"
+            aria-label={expanded ? "Show less" : "Show all cast"}
             aria-expanded={expanded}
             aria-controls={listId}
             onClick={() => setExpanded(!expanded)}
           >
             {expanded ? (
-              <>
-                Show less <ChevronUp aria-hidden="true" />
-              </>
+              <ChevronUp aria-hidden="true" />
             ) : (
-              <>
-                Show all cast <ChevronDown aria-hidden="true" />
-              </>
+              <ChevronDown aria-hidden="true" />
             )}
           </Button>
         </div>

@@ -115,7 +115,15 @@ for (const width of [1920, 900, 390]) {
       name: /Show all cast|Show less/,
     });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await toggle.scrollIntoViewIfNeeded();
+    for (const id of ["details-play", "details-save", "details-watched"]) {
+      await page.locator(`[data-focus="${id}"]`).focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(toggle).toBeFocused();
+      await expect(toggle).toBeInViewport();
+    }
+    await expect(toggle).toHaveText("");
+    await expect(toggle.locator("svg")).toHaveCount(1);
+    await expect(toggle).toHaveCSS("border-radius", "50%");
     for (const largeText of [false, true]) {
       await page
         .locator(".app")
@@ -136,16 +144,17 @@ for (const width of [1920, 900, 390]) {
       expect(second.y + second.height).toBeGreaterThan(frame.y + frame.height);
       const button = (await toggle.boundingBox())!;
       expect(button.x + button.width / 2).toBeCloseTo(width / 2, 0);
+      expect(button.width).toBeCloseTo(button.height, 0);
       await toggle.focus();
       await page.keyboard.press("Enter");
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
-      await expect(toggle).toHaveText("Show less");
+      await expect(toggle).toHaveAccessibleName("Show less");
       await expect(section.getByRole("listitem")).toHaveCount(12);
       await expect(preview).toHaveCSS("mask-image", "none");
       await expect(toggle).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await expect(toggle).toHaveText("Show all cast");
+      await expect(toggle).toHaveAccessibleName("Show all cast");
       await expect(toggle).toBeFocused();
     }
   });

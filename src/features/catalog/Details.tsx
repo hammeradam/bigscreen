@@ -166,7 +166,7 @@ export function Details({
             {details.overview ||
               "A synopsis is not available for this title yet."}
           </p>
-          <div className="actions">
+          <div className="actions" data-focus-down="cast-expand">
             <Button
               id="details-play"
               className="primary"

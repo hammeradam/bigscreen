@@ -3,6 +3,27 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Circular cast toggle and downward focus — 2026-12-16
+
+- [x] Replaced the cast toggle text with a centered arrow in a circular button.
+  The arrow points down to expand and up to collapse, with accessible labels
+  and expanded state preserved.
+- [x] Fixed Down navigation skipping the toggle in favor of horizontally
+  aligned controls below it. The Details actions provide a default downward
+  route to the cast toggle. Individual control routes retain priority, so
+  Browse episodes still navigates directly to the episodes. If there is no
+  cast toggle, normal spatial navigation applies.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`,
+  `npm run build`, `npm test` and `git diff --check` passed (exit 0).
+  Unit tests: 353 passed. Build retained the existing large-chunk warning.
+- [x] `npm run test:browser -- --config playwright.cast.config.ts tests/browser/cast-showcase.spec.ts tests/browser/details-layout.spec.ts`
+  passed all 11 tests (exit 0), including Down from Play, My List and Mark as
+  watched to the toggle at 1920, 900 and 390px, circular icon-only styling,
+  accessible expand/collapse states and existing layout checks. Temporary config
+  reused dev port 5187 and started preview on 4187; removed after verification.
+
+Dev server remains on 5187. No physical TV acceptance or deployment claimed.
+
 ## Expandable cast preview — 2026-12-16
 
 - [x] Cast now starts with one full row and an 80%-height preview of the second

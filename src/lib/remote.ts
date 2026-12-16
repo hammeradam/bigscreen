@@ -77,7 +77,10 @@ export function moveFocus(direction: Direction) {
     elements[0]?.focus();
     return;
   }
-  const preferredId = current.getAttribute(`data-focus-${direction}`);
+  // Sections may provide a default route; a control's own route wins.
+  const preferredId = current
+    .closest(`[data-focus-${direction}]`)
+    ?.getAttribute(`data-focus-${direction}`);
   const preferred = elements.find((el) => el.dataset.focus === preferredId);
   if (preferred) {
     if (preferred !== current) revealFocus(preferred);
