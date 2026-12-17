@@ -742,7 +742,8 @@ public sealed class HostController : IDisposable
                     break;
                 case "MediaPlay":
                 case "MediaPlayPause":
-                    if (providerUrl != null)
+                    // Reloading would invalidate the capture's generation and timeout recovery.
+                    if (providerUrl != null && !streamCaptureEnabled)
                     {
                         var url = providerUrl;
                         Advance(HostMode.ProviderLoading, url);

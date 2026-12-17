@@ -1,6 +1,7 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { createLibraryCommands, libraryKeys } from "../src/data/library";
+import type { storage } from "../src/lib/storage";
 import { catalog } from "./fixtures/catalog";
 import { mediaKey, type Media, type Progress } from "../src/types";
 const clients: QueryClient[] = [];
@@ -25,6 +26,8 @@ function setup() {
     removeProgress: async (key: string) => {
       progress.delete(key);
     },
+    watchEpisodeProgress: vi.fn<typeof storage.watchEpisodeProgress>(),
+    restoreProgressSnapshots: vi.fn<typeof storage.restoreProgressSnapshots>(),
   };
   return { client, saved, progress, repo };
 }

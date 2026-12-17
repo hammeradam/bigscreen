@@ -34,6 +34,8 @@ internal static class StreamHandoffCases
         g.Host.ReportMessage(Sample(g.Host.State.Generation));
         check(g.Host.State.Mode != HostMode.App, "non-opted provider stays in provider mode");
 
+        CheckPlaybackKeys(check, url, Sample);
+
         foreach (bool valid in new[] { false, true })
         {
             var quality = new HostCases.Fixture();
@@ -184,5 +186,55 @@ internal static class StreamHandoffCases
         cinezo.Now += 1000; cinezo.Host.Drain();
         check(!cinezo.Surface.Evaluated.Any(x => x.Contains("cinesphere-stream-cover")), "Cinezo is never covered");
         check(!cinezo.Log.Contains("cover:on"), "Cinezo never shows the native cover");
+    }
+
+    private static void CheckPlaybackKeys(Action<bool, string> check, string captureUrl, Func<long, string> sample)
+    {
+        foreach (var (key, code) in new[] { ("MediaPlay", 415), ("MediaPlayPause", 10252) })
+        {
+            foreach (var mode in new[] { HostMode.ProviderLoading, HostMode.ProviderActive })
+            {
+                var capture = new HostCases.Fixture();
+                capture.Host.OpenProvider(captureUrl, "key-timeout");
+                if (mode == HostMode.ProviderActive)
+                {
+                    capture.Host.PageLoaded(captureUrl);
+                    capture.Host.Drain();
+                    capture.Host.PageLoaded(captureUrl);
+                }
+                long generation = capture.Host.State.Generation;
+                int loads = capture.Log.Count(entry => entry == "load:" + captureUrl);
+                capture.Now += 94999;
+                capture.Host.HandleKey(key, code, true);
+                capture.Host.Drain();
+                check(capture.Host.State.Mode == mode && capture.Host.State.Generation == generation &&
+                    capture.Log.Count(entry => entry == "load:" + captureUrl) == loads, $"{key} preserves the original capture in {mode}");
+                capture.Now += 1;
+                capture.Host.Drain();
+                check(capture.Host.State.Mode == HostMode.App && capture.Log.Last().Contains("streamReturn=1"), $"{key} keeps the original capture deadline in {mode}");
+            }
+
+            var handoff = new HostCases.Fixture();
+            handoff.Host.OpenProvider(captureUrl, "key-handoff");
+            handoff.Host.PageLoaded(captureUrl);
+            long captureGeneration = handoff.Host.State.Generation;
+            handoff.Host.HandleKey(key, code, true);
+            handoff.Host.ReportMessage(sample(captureGeneration));
+            check(handoff.Host.State.Mode == HostMode.App && handoff.Log.Last().Contains("streamReturn=1"), $"{key} preserves a valid stream handoff");
+
+            var provider = new HostCases.Fixture();
+            const string providerUrl = "https://vidsrc.buzz/embed/movie/1";
+            provider.Host.OpenProvider(providerUrl);
+            provider.Host.PageLoaded(providerUrl);
+            long providerGeneration = provider.Host.State.Generation;
+            provider.Host.HandleKey(key, code, true);
+            check(provider.Host.State.Mode == HostMode.ProviderLoading && provider.Host.State.Generation > providerGeneration &&
+                provider.Log.Count(entry => entry == "load:" + providerUrl) == 2, $"{key} reloads ordinary provider playback");
+        }
+
+        var back = new HostCases.Fixture();
+        back.Host.OpenProvider(captureUrl, "key-back");
+        back.Host.HandleKey("Escape", 10009, true);
+        check(back.Host.State.Mode == HostMode.App && back.Log.Last() == "load:" + HostController.ReturnUrl, "Back returns to CineSphere during native capture");
     }
 }

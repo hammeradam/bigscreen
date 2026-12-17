@@ -33,7 +33,6 @@ export function useVideoPlayback({
   const resumeEntry = useRef(initialProgress);
   const resumeRestart = useRef(restart);
   const retryTarget = useRef(resumeAt);
-  const confirmedPosition = useRef<number>();
   const cancelResume = useRef<() => void>();
   const lastSave = useRef(0);
   const callbacks = useLatest({ onProgress, report });
@@ -78,7 +77,7 @@ export function useVideoPlayback({
   }, []);
   const getRecoveryPosition = useCallback(
     () =>
-      confirmedPosition.current ??
+      latest.current?.seconds ??
       retryTarget.current ??
       resumePosition(
         resumeEntry.current,
@@ -173,7 +172,8 @@ export function useVideoPlayback({
       target,
       () => {
         initialized.current = true;
-        confirmedPosition.current = v.currentTime;
+        // Recovery can happen before the first normal playback sample.
+        retryTarget.current = v.currentTime;
         setTime(v.currentTime);
       },
       () => {
@@ -191,6 +191,33 @@ export function useVideoPlayback({
       focusById("player-toggle");
     });
   }, []);
+  const recordProgress = (v: HTMLVideoElement) => {
+    // HLS can report time before resume finishes, and currentTime can expose
+    // an unbuffered seek target. Neither is a position to save or retry from.
+    if (
+      !initialized.current ||
+      v.seeking ||
+      !Number.isFinite(v.duration) ||
+      v.duration <= 0
+    )
+      return;
+    const now = Date.now();
+    latest.current = {
+      key,
+      media,
+      episode,
+      seconds: v.currentTime,
+      duration: v.duration,
+      updatedAt: now,
+      ...(progressProvider
+        ? { provider: progressProvider, positionKnown: true }
+        : {}),
+    };
+    if (now - lastSave.current > 5000) {
+      lastSave.current = now;
+      persist();
+    }
+  };
   const videoProps = {
     onLoadedMetadata: loaded,
     onEmptied: resetResume,
@@ -220,7 +247,7 @@ export function useVideoPlayback({
     onSeeked: () => {
       const v = video.current!;
       if (v.seeking) return;
-      if (initialized.current) confirmedPosition.current = v.currentTime;
+      recordProgress(v);
       setTime(v.currentTime);
       setPendingSeek(undefined);
     },
@@ -235,26 +262,7 @@ export function useVideoPlayback({
             ? undefined
             : current,
         );
-      // HLS can expose duration and emit timeupdate before loadedmetadata.
-      // Do not replace the saved resume point with its startup position.
-      if (!initialized.current || !Number.isFinite(v.duration) || !v.duration)
-        return;
-      if (!v.seeking) confirmedPosition.current = position;
-      latest.current = {
-        key,
-        media,
-        episode,
-        seconds: position,
-        duration: v.duration,
-        updatedAt: Date.now(),
-        ...(progressProvider
-          ? { provider: progressProvider, positionKnown: true }
-          : {}),
-      };
-      if (Date.now() - lastSave.current > 5000) {
-        lastSave.current = Date.now();
-        persist();
-      }
+      recordProgress(v);
     },
   };
   return {

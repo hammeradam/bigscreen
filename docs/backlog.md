@@ -64,6 +64,18 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 40 | Add an A quick watch shelf | S–M | Catalog discovery | User request 2026-12-16; see details below. |
 | 41 | Add a trailer button to movie details | M | Catalog discovery | User request 2026-12-16; see details below. |
 | 42 | Add More from this director shelves | M | Catalog discovery | User request 2026-12-16; see details below. |
+| 43 | Preserve movie source and resume data across watched toggles | S | Library | December 14 review #4. After marking a Vidy movie watched then unwatched, Continue Watching must reopen Vidy at the saved position. |
+| 44 | Keep a saved subtitle until its replacement loads | S | Playback | December 14 review #5. After a timeout or cancellation, reload must restore the previous file. Explicit Off must still clear it. |
+| 45 | Give the playback-finished dialog sole control of focus | S | Playback | December 14 review #6. End playback with subtitles open and check that remote focus stays in the finished dialog after menu cleanup. |
+| 46 | Discard stale phone input when the host revision changes | S | Phone | December 14 review #8. Simulate a reload in the same mode with queued keys, gestures and seeks. None may execute against the new revision. |
+| 47 | Handle failures per command in a phone batch | S | Phone | December 14 review #9. A rejected show update must allow a still-valid Back command to run and report any unsafe commands skipped. |
+| 48 | Confirm phone episode changes after a slow TV response | S | Phone | December 14 review #10. Delay the TV update beyond 500 ms and verify the phone shows the committed state or a bounded retry message. |
+| 49 | Avoid decoding the whole library for every episode in a season | S | Library | December 14 review #11. Read affected keys or decode once. Verify a 24-episode update with 1,000 records and exact Undo. |
+| 50 | Bound relay memory while clients are still reading | M | Playback | December 14 review #12. Include queued response bodies in the limit and measure retained payloads with slow consumers. |
+| 51 | Reject stale packages when signing produces no output | S | Release | December 14 review #13. Leave a prior same-version package in place and verify that a no-output signer fails before deployment. Check the embedded build identity. |
+| 52 | Reject unsupported reminder database versions before writing | S | Reminders | December 14 review #14. Open a newer SQLite fixture and verify its version and schema are unchanged. Test creation and supported migrations separately. |
+| 53 | Wait for Home focus before dispatching the next phone key after Back | S | Phone | Reproduced on `e0593d2` in `phone-commands.spec.ts:149`. With motion enabled, ArrowDown still reaches Details. Verify that Back then Down focuses the first Home movie with and without the crossfade. |
+| 54 | Stabilize the duplicate Save browser test | S | Test reliability | On `e0593d2`, `library-commands.spec.ts:4` sometimes clicks a missing button during the Details transition. Wait for the Save control before issuing both clicks and verify one saved card after reload across repeated runs. |
 
 
 
@@ -668,6 +680,11 @@ Evidence: `sdb devices` exited 0 and listed QE65S90FATXXH connected;
 `X-CineSphere-TV: 1` to `/tv/diagnostics` and `/tv/build` failed with connection
 reset and connection refused respectively, so no live diagnostic snapshot was
 obtained. No physical playback/provider check is claimed passed.
+
+The December 14 review (#7) reproduced playback continuing behind the blocking
+recovery dialog with a local HLS fixture and a simulated 401 response. Ensure a
+fatal error cannot advance buffered playback behind that dialog and that retry
+keeps the last confirmed position. The original TV response source is unknown.
 
 ### 21. OpenSubtitles provider and TV acceptance
 
