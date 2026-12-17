@@ -108,9 +108,10 @@ internal static class VidyHlsRelayCases
         var directory=Path.Combine(Path.GetTempPath(),"vidy-relay-"+Guid.NewGuid());Directory.CreateDirectory(directory);
         try
         {
-            int port=Random.Shared.Next(20000,40000);var fetch=new Handler();using var server=new CineSphere.Direct.RemoteServer(directory,directory,port,"127.0.0.1",vidyRelay:new VidyHlsRelay(handler:fetch));
-            server.Start();
-            using var client=new HttpClient{BaseAddress=new Uri($"http://127.0.0.1:{port}")};
+            Handler fetch = null!;
+            var boundServer = TestServer.Start(port => new CineSphere.Direct.RemoteServer(directory, directory, port, "127.0.0.1", vidyRelay: new VidyHlsRelay(handler: fetch = new Handler())));
+            using var server = boundServer.Server;
+            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{boundServer.Port}") };
             var item=server.VidyRelay.Register(Manifest,Base,"auth");
             check((await client.GetAsync(item.Path)).StatusCode==HttpStatusCode.Forbidden,"Vidy requires trusted TV authorization");
             async Task<HttpResponseMessage> Get(string path,string? origin=null)

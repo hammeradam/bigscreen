@@ -40,11 +40,13 @@ test("focusing a card prefetches its title logo before the details screen opens"
 test("the title box keeps its size while the logo replaces the text", async ({
   page,
 }) => {
+  let releaseLogo!: () => void;
+  const logoReady = new Promise<void>((resolve) => (releaseLogo = resolve));
   await page.route("**/movie/414906/images?**", (route) =>
     route.fulfill(imagesRoute("/batman-logo.png")),
   );
   await page.route("**/w500/batman-logo.png", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await logoReady;
     await route.fulfill(logo);
   });
   await page.goto("/");
@@ -59,6 +61,7 @@ test("the title box keeps its size while the logo replaces the text", async ({
   await expect(artwork).toBeHidden();
   const before = (await facts.boundingBox())!;
 
+  releaseLogo();
   await expect(artwork).toBeVisible();
   await expect(text).toBeHidden();
   const after = (await facts.boundingBox())!;

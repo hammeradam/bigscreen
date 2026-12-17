@@ -1,7 +1,7 @@
 # Home/Details TV transition performance — 2026-12-16
 
 Status: investigation recorded; performance repair and physical acceptance remain
-open in [backlog #37](../backlog.md#37-cinesphere-visual-overhaul). This record
+open in [backlog #36](../backlog.md#36-cinesphere-visual-overhaul). This record
 supplements the [shared-transition plan](../superpowers/plans/2026-12-16-shared-home-details-transition.md).
 
 The user reported slow-motion navigation and clarified that it also occurred

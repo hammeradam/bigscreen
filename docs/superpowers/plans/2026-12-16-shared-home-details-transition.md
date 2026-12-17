@@ -8,7 +8,7 @@
 > route captures and discarded experiments are recorded in the
 > [performance investigation](../../reviews/2026-12-16-tv-transition-performance.md).
 > Next TV motion strategy is awaiting a user decision; open work remains in
-> [backlog #37](../../backlog.md#37-cinesphere-visual-overhaul).
+> [backlog #36](../../backlog.md#36-cinesphere-visual-overhaul).
 
 > **Scope revision 2026-12-16 after browser review:** The bare shared backdrop
 > was first removed, then reintroduced as the complete composite visual layer:

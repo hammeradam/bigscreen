@@ -31,9 +31,8 @@ internal sealed class DirectFixture : IDisposable
         Directory.CreateDirectory(PhoneDirectory);
         File.WriteAllText(Path.Combine(AppDirectory, "index.html"), "<html><head></head><body>fixture</body></html>");
         File.WriteAllText(Path.Combine(PhoneDirectory, "index.html"), "<html></html>");
-        Port = 19000 + Random.Shared.Next(20000);
-        Server = new RemoteServer(AppDirectory, PhoneDirectory, Port, advertiseHost, clock, addresses, responseTimeout, catalog, store, device);
-        Server.Start();
+        (Server, Port) = TestServer.Start(port =>
+            new RemoteServer(AppDirectory, PhoneDirectory, port, advertiseHost, clock, addresses, responseTimeout, catalog, store, device));
         Client = new HttpClient
         {
             BaseAddress = new Uri($"http://127.0.0.1:{Port}"),

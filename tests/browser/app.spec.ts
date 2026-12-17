@@ -201,29 +201,6 @@ test("series exposes real season controls and starter episodes", async ({
     page.getByRole("button", { name: /When You’re Lost in the Darkness/ }),
   ).toBeVisible();
 });
-test("home renders cleanly and captures the implementation", async ({
-  page,
-}) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  await page.route("http://127.0.0.1:4173/", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      headers: {
-        ...response.headers(),
-        "Content-Security-Policy":
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src https:; media-src https: blob:;",
-      },
-    });
-  });
-  await page.goto("http://127.0.0.1:4173/");
-  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
-  await expect(page.locator(".hero h1")).toHaveCSS("font-size", "80px");
-  await page.waitForTimeout(1000);
-  await page.screenshot({ path: "artifacts/cinesphere-home.png" });
-  expect(errors).toEqual([]);
-});
 test("a real video plays, pauses, and saves playback progress in IndexedDB", async ({
   page,
 }) => {

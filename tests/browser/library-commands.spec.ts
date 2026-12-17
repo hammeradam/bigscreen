@@ -6,6 +6,7 @@ test("duplicate Save commands while a transaction commits create one card", asyn
 }) => {
   await page.goto("/");
   await page.locator('[data-focus="hero-details"]').click();
+  await expect(page.locator('[data-focus="details-save"]')).toBeVisible();
   await page.evaluate(() => {
     const original = IDBDatabase.prototype.transaction;
     IDBDatabase.prototype.transaction = function (

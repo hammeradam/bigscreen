@@ -184,7 +184,8 @@ to the episode rail at 1920px and 900px, including after Undo appears.
 - `npm run test:browser -- --grep 'season actions clear|Down reaches the first episode|episode selection and playback failure|Down from the selected season|season watched action' --workers=1`
   exited 0 with six passing cases on the merge result.
 - The first `npm run check` exited 134 when the native HTTP test fixture picked
-  an occupied port. This is tracked in backlog item 33.
+  an occupied port. The follow-up (formerly backlog item 33) was closed by the
+  [2026-12-17 fixture collision checks](../completed-work.md#testing-strategy-runtime-and-reliability--2026-12-17).
 - The `npm run check` rerun exited 0 with eight successful tasks, 349 unit
   tests, 274 TV browser tests, 62 Direct browser tests, 1,126 Direct HTTP checks
   and 37 native policy and bounds checks. Both bundles and all static checks passed.

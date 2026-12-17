@@ -256,6 +256,14 @@ async function isolated() {
         ["build:web", "bundle:phone"],
       ),
     );
+    await check("embedded provider scripts invalidate unit tests", () =>
+      probe(
+        cwd,
+        "native/CineSphere.Direct/res/provider-input.js",
+        ["test"],
+        ["build:web", "bundle:phone"],
+      ),
+    );
     await check("lint configuration invalidates lint", () =>
       probe(cwd, "eslint.config.mjs", ["lint"]),
     );

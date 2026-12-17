@@ -13,6 +13,8 @@ were signed off on 2026-11-04; see the
 [device validation record](reviews/2026-10-30-device-validation.md#outstanding-physical-checks--signed-off-2026-11-04).
 
 Completed implementation evidence is preserved in [completed work](completed-work.md).
+The 2026-12-17 testing pass closed native fixture port collisions and the
+duplicate-Save test race; see [verification evidence](completed-work.md#testing-strategy-runtime-and-reliability--2026-12-17).
 
 ## Order
 
@@ -54,28 +56,27 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 30 | Require actual seek confirmation before accepting playback progress | S | Playback reliability | [Follow-up investigation](reviews/2026-11-25-continue-watching-follow-up.md) |
 | 31 | Validate Vidy overlapping-download repair on the TV | S | Playback reliability | [Implementation evidence](reviews/2026-11-25-vidy-429.md) |
 | 32  | Verify hosted Turbo cache save/restore across two workflow runs | S | CI acceptance | Remote unavailable; local implementation complete 2026-11-23 |
-| 33  | Avoid random port collisions in native HTTP test fixtures | S | Test reliability | Turbo verification 2026-11-23 |
-| 34  | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
-| 35 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding. Identify affected dependency paths and resolve or document each finding. |
-| 36 | Validate playback provider switching, quality, and source recovery on the TV | S | Playback acceptance | [Playback options](completed-work.md#completed-playback-options-popup--2026-12-09) · [Source picker](completed-work.md#completed-playback-source-picker--2026-12-09) |
-| 37 | Implement the CineSphere visual overhaul | L | Design | [Proposed plan](superpowers/plans/2026-12-06-visual-overhaul.md) |
-| 38 | Make cast members selectable and browse their filmographies | M | Catalog discovery | User request 2026-12-16; see details below. |
-| 39 | Add collection progress and a next-unwatched shortcut | S | Catalog discovery | User request 2026-12-16; see details below. |
-| 40 | Add an A quick watch shelf | S–M | Catalog discovery | User request 2026-12-16; see details below. |
-| 41 | Add a trailer button to movie details | M | Catalog discovery | User request 2026-12-16; see details below. |
-| 42 | Add More from this director shelves | M | Catalog discovery | User request 2026-12-16; see details below. |
-| 43 | Preserve movie source and resume data across watched toggles | S | Library | December 14 review #4. After marking a Vidy movie watched then unwatched, Continue Watching must reopen Vidy at the saved position. |
-| 44 | Keep a saved subtitle until its replacement loads | S | Playback | December 14 review #5. After a timeout or cancellation, reload must restore the previous file. Explicit Off must still clear it. |
-| 45 | Give the playback-finished dialog sole control of focus | S | Playback | December 14 review #6. End playback with subtitles open and check that remote focus stays in the finished dialog after menu cleanup. |
-| 46 | Discard stale phone input when the host revision changes | S | Phone | December 14 review #8. Simulate a reload in the same mode with queued keys, gestures and seeks. None may execute against the new revision. |
-| 47 | Handle failures per command in a phone batch | S | Phone | December 14 review #9. A rejected show update must allow a still-valid Back command to run and report any unsafe commands skipped. |
-| 48 | Confirm phone episode changes after a slow TV response | S | Phone | December 14 review #10. Delay the TV update beyond 500 ms and verify the phone shows the committed state or a bounded retry message. |
-| 49 | Avoid decoding the whole library for every episode in a season | S | Library | December 14 review #11. Read affected keys or decode once. Verify a 24-episode update with 1,000 records and exact Undo. |
-| 50 | Bound relay memory while clients are still reading | M | Playback | December 14 review #12. Include queued response bodies in the limit and measure retained payloads with slow consumers. |
-| 51 | Reject stale packages when signing produces no output | S | Release | December 14 review #13. Leave a prior same-version package in place and verify that a no-output signer fails before deployment. Check the embedded build identity. |
-| 52 | Reject unsupported reminder database versions before writing | S | Reminders | December 14 review #14. Open a newer SQLite fixture and verify its version and schema are unchanged. Test creation and supported migrations separately. |
-| 53 | Wait for Home focus before dispatching the next phone key after Back | S | Phone | Reproduced on `e0593d2` in `phone-commands.spec.ts:149`. With motion enabled, ArrowDown still reaches Details. Verify that Back then Down focuses the first Home movie with and without the crossfade. |
-| 54 | Stabilize the duplicate Save browser test | S | Test reliability | On `e0593d2`, `library-commands.spec.ts:4` sometimes clicks a missing button during the Details transition. Wait for the Save control before issuing both clicks and verify one saved card after reload across repeated runs. |
+| 33 | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
+| 34 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding; the 2026-12-17 install reports eight findings (one moderate, five high, two critical). Identify affected dependency paths and resolve or document each finding. |
+| 35 | Validate playback provider switching, quality, and source recovery on the TV | S | Playback acceptance | [Playback options](completed-work.md#completed-playback-options-popup--2026-12-09) · [Source picker](completed-work.md#completed-playback-source-picker--2026-12-09) |
+| 36 | Implement the CineSphere visual overhaul | L | Design | [Proposed plan](superpowers/plans/2026-12-06-visual-overhaul.md) |
+| 37 | Make cast members selectable and browse their filmographies | M | Catalog discovery | User request 2026-12-16; see details below. |
+| 38 | Add collection progress and a next-unwatched shortcut | S | Catalog discovery | User request 2026-12-16; see details below. |
+| 39 | Add an A quick watch shelf | S–M | Catalog discovery | User request 2026-12-16; see details below. |
+| 40 | Add a trailer button to movie details | M | Catalog discovery | User request 2026-12-16; see details below. |
+| 41 | Add More from this director shelves | M | Catalog discovery | User request 2026-12-16; see details below. |
+| 42 | Preserve movie source and resume data across watched toggles | S | Library | December 14 review #4. After marking a Vidy movie watched then unwatched, Continue Watching must reopen Vidy at the saved position. |
+| 43 | Keep a saved subtitle until its replacement loads | S | Playback | December 14 review #5. After a timeout or cancellation, reload must restore the previous file. Explicit Off must still clear it. |
+| 44 | Give the playback-finished dialog sole control of focus | S | Playback | December 14 review #6. End playback with subtitles open and check that remote focus stays in the finished dialog after menu cleanup. |
+| 45 | Discard stale phone input when the host revision changes | S | Phone | December 14 review #8. Simulate a reload in the same mode with queued keys, gestures and seeks. None may execute against the new revision. |
+| 46 | Handle failures per command in a phone batch | S | Phone | December 14 review #9. A rejected show update must allow a still-valid Back command to run and report any unsafe commands skipped. |
+| 47 | Confirm phone episode changes after a slow TV response | S | Phone | December 14 review #10. Delay the TV update beyond 500 ms and verify the phone shows the committed state or a bounded retry message. |
+| 48 | Avoid decoding the whole library for every episode in a season | S | Library | December 14 review #11. Read affected keys or decode once. Verify a 24-episode update with 1,000 records and exact Undo. |
+| 49 | Bound relay memory while clients are still reading | M | Playback | December 14 review #12. Include queued response bodies in the limit and measure retained payloads with slow consumers. |
+| 50 | Reject stale packages when signing produces no output | S | Release | December 14 review #13. Leave a prior same-version package in place and verify that a no-output signer fails before deployment. Check the embedded build identity. |
+| 51 | Reject unsupported reminder database versions before writing | S | Reminders | December 14 review #14. Open a newer SQLite fixture and verify its version and schema are unchanged. Test creation and supported migrations separately. |
+| 52 | Wait for Home focus before dispatching the next phone key after Back | S | Phone | Reproduced on `e0593d2` in `phone-commands.spec.ts:149`. With motion enabled, ArrowDown still reaches Details. Verify that Back then Down focuses the first Home movie with and without the crossfade. |
+| 53 | Investigate intermittent playback browser failures under load | S | Test reliability | The 2026-12-17 baseline had a DASH provider switch at 3s instead of the expected 4s (`audio-tracks.spec.ts`) and a Start Over click timeout (`vidy-resume.spec.ts`). Both passed in two final full runs. Reproduce across repeated loaded runs, distinguish test timing from playback defects, and verify any fix without weakening the resume contract. See the [testing evidence](completed-work.md#testing-strategy-runtime-and-reliability--2026-12-17). |
 
 
 
@@ -960,18 +961,6 @@ and cacheable-task HIT statuses, and passing warm-audit reports in both
 cache verification does not close this hosted acceptance item.
 
 
-### 33. Avoid random port collisions in native HTTP test fixtures
-
-The first Turbo follow-up full check exited 134 in `test:native` with
-`HttpListenerException (48): Address already in use` at `DirectFixture.cs:36`
-during `ProtocolCases.CastCommand`. The fixture picks a random port from
-19000–38999 without reserving/retrying it; local listeners include ports in
-that range. Do not terminate unrelated listeners. Close when fixture startup
-reliably obtains an available port (with coverage for a bind collision), and
-repeated `npm run test:native` runs pass. The exact conflicting port was not
-reported, so no particular listener is established as the cause. This is
-outside the Turbo configuration task; the retry passed without a native-code change.
-
 
 ## Completed Turbo cache follow-up implementation — 2026-11-23
 
@@ -1020,7 +1009,7 @@ Focused review found and resolved missing format-ignore input, unsafe snapshot
 symlinks and incomplete outside-`src` import auditing. No hosted CI or physical
 acceptance is claimed; hosted verification remains #32.
 
-### 34. Story So Far — story companion proposal
+### 33. Story So Far — story companion proposal
 
 2026-11-23: concept recorded at the user's request in the
 [proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md).
@@ -1048,7 +1037,7 @@ Recording complete: proposal and backlog diffs reviewed;
 `git diff --check -- docs/backlog.md docs/superpowers/specs/2026-11-23-story-so-far-proposal.md`
 exited 0. Documentation only; no application tests, builds or device checks run.
 
-### 36. Playback options and source recovery acceptance
+### 35. Playback options and source recovery acceptance
 
 On an authorized TV build, open the top-right playback options with the remote
 and verify focus, scrolling, and Back. Switch to a different provider after
@@ -1063,7 +1052,7 @@ failures are labeled and focus starts on an untried source. Compare the
 resolution reported in Playback options with the rendered video in Auto and
 after a manual selection. Close with explicit TV and provider sign-off.
 
-### 37. CineSphere visual overhaul
+### 36. CineSphere visual overhaul
 
 Plan recorded 2026-12-06. Begin with comparable fixture captures and a visual
 direction review, then implement the overlay, interaction and styling changes
@@ -1145,6 +1134,9 @@ Follow-up discovered during skeleton verification:
   logos or remote episode access; rerun `ui-refinement.spec.ts`,
   `title-logo.spec.ts` and `details-layout.spec.ts`. See the
   [baseline evidence](completed-work.md#catalog-skeleton-loading--2026-12-16).
+  Reproduced again in the 2026-12-17 testing pass: 1154.734375px > 1080px
+  on both the initial source and final test harness. The full check pipeline
+  still fails only this assertion; see [test evidence](completed-work.md#testing-strategy-runtime-and-reliability--2026-12-17).
 
 The [Home and Details crossfade](completed-work.md#home-and-details-crossfade--2026-12-16)
 adds a 180ms native opacity transition, preserves focus and exact scroll, and
@@ -1180,7 +1172,7 @@ Remaining original UI list items
 
 - Personalized shelves with Because You Watched, Recently Added and Top Rated.
 
-### 38. Selectable cast and filmographies
+### 37. Selectable cast and filmographies
 
 Make cast entries focusable and selectable. Retain TMDB person IDs and load a
 person's movie and TV credits, showing a browsable, deduplicated filmography.
@@ -1188,7 +1180,7 @@ Done when selecting an actor opens their titles, selecting a title opens Details
 and Back restores the previous cast focus and scroll. Cover missing credits,
 loading/retry, localization and TV remote navigation.
 
-### 39. Collection progress and next unwatched
+### 38. Collection progress and next unwatched
 
 Show a summary such as “2 of 4 watched” next to the collection name, counting
 all collection entries (including the current film) against local watch history.
@@ -1197,7 +1189,7 @@ explicitly and no playback-availability claims. Done when counts update after
 marking watched/unwatched and the shortcut opens the correct film; handle all
 watched and no released unwatched titles.
 
-### 40. A quick watch shelf
+### 39. A quick watch shelf
 
 Use TMDB Discover runtime/rating filters to offer movies under 90 minutes,
 excluding watched titles using local history. Choose a minimum vote threshold
@@ -1205,7 +1197,7 @@ to avoid ranking titles highly on very few ratings. Done when the shelf has
 clear selection rules, deduplicated results, pagination/empty/retry handling,
 and remote-accessible cards that open Details.
 
-### 41. Movie trailers
+### 40. Movie trailers
 
 Add a trailer action backed by TMDB video metadata, preferring official,
 localized trailers with an English fallback. Hide the action when no supported
@@ -1213,7 +1205,7 @@ trailer exists. Done when selection, unavailable-video errors and return to
 Details work; verify the chosen video host and playback approach on the
 physical TV before claiming device acceptance.
 
-### 42. More from this director
+### 41. More from this director
 
 Retain director person IDs from movie credits and use their directing credits
 to build a shelf such as “More from Denis Villeneuve”. Exclude the current film

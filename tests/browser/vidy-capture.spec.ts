@@ -161,7 +161,9 @@ test("a new loading video cannot capture a playlist from old resource history", 
     }),
   );
   await page.goto("https://www.vidy.st/movie/1");
+  await page.clock.install();
   await page.evaluate((s) => Function("return " + s)()(8), script());
+  await page.clock.fastForward(12000);
   await expect
     .poll(
       () =>

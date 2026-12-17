@@ -22,6 +22,8 @@
     "vite.phone.config.ts",
     "playwright.config.ts",
     "playwright.direct.config.ts",
+    "playwright.production.config.ts",
+    "playwright.benchmark.config.ts",
     "server"
   ]
 }

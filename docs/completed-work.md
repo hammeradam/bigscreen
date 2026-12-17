@@ -3,6 +3,112 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Testing strategy, runtime and reliability — 2026-12-17
+
+- [x] Split development browser checks from production smoke checks. A focused
+  `test:browser` run now starts only Vite; `test:production` builds and verifies
+  the IIFE under the TV CSP, including saved-title persistence after reload.
+  `check:browsers` includes both suites and Direct. Configs forbid `.only` in
+  CI; development/preview ports are configurable and strict.
+- [x] Moved the two catalog measurement cases to explicit `test:benchmark`.
+  Removed the vacuous positive-duration assertion and the unconditional Home
+  screenshot/one-second wait. The benchmark still measures 20/200/1,000 cards
+  at 1080p and 4K. Its cardinality checks now run with that optional command.
+- [x] Default catalog artwork is a local synthetic response. Tests for image
+  colors, loading and failures retain their explicit route overrides. Loading
+  the title logo now waits on an explicit response gate. Provider timeout tests
+  advance browser clocks; playback idle clocks are installed before timers are
+  created. The seek preview allows one animation-frame rounding difference,
+  while the committed seek target remains exact.
+- [x] Added 14 transport cases covering authenticated GET/POST, empty responses,
+  five-second header/body deadlines, caller cancellation, timer/listener cleanup,
+  malformed JSON, event-stream authentication/fallback/body cancellation and
+  session errors. Three temporary faults (late deadline, leaked timer, leaked
+  fallback body) each made the relevant new tests fail. Application code was
+  restored, and all 379 unit tests pass.
+- [x] Embedded native JavaScript now invalidates the unit-test Turbo cache.
+  `check:turbo` includes a regression probe for `provider-input.js` and passes
+  all 24 checks, including byte-identical output restoration.
+- [x] Closed former backlog item 54: duplicate Save waits for the Details Save
+  control before dispatching both commands. The transaction and reload
+  assertions remain intact. Ten repetitions passed, along with ten repetitions
+  each of the logo gate and both provider-deadline tests (40 total).
+- [x] Closed former backlog item 33: all four native integration server setup
+  paths use OS-selected candidate ports with bounded bind retries. Regression
+  checks deliberately occupy a TCP socket and HTTP prefix, prove the existing
+  listeners remain intact, verify the replacement serves HTTP, and exhaust the
+  retry limit. Two consecutive final native runs pass 1,147 HTTP integration
+  checks and 37 policy/bounds checks each. The original November failure was
+  `HttpListenerException (48)` in `DirectFixture` during `ProtocolCases.CastCommand`;
+  its exact conflicting port was not recorded. No unrelated listener was stopped.
+
+The strategy and focused commands are documented in [testing.md](testing.md).
+The scoped testing pass is complete; the remaining layout and intermittent
+playback investigations stay open in the backlog. No production application
+code or dependencies changed. Physical TV and live
+provider acceptance remain open.
+
+Verification commands (exit 0 unless stated):
+
+- `npm run check:types && npm run lint && npm run check:format && npm test`
+  — all static checks passed; 379 tests in 64 unit files passed.
+- `npm run check:turbo` — 24 cache checks passed.
+- `npm run check:turbo -- --warm` — all six cacheable tasks were cache hits.
+- `PLAYWRIGHT_PORT=5299 npm run test:browser -- tests/browser/library-commands.spec.ts tests/browser/title-logo.spec.ts tests/browser/vidy-capture.spec.ts tests/browser/stream-capture-script.spec.ts --workers=4`
+  — 25 passed in 9.0s.
+- `PLAYWRIGHT_PORT=5299 npm run test:browser -- tests/browser/library-commands.spec.ts tests/browser/title-logo.spec.ts tests/browser/vidy-capture.spec.ts tests/browser/stream-capture-script.spec.ts --grep 'duplicate Save|title box|new loading video|hanging subtitle' --repeat-each=10 --workers=4 --fully-parallel --output=test-results/reliability`
+  — 40 passed in 19.6s.
+- `PLAYWRIGHT_PORT=5399 npm run test:browser -- tests/browser/cleaner-viewing.spec.ts --output=test-results/cleaner-targeted --workers=1`
+  — 15 passed in 25.3s.
+- `PLAYWRIGHT_PORT=5299 PLAYWRIGHT_JSON_OUTPUT_NAME=.local/browser-final.json npm run test:browser -- --workers=4 --reporter=list,json`
+  — exit 1: 359 passed, one pre-existing Details layout failure, 159.65s.
+- `PLAYWRIGHT_PREVIEW_PORT=4299 npm run test:production` — one passed in the
+  final run (1.8s), including production navigation and persistence.
+- `PLAYWRIGHT_PORT=5299 npm run test:benchmark` — two passed in 29.9s;
+  both catalog measurement JSON files generated.
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run test:native`
+  — two consecutive final runs passed 1,147 HTTP and 37 policy/bounds checks.
+- `DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run test:direct`
+  — 62 passed after the final fixture update (1.5m).
+
+- `PLAYWRIGHT_PORT=5299 PLAYWRIGHT_PREVIEW_PORT=4299 DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run check -- --summarize`
+  — exit 1: seven of eight tasks passed. Types, lint, formatting, 379 unit
+  tests, both bundles and native checks passed. Browser checks had 359 passes
+  and only the known Details layout failure, using the default six workers.
+  The chained production/Direct stages therefore did not execute in this
+  command; they were run separately.
+
+- `git diff --check` — exit 0 after reviewing the final source and documentation
+  diff. Backlog numbering was checked to be contiguous.
+- `git diff --cached --check` — exit 0 after reviewing the staged changes.
+
+The initial four-worker browser baseline used
+`npm run test:browser -- --config .local/playwright.baseline.config.ts`
+(the ignored config moved the occupied dev port to 5299 and wrote JSON).
+It exited 1: 360 passed, three failed, 214.64s. The final development run took
+159.65s, but this is not a controlled percentage speedup: it excludes the two
+benchmarks and production smoke test, and the baseline included a 30-second
+Start Over click timeout. The unchanged provider deadline scenarios decreased
+from 13.04s/13.02s to 100ms/94ms in the focused run. Unit execution was already
+fast (365 tests initially), so worker isolation was retained.
+
+The remaining browser failure is
+`ui-refinement.spec.ts` → “series without backdrop artwork puts episodes within
+the first screen”, already tracked under the visual overhaul in the backlog.
+Its first episode extends below the 1080px viewport. It remains enabled and
+failing; no layout assertion was removed to turn the gate green. The baseline
+also had intermittent DASH provider-switch timestamp and Start Over click
+failures; both passed in the clean final four-worker run. The intermittent playback checks are recorded in the backlog for a repeated
+under-load investigation; two passing final runs do not establish that they
+are fixed. The separate phone Back/Down follow-up remains open despite passing
+this run.
+
+An intermediate browser run overlapped another run's output directory, causing
+missing trace files. That run was discarded as verification evidence and
+replaced by the clean standalone run above. Native collision checks initially
+exposed HttpListener's separate duplicate-prefix error (400), which the final
+helper handles alongside OS address-in-use errors.
+
 ## Playback fixes main integration — 2026-12-16
 
 Integrated playback fixes from `2505473` with main at `7c751e8`.
@@ -172,7 +278,7 @@ The [plan](superpowers/plans/2026-12-16-css-page-motion.md) supersedes the nativ
 plan/spec. The [earlier measurements](reviews/2026-12-16-tv-transition-performance.md)
 apply to the discarded native snapshot path. No new frame-rate or latency
 measurement, provider check, or physical smoothness acceptance is claimed.
-User sign-off remains open in backlog #37.
+User sign-off remains open in backlog #36.
 
 ## Shared Home/Details backdrop-layer and logo transition — 2026-12-16
 
@@ -401,7 +507,7 @@ Verification in branch `t3/catalog-skeleton-loading`:
   ran `npm run test:browser -- --config .local/playwright.skeleton.config.ts tests/browser/ui-refinement.spec.ts --grep 'series without backdrop artwork' --workers=1 --output=test-results/skeleton-baseline`,
   then restored the exact source patch. The command exited 1 on unmodified base
   source at the identical 1201.734375px bound. The follow-up remains open in
-  backlog item 37; no accepted heading/layout behavior was changed to satisfy
+  backlog item 36; no accepted heading/layout behavior was changed to satisfy
   this unrelated assertion.
 - `git diff --check` and `git diff --cached --check` exited 0 after final review.
 
@@ -416,7 +522,7 @@ Screenshots (ignored artifacts in this worktree; `1x` = 1080p, `2x` = 4K):
 Failure evidence is in `test-results/skeleton/ui-refinement-series-witho-1d467-des-within-the-first-screen/`
 and the matching directory under `test-results/skeleton-baseline/` (screenshot,
 trace and error context). Physical TV/provider acceptance was not performed.
-The original remaining UI items stay open in backlog item 37.
+The original remaining UI items stay open in backlog item 36.
 
 ## Episode number badge clears progress bar — 2026-12-16
 
@@ -699,7 +805,7 @@ The original remaining UI items stay open in backlog item 37.
   Reviewed `git diff --cached` and ran `git diff --cached --check` (exit 0).
 
 No physical TV or provider sign-off. The broader design work stays in
-[backlog item 37](backlog.md#37-cinesphere-visual-overhaul).
+[backlog item 36](backlog.md#36-cinesphere-visual-overhaul).
 
 ## TV Home spotlight and Continue Watching — 2026-12-14
 
@@ -732,7 +838,7 @@ supersedes the shelf overlap and right-aligned poster treatment below.
   Reviewed `git diff --cached` and ran `git diff --cached --check` (exit 0).
 
 No physical install or provider acceptance. The wider work remains in
-[backlog item 37](backlog.md#37-cinesphere-visual-overhaul).
+[backlog item 36](backlog.md#36-cinesphere-visual-overhaul).
 
 ## Completed playback options popup — 2026-12-09
 
@@ -755,7 +861,7 @@ No physical install or provider acceptance. The wider work remains in
   Unit tests passed 349 of 349. The web build reported a bundle-size warning.
 
 Physical TV and live provider acceptance remain in
-[backlog item 36](backlog.md#36-playback-provider-and-quality-popup-acceptance).
+[backlog item 35](backlog.md#35-playback-options-and-source-recovery-acceptance).
 
 ## Completed subtitle popup — 2026-12-09
 
@@ -1364,10 +1470,10 @@ handoff. Choosing VidSrc, VidLink, or Vidy starts the same title or episode at
 the last confirmed position. The user can retry the failed source or return to
 details. The TV host returns a launch-bound failure when capture is rejected,
 times out, or the provider page fails to load. Physical TV and provider
-acceptance remains in [backlog item 36](backlog.md#36-playback-options-and-source-recovery-acceptance).
+acceptance remains in [backlog item 35](backlog.md#35-playback-options-and-source-recovery-acceptance).
 
 - `npm ci` exited 0 with dependency warnings and the six existing audit
-  findings tracked in backlog item 35.
+  findings tracked in the dependency-audit follow-up (now backlog item 34).
 - `npm run lint && npm run check:format && npm test` exited 0 with 348 unit
   tests passed. Type checking and the web and phone builds passed during
   package and Direct browser verification.
@@ -1557,7 +1663,7 @@ Verification in this dedicated worktree:
   skeleton, restoration, browse, focus, title-logo and scroll-navigation checks
   passed. The sole failure is the existing `ui-refinement.spec.ts:229` Details
   first-screen assertion: 1201.734375px > 1080px, unchanged from the baseline
-  documented under backlog #37. No Details layout change was made.
+  documented under backlog #36. No Details layout change was made.
 - `npm run test:browser -- --config .local/playwright.search.config.ts app.spec.ts --grep 'on-screen keyboard searches'`:
   exit 0, 1 passed (keyboard editing and Back hierarchy).
 - The ignored worktree-local Playwright config starts only this checkout's Vite
@@ -1588,7 +1694,7 @@ part of the recent group above the viewport, and Up reveals it again.
 The personalized shelves, existing Home/Details behavior and header were left
 unchanged. No push, PR, merge, deployment, provider or physical-device acceptance
 is claimed. Physical acceptance remains part of the wider visual overhaul; the
-existing loaded Details viewport follow-up remains open in backlog #37.
+existing loaded Details viewport follow-up remains open in backlog #36.
 
 ## Card cover prefetch — 2026-12-16
 

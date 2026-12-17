@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 import { dotnetCommand } from "./scripts/dotnet.mjs";
 const phoneDir = process.env.CINESPHERE_PHONE_DIR ?? "dist-phone";
 export default defineConfig({
+  forbidOnly: Boolean(process.env.CI),
   outputDir: "test-results/direct",
   testDir: "./tests/direct",
   fullyParallel: false,

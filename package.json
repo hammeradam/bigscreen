@@ -12,6 +12,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:browser": "playwright test",
+    "test:production": "playwright test --config playwright.production.config.ts",
+    "test:benchmark": "playwright test --config playwright.benchmark.config.ts",
     "build:direct": "sh scripts/build-direct.sh",
     "build:tv": "sh scripts/build-tv.sh",
     "build:phone": "turbo run bundle:phone",
@@ -28,7 +30,7 @@
     "reminders:check": "node server/reminders/main.ts --check",
     "build:web": "vite build && node scripts/finalize-build.mjs",
     "bundle:phone": "vite build --config vite.phone.config.ts",
-    "check:browsers": "npm run test:browser && npm run test:direct",
+    "check:browsers": "npm run test:browser && npm run test:production && npm run test:direct",
     "check:format:native": "node scripts/check-native-format.mjs",
     "check:turbo": "node scripts/check-turbo.mjs"
   },

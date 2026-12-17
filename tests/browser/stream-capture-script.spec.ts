@@ -318,12 +318,20 @@ test("a failed subtitle fetch still hands off the others", async ({ page }) => {
 });
 
 test("a hanging subtitle fetch cannot block the handoff", async ({ page }) => {
+  await page.clock.install();
+  const translated = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).searchParams.get("lang") === "Português (BR)",
+  );
   await serveProvider(page, menu, (route, language) =>
     language === "English"
       ? new Promise(() => undefined)
       : route.fulfill({ contentType: "text/vtt", body: vtt(language) }),
   );
   await evaluateCapture(page);
+  await page.clock.runFor(500);
+  await (await translated).finished();
+  await page.clock.fastForward(12000);
   await expect
     .poll(async () => last(await captured(page))?.kind, { timeout: 15000 })
     .toBe("stream-capture");

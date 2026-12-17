@@ -3,6 +3,9 @@ import { readFile } from "node:fs/promises";
 import { test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
+  // Install before playback creates its idle timer, so advancing the clock
+  // does not leave an earlier real timer running for three seconds.
+  await page.clock.install();
   const bytes = await readFile("tests/fixtures/flower.mp4");
   await page.route("https://media.test/clean.mp4", (route) => {
     const range = route
@@ -65,7 +68,6 @@ for (const input of [
   test(`volume input ${JSON.stringify(input)} leaves playback controls hidden`, async ({
     page,
   }) => {
-    await page.clock.install();
     await page.clock.fastForward(3100);
     await expect(page.locator(".player-top")).toBeHidden();
     await page.evaluate((input) => {
@@ -92,7 +94,6 @@ for (const input of [
 test("idle controls hide; first OK reveals without pausing, then OK pauses", async ({
   page,
 }) => {
-  await page.clock.install();
   await page.clock.fastForward(3100);
   await expect(page.locator(".player-top")).toBeHidden();
   await expect(page.locator('[data-focus="player-surface"]')).toBeFocused();
@@ -123,7 +124,6 @@ test("idle controls hide; first OK reveals without pausing, then OK pauses", asy
 test("arrows wake without navigation, media pause reveals controls, buffering and errors stay visible", async ({
   page,
 }) => {
-  await page.clock.install();
   await page.clock.fastForward(3100);
   await expect(page.locator(".player-top")).toBeHidden();
   await page.keyboard.press("ArrowRight");
@@ -185,7 +185,6 @@ test("the timeline is focusable and the remote seeks without leaving it", async 
 test("seek controls stay readable and secondary controls stay compact", async ({
   page,
 }) => {
-  await page.clock.install();
   for (const id of ["player-rewind", "player-forward"]) {
     const control = page.locator(`[data-focus="${id}"]`);
     await control.focus();
@@ -252,8 +251,7 @@ test("held seeking previews a cumulative target and commits only on release", as
     video.pause();
     video.currentTime = 100;
   });
-  await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
-  await page.clock.pauseAt(new Date("2026-11-15T12:00:01Z"));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const timeline = page.locator('[data-focus="player-timeline"]');
   const time = () =>
     page
@@ -328,14 +326,15 @@ test("the seek thumb stays at the committed target while the video catches up", 
     v.dispatchEvent(new Event("loadedmetadata"));
     v.dispatchEvent(new Event("timeupdate"));
   });
-  await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
-  await page.clock.pauseAt(new Date("2026-11-15T12:00:01Z"));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const timeline = page.getByRole("slider", { name: "Playback position" });
   const thumb = timeline.locator(".player-thumb");
   await timeline.focus();
   await page.keyboard.down("ArrowRight");
   await page.clock.runFor(1200);
-  await expect(timeline).toHaveAttribute("aria-valuenow", "186");
+  // The last animation frame may precede the release by one frame. Check the
+  // preview's range here; the committed target below remains exact.
+  await expect(timeline).toHaveAttribute("aria-valuenow", /^(185|186|187)$/);
   await video.evaluate((v) => {
     v.dataset.seeking = "true";
   });
@@ -388,8 +387,7 @@ test("dedicated media keys preview smoothly and commit once on release", async (
     video.pause();
     video.currentTime = 100;
   });
-  await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
-  await page.clock.pauseAt(new Date("2026-11-15T12:00:01Z"));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const timeline = page.locator('[data-focus="player-timeline"]');
   const time = () =>
     page.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime);

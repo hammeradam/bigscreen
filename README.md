@@ -185,7 +185,7 @@ npx playwright install chromium
 npm run check
 ```
 
-`check` uses Turborepo to run independent TypeScript, React Hooks/Query lint, formatting, unit tests and web builds concurrently. Native checks finish before the browser suites, which run sequentially to avoid sharing test-output directories or racing .NET builds. It does not sign, install, or contact a TV. Native checks and Direct browser tests use `DOTNET_BIN` when set, then the local `.local/dotnet6/dotnet` SDK if present, otherwise `dotnet` on PATH. CI installs .NET SDK 6.0.428 directly. Individual commands are `check:types`, `lint`, `check:format`, `test`, `test:browser`, `test:direct`, and `test:native`. Release-only commands (`build:tv`, `release:manifest`, `release:check`, `release:verify`) are never part of `check`.
+`check` uses Turborepo to run independent TypeScript, React Hooks/Query lint, formatting, unit tests and web builds concurrently. Native checks finish before the browser suites, which run sequentially to avoid sharing test-output directories or racing .NET builds. It does not sign, install, or contact a TV. Native checks and Direct browser tests use `DOTNET_BIN` when set, then the local `.local/dotnet6/dotnet` SDK if present, otherwise `dotnet` on PATH. CI installs .NET SDK 6.0.428 directly. Individual commands are `check:types`, `lint`, `check:format`, `test`, `test:browser`, `test:production`, `test:direct`, and `test:native`. Release-only commands (`build:tv`, `release:manifest`, `release:check`, `release:verify`) are never part of `check`.
 
 Turborepo is integrated as a single-package workspace; npm and the source layout
 stay the same. `npm run build` runs type checking alongside the cached TV bundle
@@ -230,7 +230,7 @@ pass. Local verification does not establish hosted cache reuse.
 
 See [Turbo's single-package guide](https://turborepo.dev/docs/guides/single-package-workspaces).
 
-Unit checks cover directional navigation, media URL validation and IndexedDB persistence. Browser checks cover remote navigation, list persistence after reload, search, modal containment, settings, mocked authenticated TMDB access, episodes and playback/progress using a local CC0 MP4 fixture. The browser suite uses isolated storage and no real TMDB credentials. It also verifies the production IIFE and cancellation of the next-episode countdown.
+Unit checks cover directional navigation, media URL validation and IndexedDB persistence. Browser checks cover remote navigation, list persistence after reload, search, modal containment, settings, mocked authenticated TMDB access, episodes and playback/progress using a local CC0 MP4 fixture. The browser suite uses isolated storage and no real TMDB credentials. Production smoke checks verify the built IIFE and CSP separately; development browser checks include cancellation of the next-episode countdown. See [the testing strategy](docs/testing.md) for focused commands, fixture rules, worktree ports and the optional catalog benchmark.
 
 ## Project map
 
@@ -281,8 +281,8 @@ SDK resolution is `DIRECT_DOTNET`, then `.local/dotnet6/dotnet`, then `dotnet` o
 `build:direct` never signs for a device or contacts a TV; `build:tv` retains its
 signing and default deployment behavior. Use `--no-sign` for a development package.
 
-Browser checks write to `test-results/browser`; Direct checks write to
-`test-results/direct`. Local server reuse is off by default; set
+Browser checks write to `test-results/browser`; production smoke checks to
+`test-results/production`; Direct checks to `test-results/direct`. Local server reuse is off by default; set
 `PLAYWRIGHT_REUSE_SERVER=1` only when intentionally testing an existing dev server.
 The resume regression cases now run as ordinary tests. Physical acceptance and
 the remaining seek confirmation work are tracked in the [backlog](docs/backlog.md).

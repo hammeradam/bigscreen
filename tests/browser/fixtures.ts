@@ -48,6 +48,15 @@ const raw = (m: (typeof catalog)[number]) => ({
 });
 export const test = base.extend({
   page: async ({ page }, use) => {
+    // Keep ordinary UI checks independent of the public image CDN. Tests of
+    // image colors, loading and failures register their own route afterward.
+    await page.route("https://image.tmdb.org/**", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><path fill="#303030" d="M0 0h320v180H0z"/></svg>',
+      }),
+    );
     // Seed only new profiles; reloads and disconnects retain their real state.
     await page.addInitScript(() => {
       const request = indexedDB.open("cinesphere", 1);

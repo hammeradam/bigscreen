@@ -46,10 +46,10 @@ static class DashRelayCases
         var directory = Path.Combine(Path.GetTempPath(), "dash-relay-" + Guid.NewGuid()); Directory.CreateDirectory(directory);
         try
         {
-            int port = Random.Shared.Next(20000,40000);
-            var fetch = new Fetch();
-            using var server = new RemoteServer(directory, directory, port, "127.0.0.1", () => now, streamRelay: new DashRelay(() => now,fetch));
-            server.Start(); using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+            Fetch fetch = null!;
+            var boundServer = TestServer.Start(port => new RemoteServer(directory, directory, port, "127.0.0.1", () => now, streamRelay: new DashRelay(() => now, fetch = new Fetch())));
+            using var server = boundServer.Server;
+            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{boundServer.Port}") };
             var item = server.StreamRelay.Register(Xml, Base, "launch");
             check((await client.GetAsync(item.Path)).StatusCode == HttpStatusCode.Forbidden, "DASH route requires trusted TV source");
             async Task<HttpResponseMessage> Get(string path, string? origin = null)

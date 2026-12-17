@@ -12,10 +12,10 @@ if (args.FirstOrDefault() == "--serve")
 var directory = Path.Combine(Path.GetTempPath(), "direct-tests-" + Guid.NewGuid());
 Directory.CreateDirectory(directory); File.WriteAllText(Path.Combine(directory, "index.html"), "<html><head></head><body>fixture</body></html>");
 File.WriteAllText(Path.Combine(directory, "build-manifest.json"), "{\"schema\":1,\"edition\":\"direct\",\"buildId\":\"test-build\",\"commit\":\"test-commit\",\"dirty\":false,\"sourceDigest\":\"s\",\"bundleDigest\":\"b\",\"phoneDigest\":\"p\",\"nativeDigest\":\"n\"}");
-var port = 19000 + Random.Shared.Next(20000);
 var now = DateTimeOffset.UtcNow;
-using var server = new RemoteServer(directory, directory, port, "127.0.0.1", () => now);
-server.Start();
+var started = TestServer.Start(port => new RemoteServer(directory, directory, port, "127.0.0.1", () => now));
+using var server = started.Server;
+var port = started.Port;
 using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
 int checks = 0;
 void Check(bool ok, string label) { if (!ok) throw new Exception(label); checks++; }
@@ -37,6 +37,7 @@ async Task<HttpResponseMessage> Send(string path, object? body = null, string? t
 async Task<JsonElement> Json(HttpResponseMessage response) { Check(response.IsSuccessStatusCode, "HTTP success: " + await response.Content.ReadAsStringAsync()); return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone(); }
 try
 {
+    await TestServerCases.Run(Check);
     LoadingShapeCases.Run(Check);
     await PlaybackDiagnosticsCases.Run(Check);
     await ShowReminderCases.Run(Check);
