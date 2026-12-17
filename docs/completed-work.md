@@ -5,6 +5,15 @@ are historical evidence; physical acceptance remains in the open backlog.
 
 ## Testing branch main integration — 2026-12-17
 
+A concurrent main update `945ee6d` (noninteractive header logo) arrived after
+full verification. It merged cleanly. Follow-up verification:
+
+- [x] `PLAYWRIGHT_PORT=5299 npm run test:browser -- tests/browser/ui-refinement.spec.ts tests/browser/page-transition.spec.ts tests/browser/shared-page-transition.spec.ts --workers=4`
+  exited 0: all 35 passed in 16.3s.
+- [x] `npm run check:types && npm run lint && npm run check:format && git diff --check`
+  exited 0. `git diff --cached --check` exited 0 before committing.
+
+
 Integrated testing work through `11276ff` with main at `4f147be`, preserving
 both additions to this archive. Application changes merged without conflicts.
 The task worktree and merged local branch are scheduled for removal after
@@ -1945,3 +1954,22 @@ combining application changes from another branch. All three prefetch commits
 The 362 unit tests and 43 browser checks recorded above apply to this same
 application tree. This entry adds documentation only. No deployment or push
 was requested.
+
+
+## Static header logo — 2026-12-17
+
+- [x] Removed the redundant Home button around the header brand. The logo is
+  static, cannot receive keyboard/remote focus, and retains its left alignment.
+  The existing Home navigation button remains the Home action.
+- [x] Updated the existing header checks to verify visible, nonfocusable branding
+  at 1080p and 4K while checking the remaining controls' focus rings.
+- [x] `npm run check:types`: exit 0.
+- [x] `npm run lint`: exit 0.
+- [x] `npm run check:format`: exit 0; all matched files use Prettier style.
+- [x] `npm run test:browser -- ui-refinement.spec.ts --grep 'header'`:
+  exit 0, 4 passed. Playwright also built the web app through its configured
+  server startup.
+- [x] Reviewed the final and staged diffs; `git diff --check` and
+  `git diff --cached --check`: exit 0 before commit.
+
+No physical TV acceptance or deployment is claimed.

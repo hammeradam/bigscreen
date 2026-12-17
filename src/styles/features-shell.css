@@ -11,11 +11,8 @@
   background: #090f16;
   border-bottom: var(--border-thin) solid #ffffff08;
 }
-.brand-button {
+.topbar > .brand {
   justify-self: start;
-  padding: 0;
-  border: 0;
-  background: none;
 }
 .brand {
   display: inline-flex;

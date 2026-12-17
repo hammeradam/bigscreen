@@ -573,14 +573,7 @@ export default function App() {
       {!client.live && <PhoneConnectButton />}
       {client.live && !playback && !embedded && (
         <header className="topbar">
-          <button
-            className="brand-button"
-            data-focus="brand-home"
-            onClick={() => tab("home")}
-            aria-label="CineSphere home"
-          >
-            <Brand />
-          </button>
+          <Brand />
           <nav aria-label="Main navigation">
             {(
               [
