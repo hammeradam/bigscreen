@@ -1124,19 +1124,10 @@ reserves artwork and captions while Home, Browse, Search and episodes load.
 Delayed-response, focus and error recovery checks passed at 1080p and 4K.
 Physical TV acceptance remains part of the wider overhaul.
 
-Follow-up discovered during skeleton verification:
-
-- Reconcile the loaded Details first-screen layout with the reserved title-logo
-  box. `ui-refinement.spec.ts` → “series without backdrop artwork puts episodes
-  within the first screen” fails identically on base `b6c3a77` and the skeleton
-  patch: the first episode card ends at 1201.73px in a 1080px viewport. Done when
-  the intended loaded layout and this assertion agree without regressing title
-  logos or remote episode access; rerun `ui-refinement.spec.ts`,
-  `title-logo.spec.ts` and `details-layout.spec.ts`. See the
-  [baseline evidence](completed-work.md#catalog-skeleton-loading--2026-12-16).
-  Reproduced again in the 2026-12-17 testing pass: 1154.734375px > 1080px
-  on both the initial source and final test harness. The full check pipeline
-  still fails only this assertion; see [test evidence](completed-work.md#testing-strategy-runtime-and-reliability--2026-12-17).
+The loaded Details first-screen follow-up was repaired on 2026-12-17 by
+compacting the title/logo reservation on pages without backdrops. Both 1080p
+and 4K checks and the full pipeline pass; see the
+[repair evidence](completed-work.md#details-first-screen-layout-repair--2026-12-17).
 
 The [Home and Details crossfade](completed-work.md#home-and-details-crossfade--2026-12-16)
 adds a 180ms native opacity transition, preserves focus and exact scroll, and

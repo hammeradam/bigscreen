@@ -80,6 +80,14 @@
 .no-backdrop .detail-hero {
   min-height: 0;
 }
+/* Without a backdrop, keep the title slot compact so episodes remain visible.
+   Reserve the same height for text and logos to avoid a loading layout shift. */
+.no-backdrop .spotlight-title {
+  min-height: 3.75rem;
+}
+.no-backdrop .spotlight-logo {
+  height: 3.75rem;
+}
 .detail-hero h1 {
   max-width: 60%;
   font-size: var(--font-detail);

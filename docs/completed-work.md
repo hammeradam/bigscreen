@@ -3,6 +3,34 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Details first-screen layout repair — 2026-12-17
+
+- [x] Reproduced the enabled browser regression before editing: the first
+  episode ended at 1154.734375px in a 1080px viewport. Layout instrumentation
+  showed a 180px title reservation on a page without backdrop artwork.
+- [x] Reduced the no-backdrop title reservation and logo height together to
+  3.75rem. This frees 90px at 1080p while keeping the title box stable when a
+  logo loads. Long text can still expand naturally. Backdrop pages retain
+  their existing title geometry.
+- [x] Extended the first-screen regression to 1080p and 4K. The existing logo
+  loading test continues to verify stable metadata position.
+- [x] `PLAYWRIGHT_PORT=5299 npm run test:browser -- tests/browser/ui-refinement.spec.ts tests/browser/title-logo.spec.ts tests/browser/details-layout.spec.ts --workers=4`
+  exited 0: all 23 targeted checks passed in 15.0s (before the additional 4K
+  case was added). The original assertion failed in the pre-fix probe.
+
+- [x] `PLAYWRIGHT_PORT=5299 PLAYWRIGHT_PREVIEW_PORT=4299 DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run check -- --summarize`
+  exited 0: all eight tasks successful in 4m36.719s. Type checking, lint,
+  formatting, 379 unit tests, 1,147 native HTTP checks, 37 policy/bounds checks,
+  361 browser tests, one production smoke check and 62 Direct checks passed.
+  Both first-screen resolutions passed. Web and phone bundles built/restored
+  successfully.
+- [x] `git diff --check` and `git diff --cached --check` exited 0 after final
+  review.
+
+The loaded Details layout follow-up is closed. Physical TV acceptance remains
+open. The earlier red-pipeline testing record below is historical; this run
+supersedes its failure status.
+
 ## Testing strategy, runtime and reliability — 2026-12-17
 
 - [x] Split development browser checks from production smoke checks. A focused

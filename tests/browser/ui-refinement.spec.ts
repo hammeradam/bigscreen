@@ -226,21 +226,24 @@ test("series season selection exposes its current state", async ({ page }) => {
   await expect(second).toHaveAttribute("aria-pressed", "true");
 });
 
-test("series without backdrop artwork puts episodes within the first screen", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "TV Shows", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Details for The Last of Us", exact: true })
-    .click();
-  const episode = page.locator(".episode-card").first();
-  await expect(episode).toBeVisible();
-  const bounds = await episode.boundingBox();
-  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(
-    page.viewportSize()!.height,
-  );
-});
+for (const scale of [1, 2]) {
+  test(`series without backdrop artwork puts episodes within the first screen at ${scale}×`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920 * scale, height: 1080 * scale });
+    await page.goto("/");
+    await page.getByRole("button", { name: "TV Shows", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Details for The Last of Us", exact: true })
+      .click();
+    const episode = page.locator(".episode-card").first();
+    await expect(episode).toBeVisible();
+    const bounds = await episode.boundingBox();
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(
+      page.viewportSize()!.height,
+    );
+  });
+}
 
 test("catalog recovery reserves space for the remote keyboard", async ({
   page,
