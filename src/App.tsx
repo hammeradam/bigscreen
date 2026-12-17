@@ -51,6 +51,7 @@ import { PlaybackSetup } from "./features/playback/PlaybackSetup";
 import { Browse } from "./features/catalog/Browse";
 import { Details } from "./features/catalog/Details";
 import { Search } from "./features/catalog/Search";
+import { DeveloperMenu } from "./features/settings/DeveloperMenu";
 import { Settings } from "./features/settings/Settings";
 import { Player } from "./features/playback/Player";
 import { HomePage } from "./features/home/HomePage";
@@ -87,6 +88,7 @@ export default function App() {
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
+  const [developerOpen, setDeveloperOpen] = useState(false);
   const report = useCallback((message: string) => setError(message), []);
   const followsQuery = useQuery({
     queryKey: ["library", "show-follows"],
@@ -142,12 +144,16 @@ export default function App() {
     onboardingStarted,
     tabRevision,
     navigate,
-    back,
+    back: navigationBack,
     selectTab,
     rememberDetails,
     setOnboardingStarted,
     clearExit,
   } = useNavigation(navigation);
+  const back = useCallback(() => {
+    if (developerOpen) setDeveloperOpen(false);
+    else navigationBack();
+  }, [developerOpen, navigationBack]);
   const tab = selectTab;
   const navigationGeneration = useCallback(
     () => navigation.store.state.generation,
@@ -385,9 +391,20 @@ export default function App() {
     ? (homeResult.error?.message ?? "")
     : "";
   useEffect(() => {
-    if (preferences.reducedMotion || session.kind !== "idle" || !client.live)
+    if (
+      preferences.reducedMotion ||
+      preferences.pageTransitions === false ||
+      session.kind !== "idle" ||
+      !client.live
+    )
       pageTransition.finish();
-  }, [preferences.reducedMotion, session.kind, client.live, pageTransition]);
+  }, [
+    preferences.reducedMotion,
+    preferences.pageTransitions,
+    session.kind,
+    client.live,
+    pageTransition,
+  ]);
   const homeLoading = route.page === "home" && loading;
   const hero = home.movies[0] ?? home.tv[0];
   const viewMemory = useMemo<ViewMemory>(
@@ -404,6 +421,7 @@ export default function App() {
         ready &&
           client.live &&
           !preferences.reducedMotion &&
+          preferences.pageTransitions !== false &&
           session.kind === "idle" &&
           !exit,
         hero ? mediaKey(hero) : undefined,
@@ -460,6 +478,10 @@ export default function App() {
     viewMemory,
   });
   useGlobalKeys(back);
+  useEffect(() => {
+    if (!preferences.developerButton || session.kind !== "idle" || exit)
+      setDeveloperOpen(false);
+  }, [preferences.developerButton, session.kind, exit]);
   const open = (media: Media) => navigate({ page: "details", media });
   const toggleSaved = async (media: Media) => {
     try {
@@ -533,8 +555,21 @@ export default function App() {
     );
   return (
     <div
-      className={`app ${preferences.largeText ? "large-text" : ""} ${preferences.reducedMotion ? "reduce-motion" : ""}`}
+      className={`app ${preferences.developerButton && preferences.focusTargets ? "debug-focus-targets" : ""} ${preferences.developerButton && preferences.layoutBounds ? "debug-layout-bounds" : ""} ${preferences.backgroundTint === false ? "tint-disabled" : ""} ${preferences.largeText ? "large-text" : ""} ${preferences.reducedMotion ? "reduce-motion" : ""}`}
     >
+      {preferences.developerButton &&
+        !playback &&
+        !embedded &&
+        !exit &&
+        session.kind === "idle" && (
+          <DeveloperMenu
+            preferences={preferences}
+            save={savePreferences}
+            open={developerOpen}
+            setOpen={setDeveloperOpen}
+            page={route.page}
+          />
+        )}
       {!client.live && <PhoneConnectButton />}
       {client.live && !playback && !embedded && (
         <header className="topbar">

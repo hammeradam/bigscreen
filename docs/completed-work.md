@@ -3,6 +3,20 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Testing branch main integration — 2026-12-17
+
+Integrated testing work through `11276ff` with main at `4f147be`, preserving
+both additions to this archive. Application changes merged without conflicts.
+The task worktree and merged local branch are scheduled for removal after
+main fast-forwards to this integration commit and clean status/ancestry checks.
+
+- [x] `PLAYWRIGHT_PORT=5299 PLAYWRIGHT_PREVIEW_PORT=4299 DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run check -- --summarize`
+  exited 0: eight successful tasks in 4m33.419s. Types, lint, formatting,
+  379 unit tests, 1,147 native HTTP checks, 37 policy/bounds checks,
+  365 browser tests, one production smoke check and 62 Direct checks passed.
+- [x] `git diff --check` and `git diff --cached --check` exited 0 after reviewing
+  the combined changes. No physical TV or provider acceptance is claimed.
+
 ## Details first-screen layout repair — 2026-12-17
 
 - [x] Reproduced the enabled browser regression before editing: the first
@@ -136,6 +150,122 @@ missing trace files. That run was discarded as verification evidence and
 replaced by the clean standalone run above. Native collision checks initially
 exposed HttpListener's separate duplicate-prefix error (400), which the final
 helper handles alongside OS address-in-use errors.
+## Developer controls main integration — 2026-12-17
+
+Integrated developer-menu work through `4f651a6` with main at `1405730`.
+The only conflict was simultaneous archive additions; both records were retained.
+Application code merged without conflicts. The merged task worktree and local
+branch are scheduled for removal immediately after main fast-forwards to this
+integration commit, with clean status and merged ancestry checked first.
+
+- [x] `npm run check:types && npm run lint && npm run check:format && npm test && npm run build`
+  exited 0; all 365 tests in 64 files passed. Build retained the existing
+  large-chunk warning.
+- [x] `npm run test:browser -- --config .local/playwright.developer.config.ts tests/browser/developer-menu.spec.ts tests/browser/artwork-color.spec.ts tests/browser/page-transition.spec.ts tests/browser/shared-page-transition.spec.ts tests/browser/vidy-resume.spec.ts`
+  exited 0; all 40 passed (58.5s). Covers the developer popover and controls,
+  artwork tint, transitions and playback resume with main's fixes included.
+  Ignored local configuration used ports 5273/4273.
+- [x] `git diff --check` and `git diff --cached --check` exited 0.
+
+No push, TV deployment or physical acceptance claimed.
+
+## Expanded developer controls — 2026-12-17
+
+- [x] Added an expandable More controls section with persistent Focus targets
+  and Layout bounds switches. Green outlines show remote targets, gold marks
+  current focus and purple outlines show page/section boundaries. Overlays only
+  apply while developer tools are enabled.
+- [x] Added a persistent Page transitions switch independent of Reduce motion.
+  Turning it off bypasses Home/Details animation and finishes existing motion;
+  Reduce motion still takes precedence.
+- [x] Added Refresh catalog to invalidate catalog queries and refetch active
+  ones, with busy/success/failure feedback. Kept saved titles and history intact.
+- [x] Added Reset appearance for tint, motion, text size, transitions and debug
+  overlays, preserving connection, playback and developer-button enablement.
+- [x] Added Copy diagnostics using a freshly sampled, bounded summary; clipboard
+  failure leaves the visible diagnostic data available with an explanatory status.
+  No tokens, stream URLs, query keys or account information are included.
+
+Verification:
+
+- `npm run check:types`, `npm run lint`, `npm run check:format`: each exit 0.
+- `npm test`: exit 0, 64 files / 362 tests passed, including damaged preference
+  fallback checks for the three new switches.
+- `npm run test:browser -- --config .local/playwright.developer.config.ts tests/browser/developer-menu.spec.ts tests/browser/artwork-color.spec.ts`:
+  exit 0, all 7 passed. Added 1080p/4K coverage for actual outline effects,
+  persistence, absence of page-motion mutations while transitions are disabled,
+  actual catalog requests and refresh failure, reset, copied diagnostic contents
+  and clipboard failure. Existing placement, tint and dismissal checks pass.
+  Ignored local configuration runs on ports 5273/4273 and ran `npm run build`
+  successfully before starting the preview server.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+
+Physical TV acceptance remains under the existing visual-overhaul backlog.
+
+## Developer popover refinement — 2026-12-17
+
+Supersedes the original developer menu's centered modal and configurable corner.
+
+- [x] Centered the floating icon by overriding the shared button SVG margin;
+  reduced the button to 3rem and fixed it to the bottom right. Removed the
+  corner selector and preference; old persisted corner values are ignored.
+- [x] Replaced the modal/scrim with a compact, anchored popover. Diagnostics
+  expand on demand. Outside click, trigger toggle, Close and Back dismiss it;
+  directional focus, Tab wrapping and focus return remain supported.
+- [x] Added a reusable Switch component using the existing toggle styling,
+  with `role="switch"`, `aria-checked`, and associated label/description. Used
+  it for developer-button enablement and all three developer appearance controls.
+
+Verification:
+
+- `npm run check:types`, `npm run lint`, `npm run check:format`: each exit 0.
+- `npm test`: exit 0, 64 files / 362 tests passed.
+- `npm run test:browser -- --config .local/playwright.developer.config.ts tests/browser/developer-menu.spec.ts tests/browser/artwork-color.spec.ts`:
+  exit 0, all 5 passed. 1080p/4K checks assert the icon is centered within 1px,
+  popover sits above and aligns with the button, no modal scrim/corner controls
+  remain, switches persist, diagnostics expand, and dismissal/focus paths work.
+  Ignored local config uses isolated ports 5273/4273 and successfully runs
+  `npm run build` before starting the preview server.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+- Development server remains on port 5173 from this worktree; HTTP check returned
+  200. No physical TV deployment or acceptance claimed.
+
+## Floating developer menu — 2026-12-16
+
+- [x] Added Settings → Developer tools with an opt-in floating button and
+  bottom-left/bottom-right position. Preferences survive reload and malformed
+  stored values fall back safely. Covered by the browser and storage checks below.
+- [x] Added a developer dialog with persistent Background tint, Reduce motion,
+  and Larger interface text toggles. Tint changes both Home and Details to the
+  neutral canvas and restores artwork colors when re-enabled. Kept the button
+  out of playback and playback dialogs. Shared dialog styling, directional
+  focus scope, Tab wrapping, Back dismissal and focus return are retained.
+- [x] Added refreshable diagnostics: host, page, viewport/pixel ratio, browser
+  connectivity, language, playback provider and catalog cache/fetch/error counts.
+  Diagnostics expose no credentials or provider stream URLs.
+
+Verification:
+
+- `npm run check:types`: exit 0.
+- `npm run lint`: exit 0.
+- `npm run check:format`: exit 0, all matched files formatted. An initial run
+  flagged the temporary browser config; it was formatted before the passing run.
+- `npm test`: exit 0, 64 files / 362 tests passed, including damaged developer
+  preference fallback coverage.
+- `npm run test:browser -- --config playwright.developer.config.ts tests/browser/developer-menu.spec.ts tests/browser/artwork-color.spec.ts`:
+  exit 0, all 5 passed. Covered opt-in/default-off, both corners, tint on Home
+  and Details, persistence/reload, accessibility settings, diagnostics, Tab and
+  directional scope, Escape, Close and focus return at 1920×1080 and 3840×2160.
+  Temporary config overrode development/preview ports to 5273/4273 because
+  the normal port 5173 was occupied. Its web server also ran `npm run build`
+  successfully. The temporary config was removed after verification.
+- Initial `npm run test:browser -- tests/browser/developer-menu.spec.ts tests/browser/artwork-color.spec.ts`
+  could not start because port 5173 was in use; the isolated-port run above
+  resolved this without touching the other session.
+- `git diff --check` and `git diff --cached --check`: exit 0.
+
+No TV deployment or physical acceptance claimed. Physical checks remain in
+[the visual-overhaul backlog](backlog.md#36-cinesphere-visual-overhaul).
 
 ## Playback fixes main integration — 2026-12-16
 

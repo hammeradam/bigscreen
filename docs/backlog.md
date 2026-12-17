@@ -1159,6 +1159,13 @@ Done when the chosen strategy passes navigation/focus/scroll checks and the user
 explicitly signs off on the TV's motion. The previous installation is not
 physical acceptance.
 
+The [floating developer popover](completed-work.md#developer-popover-refinement--2026-12-17)
+adds optional bottom-right access to persistent tint/accessibility switches and
+expandable diagnostics. [Additional controls](completed-work.md#expanded-developer-controls--2026-12-17)
+add debug overlays, transition control, catalog refresh, reset and copying.
+Automated 1080p/4K checks passed; physical remote,
+placement and readability acceptance remain part of this wider TV UI check.
+
 Remaining original UI list items
 
 - Personalized shelves with Because You Watched, Recently Added and Top Rated.
