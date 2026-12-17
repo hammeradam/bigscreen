@@ -59,6 +59,13 @@ for (const scale of [1, 2]) {
     await page.setViewportSize({ width: 1920 * scale, height: 1080 * scale });
     await page.goto("/");
     await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+    const brand = page.locator(".topbar > .brand");
+    await expect(brand).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "CineSphere home", exact: true }),
+    ).toHaveCount(0);
+    await brand.evaluate((element) => (element as HTMLElement).focus());
+    await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
     const tabs = page.locator(".topbar nav button");
     for (let index = 1; index < (await tabs.count()); index++) {
       const previous = await tabs.nth(index - 1).boundingBox();
@@ -68,7 +75,6 @@ for (const scale of [1, 2]) {
       );
     }
     for (const id of [
-      "brand-home",
       "nav-home",
       "nav-movies",
       "nav-tv",

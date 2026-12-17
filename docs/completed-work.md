@@ -1798,3 +1798,22 @@ combining application changes from another branch. All three prefetch commits
 The 362 unit tests and 43 browser checks recorded above apply to this same
 application tree. This entry adds documentation only. No deployment or push
 was requested.
+
+
+## Static header logo — 2026-12-17
+
+- [x] Removed the redundant Home button around the header brand. The logo is
+  static, cannot receive keyboard/remote focus, and retains its left alignment.
+  The existing Home navigation button remains the Home action.
+- [x] Updated the existing header checks to verify visible, nonfocusable branding
+  at 1080p and 4K while checking the remaining controls' focus rings.
+- [x] `npm run check:types`: exit 0.
+- [x] `npm run lint`: exit 0.
+- [x] `npm run check:format`: exit 0; all matched files use Prettier style.
+- [x] `npm run test:browser -- ui-refinement.spec.ts --grep 'header'`:
+  exit 0, 4 passed. Playwright also built the web app through its configured
+  server startup.
+- [x] Reviewed the final and staged diffs; `git diff --check` and
+  `git diff --cached --check`: exit 0 before commit.
+
+No physical TV acceptance or deployment is claimed.
