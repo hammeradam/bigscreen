@@ -57,7 +57,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 29 | Validate My List filters and removal recovery on the TV | S | Device acceptance | [Implementation evidence](reviews/2026-11-23-app-reliability.md) |
 | 30 | Require actual seek confirmation before accepting playback progress | S | Playback reliability | [Follow-up investigation](reviews/2026-11-25-continue-watching-follow-up.md) |
 | 31 | Validate Vidy overlapping-download repair on the TV | S | Playback reliability | [Implementation evidence](reviews/2026-11-25-vidy-429.md) |
-| 32  | Verify hosted Turbo cache save/restore across two workflow runs | S | CI acceptance | Public remote available 2026-12-21; hosted acceptance pending |
+| 32  | Verify hosted Quality timing, shard coverage and cache reuse | S | CI acceptance | Hosted verification pending |
 | 33 | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
 | 34 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding; the 2026-12-17 install reports eight findings (one moderate, five high, two critical), confirmed again by `npm audit --json` on 2026-12-21. Identify affected dependency paths and resolve or document each finding. |
 | 35 | Validate playback provider switching, quality, and source recovery on the TV | S | Playback acceptance | [Playback options](completed-work.md#completed-playback-options-popup--2026-12-09) · [Source picker](completed-work.md#completed-playback-source-picker--2026-12-09) |
@@ -78,7 +78,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 50 | Reject stale packages when signing produces no output | S | Release | December 14 review #13. Leave a prior same-version package in place and verify that a no-output signer fails before deployment. Check the embedded build identity. |
 | 51 | Reject unsupported reminder database versions before writing | S | Reminders | December 14 review #14. Open a newer SQLite fixture and verify its version and schema are unchanged. Test creation and supported migrations separately. |
 | 52 | Wait for Home focus before dispatching the next phone key after Back | S | Phone | Reproduced on `e0593d2` in `phone-commands.spec.ts:149`. With motion enabled, ArrowDown still reaches Details. Verify that Back then Down focuses the first Home movie with and without the crossfade. |
-| 53 | Investigate intermittent playback browser failures under load | S | Test reliability | The 2026-12-17 baseline had a DASH provider switch at 3s instead of the expected 4s (`audio-tracks.spec.ts`) and a Start Over click timeout (`vidy-resume.spec.ts`). Both passed in two final full runs. Reproduce across repeated loaded runs, distinguish test timing from playback defects, and verify any fix without weakening the resume contract. 2026-12-21: fixed Direct stream-expiry recovery relaunching and cancelling its provider launch when a late progress save changed the resume position (`DirectCursorPlayer`), and the audio-tracks retry race where the test moved the video before the retry resume seek was confirmed; the Start Over timeout remains open. See the [testing evidence](completed-work.md#testing-strategy-runtime-and-reliability--2026-12-17) and [2026-12-21 playback reliability evidence](completed-work.md#playback-browser-reliability--2026-12-21). |
+| 53 | Investigate intermittent playback browser failures under load | S | Test reliability | The 2026-12-17 baseline had a DASH provider switch at 3s instead of the expected 4s (`audio-tracks.spec.ts`) and a Start Over click timeout (`vidy-resume.spec.ts`). Both passed in two final full runs. [Quality run 50874584224](https://github.com/hammeradam/bigscreen/actions/runs/50874584224) also recorded two provider launches where `stream-expiry.spec.ts` expected one for the playing scenario. Reproduce across repeated loaded runs, distinguish test timing from playback defects, and verify any fix without weakening the resume and single-launch contracts. 2026-12-21: fixed Direct stream-expiry recovery relaunching and cancelling its provider launch when a late progress save changed the resume position (`DirectCursorPlayer`), and the audio-tracks retry race where the test moved the video before the retry resume seek was confirmed; the Start Over timeout remains open. See the [testing evidence](completed-work.md#testing-strategy-runtime-and-reliability--2026-12-17) and [2026-12-21 playback reliability evidence](completed-work.md#playback-browser-reliability--2026-12-21). |
 
 
 
@@ -951,7 +951,7 @@ No TV installation performed. After an authorized deployment, verify repeated
 seeking and uninterrupted Vidy playback. Close only with explicit user sign-off.
 TV diagnostics were unavailable, so the original incident's source is unconfirmed.
 
-### 32. Hosted Turbo cache acceptance
+### 32. Hosted Quality timing, shard coverage and cache reuse
 
 Local implementation is complete (see the completed follow-up record below).
 The public remote is now
@@ -961,7 +961,11 @@ resolved. Run Quality twice on the same commit.
 Record both run URLs, successful first-run cache save, second-run restored key
 and cacheable-task HIT statuses, and passing warm-audit reports in both
 `turbo-cache-evidence` artifacts. Manual workflow dispatch is enabled. Local
-cache verification does not close this hosted acceptance item.
+cache verification does not close this hosted acceptance item. After the CI
+parallelization lands, also record the elapsed time against Quality run
+`50874584224`, all browser shard results, and the Chromium cache result. Verify
+that a cold run produces the bundles and the second run reuses npm downloads,
+Chromium binaries and Turbo results. Use the same commit for both manual runs.
 
 
 
