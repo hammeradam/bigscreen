@@ -5,7 +5,7 @@ import {
 import type { SavedSubtitle } from "../../lib/savedSubtitle";
 import type { Episode, Media } from "../../types";
 
-export type RestoreSavedSubtitleResult =
+type RestoreSavedSubtitleResult =
   { status: "restored"; label: string; text: string } | { status: "missing" };
 
 // Fetch the exact file that was chosen before. The native host only allows a

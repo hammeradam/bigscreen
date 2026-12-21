@@ -3,7 +3,7 @@ const id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const text = z.string().max(8192);
 const optional = <T extends z.ZodType>(schema: T) =>
   schema.nullish().transform((value) => value ?? undefined);
-export const catalogSummarySchema = z.object({
+const catalogSummarySchema = z.object({
   type: z.enum(["movie", "tv"]),
   id,
   title: text,

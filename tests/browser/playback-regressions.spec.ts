@@ -62,7 +62,7 @@ test("Continue Watching uses the native source even when Cinezo is preferred", a
     "src",
     "https://media.test/resume.mp4",
   );
-  await expect(page.locator(".full-screen-iframe")).toHaveCount(0);
+  await expect(page.locator(".embed-content iframe")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(card).toBeFocused();
   expect(await page.locator(".home-page").evaluate((el) => el.scrollTop)).toBe(
