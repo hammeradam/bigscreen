@@ -1,6 +1,6 @@
 import type { EpisodeSummary, ProgressMark } from "./catalog";
 
-export type LatestMark = {
+type LatestMark = {
   season: number;
   number: number;
   watched: boolean;

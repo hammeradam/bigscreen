@@ -213,7 +213,7 @@ const allowedInput = new Set([
   "tel",
   "number",
 ]);
-export function remoteFields(): Array<{
+function remoteFields(): Array<{
   element: TextField;
   field: RemoteField;
 }> {
