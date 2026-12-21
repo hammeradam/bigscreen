@@ -3,6 +3,31 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Bundle-backed browser shards — 2026-12-21
+
+- [x] Reused the shared web bundle for 181 browser cases across two shards.
+  The two development shards cover the other 185 cases. Playwright
+  `--list` output matched the full 366-case suite exactly, with no gaps or
+  duplicate cases. The production CSP smoke test has its own job.
+- [x] The blocked Vidy seek test waits for the dropped seek before advancing
+  Playwright's clock. `npm run test:browser -- tests/browser/vidy-resume.spec.ts --grep blocked-seek --workers=1 --repeat-each=3`
+  exited 0 with three passes in 2.3–2.7 seconds per case.
+- [x] With `CI=true`, ran
+  `npm run test:browser -- --fully-parallel --workers=2 --shard=n/2`
+  for both values of `n` under `PLAYWRIGHT_BROWSER_TARGET=dev` and again
+  under `PLAYWRIGHT_BROWSER_TARGET=bundle`. The development shards passed
+  93 and 92 cases in 64.2 and 68.2 seconds. The bundle shards passed
+  91 and 90 cases in 54.9 and 42.7 seconds. Used distinct ports and output
+  paths. When Vite rejected a second server of the same type in this
+  worktree, the remaining shard ran after the first server exited.
+- [x] `npm run test:production:run` passed on its own server after an
+  initial attempt shared a preview server that shut down mid-test.
+  `npm run test:native` passed 1,147 HTTP and 37 policy/bounds checks.
+  `npm ci`, `CI=true npm run check:cached -- --summarize`, both modes of
+  `CI=true npm run check:turbo`, `actionlint .github/workflows/quality.yml`,
+  and `git diff --cached --check` exited 0. Hosted timing and acceptance are
+  tracked in backlog item 54.
+
 ## Local CI runtime profile — 2026-12-21
 
 - [x] Timed both development shards, both Direct shards, production, native,

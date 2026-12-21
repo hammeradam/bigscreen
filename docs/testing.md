@@ -12,6 +12,7 @@ TV or live-provider acceptance.
 | `npm test` | Fast Node unit and integration checks: state transitions, protocol validation, storage, request cancellation, packaging fixtures. |
 | `npm test -- tests/phone-transport.test.ts` | A focused unit file; add `-t 'test name'` for one behavior. |
 | `npm run test:browser -- tests/browser/library-commands.spec.ts` | Development-server browser behavior with isolated browser storage and mocked catalog/artwork. Does not build production assets. |
+| `PLAYWRIGHT_BROWSER_TARGET=bundle npm run test:browser` | Run the bundle-compatible browser specs against an existing web bundle in `dist/`. |
 | `npm run test:production` | Build and test the production IIFE under its restrictive CSP, including navigation and persistence after reload. |
 | `npm run test:production:run` | Test an existing web bundle in `dist/`, used after the CI build. |
 | `npm run test:direct` | Build web/phone bundles and test the real local .NET host and phone UI. Runs serially because tests share host state. |
@@ -27,19 +28,24 @@ without touching an existing server. Production smoke tests use
 reuse an unrelated server unless `PLAYWRIGHT_REUSE_SERVER=1` is explicitly set.
 Direct uses `PLAYWRIGHT_DIRECT_PORT` (default 9376) and one worker per host.
 Native integration fixtures obtain OS-selected candidate ports and retry bind
-collisions, without stopping any existing listener. For overlapping runs of
-the same suite, use different worktrees so ports and generated files stay
-isolated, or configure separate ports and `--output` paths. Playwright clears
-its output directory at startup.
+collisions, without stopping any existing listener. For overlapping runs
+that start the same Vite command, use separate worktrees. To share a server,
+start it independently of the test runs, set `PLAYWRIGHT_REUSE_SERVER=1`, and
+give each run a distinct `--output` path. Playwright clears its output
+directory at startup.
 
 ## GitHub Actions
 
 The Quality workflow starts two development browser shards alongside the
-cacheable desktop checks and bundle build. Production smoke tests and two
-Direct shards run after downloading the web and phone bundles from that build.
-Each Direct shard starts its own host and runs one worker. The first Direct
-shard also runs the native checks. Browser tests run on every workflow run,
-with failure traces uploaded per shard.
+cacheable desktop checks and bundle build. Two bundle-backed browser shards,
+the production CSP smoke test, and two Direct shards download the shared
+web and phone bundles. Each Direct shard starts its own host and runs one
+worker. The first Direct shard also runs the native checks. Failures upload
+traces per shard.
+
+`playwright.config.ts` lists the specs that run against the web bundle.
+`PLAYWRIGHT_BROWSER_TARGET=dev` runs the other specs. With the variable
+unset, `npm run test:browser` runs the entire suite against Vite dev.
 
 CI reuses npm downloads, Turbo task results, and Chromium's headless shell
 keyed by runner image, architecture and installed Playwright version. Each

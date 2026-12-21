@@ -22,7 +22,7 @@ jobs:
       - uses: ./.github/actions/install-quality-deps
       - name: Restore Turbo task cache
         id: turbo-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-node26-${{ hashFiles('package-lock.json', 'turbo.json') }}-${{ github.sha }}
@@ -32,7 +32,7 @@ jobs:
         run: npm run check:cached -- --summarize
       - name: Save Turbo task cache
         if: steps.turbo-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .turbo/cache
           key: ${{ steps.turbo-cache.outputs.cache-primary-key }}
@@ -52,7 +52,7 @@ jobs:
           printf 'Turbo cache exact hit: %s; restored key: %s\n' "$CACHE_HIT" "$CACHE_KEY" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Turbo cache evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: turbo-cache-evidence
           retention-days: 14
@@ -62,7 +62,7 @@ jobs:
             .turbo/cache-restore.json
             .turbo/runs/*.json
       - name: Upload web and phone bundles
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-and-phone-bundles
           retention-days: 14
@@ -85,8 +85,10 @@ jobs:
       - uses: ./.github/actions/install-quality-deps
       - uses: ./.github/actions/install-chromium
       - name: Run development browser tests
+        env:
+          PLAYWRIGHT_BROWSER_TARGET: dev
         run: npm run test:browser -- --fully-parallel --workers=2 --shard=${{ matrix.shard }}/2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: browser-failures-${{ matrix.shard }}
@@ -103,6 +105,10 @@ jobs:
         include:
           - suite: production
             command: npm run test:production:run
+          - suite: bundle-1
+            command: PLAYWRIGHT_BROWSER_TARGET=bundle npm run test:browser -- --fully-parallel --workers=2 --shard=1/2
+          - suite: bundle-2
+            command: PLAYWRIGHT_BROWSER_TARGET=bundle npm run test:browser -- --fully-parallel --workers=2 --shard=2/2
           - suite: direct-1
             command: npm run test:direct:run -- --fully-parallel --shard=1/2
           - suite: direct-2
@@ -113,7 +119,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-quality-deps
       - uses: actions/setup-dotnet@v6
-        if: matrix.suite != 'production'
+        if: startsWith(matrix.suite, 'direct-')
         with:
           dotnet-version: 6.0.428
       - uses: actions/download-artifact@v4
@@ -125,7 +131,7 @@ jobs:
         run: npm run test:native
       - name: Run browser integration tests
         run: ${{ matrix.command }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: browser-failures-${{ matrix.suite }}
