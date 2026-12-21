@@ -140,7 +140,6 @@ export function BrowserPreviewWebPlayer({
           </div>
         ) : (
           <iframe
-            className={provider === "cinezo" ? "full-screen-iframe" : undefined}
             key={attempt}
             ref={frame}
             title={`${media.title} — ${name} player`}

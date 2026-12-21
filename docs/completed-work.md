@@ -3,6 +3,75 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## README and agent guidance integration — 2026-12-21
+
+- [x] Integrated both documentation branches and preserved their verification
+  records when resolving the shared archive conflict.
+- [x] Reviewed the combined diff against `main`.
+  `git diff --cached --check main -- AGENTS.md README.md docs/completed-work.md docs/screenshots/cinesphere-home.png`
+  exited 0.
+
+## T3 Code worktree guidance — 2026-12-21
+
+- [x] Documented native worktree handoff and the shell fallback in
+  [AGENTS.md](../AGENTS.md). `t3_worktree_status` confirmed this thread was
+  attached to `docs/t3-worktree-guidance` after handoff.
+- [x] Reviewed the documentation diff. `git diff --check -- AGENTS.md docs/completed-work.md`
+  and `git diff --cached --check` exited 0.
+
+## README refresh — 2026-12-21
+
+Rewrote the [README](../README.md) around browser setup, Samsung TV installation,
+phone pairing, and development checks. Captured the running Home view at 1080p
+with sample catalog metadata, TMDB artwork, and seeded Continue Watching entries.
+
+- [x] `npm ci` exited 0 with dependency warnings and eight audit findings
+  tracked in backlog item 34. `npm test` passed all 379 tests in 64 files.
+- [x] `PLAYWRIGHT_PORT=5413 npm run test:browser -- tests/browser/readme-capture.spec.ts`
+  captured the screenshot with a temporary Playwright spec. The first run
+  found a partly cropped card. The second run passed after adjusting the
+  scroll position to show the full shelf.
+- [x] `PLAYWRIGHT_PORT=5413 npm run test:browser -- tests/browser/onboarding.spec.ts`
+  passed all five onboarding checks.
+- [x] `npm run build:tv -- --help` exited 0 and confirmed the documented
+  arguments. No TV was contacted.
+- [x] A local link check verified all 24 README links and anchors that point
+  into the checkout. `sips -g pixelWidth -g pixelHeight docs/screenshots/cinesphere-home.png`
+  reported 1920 × 1080. The screenshot and README diff were reviewed, and
+  `git diff --check -- README.md docs/completed-work.md docs/screenshots/cinesphere-home.png`
+  exited 0.
+
+## Repository cleanup — 2026-12-21
+
+Removed the unimported external-player stylesheet, unused shell styles and
+native methods, and unused TypeScript declarations. Made 28 file-local
+TypeScript declarations private to their modules. The playback regression now
+checks for an embedded player directly. ESLint skips nested task worktrees.
+
+Removed three duplicate design ZIPs totaling 35.2 MB and the unused web copy of
+the launcher icon. All 28 ZIP file entries match tracked originals byte for
+byte. The native package uses its own launcher icon and web builds use the
+three favicon assets.
+
+Verification:
+
+- [x] `npm ci` exited 0 with the existing peer warnings and eight audit findings
+  tracked in backlog item 34.
+- [x] `PLAYWRIGHT_PORT=5400 PLAYWRIGHT_PREVIEW_PORT=4400 DOTNET_BIN="$PWD/../../.local/dotnet6/dotnet" npm run check -- --summarize`
+  exited 0 with eight successful tasks. Passed 379 unit tests, 1,147 native
+  HTTP checks, 37 native policy/bounds checks, 365 browser tests, one production
+  smoke test, and 62 Direct browser tests.
+- [x] `DIRECT_DOTNET="$PWD/../../.local/dotnet6/dotnet" npm run build:direct`
+  exited 0 and produced the development Tizen package. Both native builds
+  reported zero warnings and errors.
+- [x] `unzip -Z1 artifacts/CineSphere-Direct-0.1.0-dev.tpk` listed the native
+  launcher icon, all three web favicons, and the build manifest.
+- [x] `npm run check:turbo` exited 0 with 25 cache checks passed.
+- [x] `npm run check:turbo -- --warm` exited 0 with all six cacheable tasks warm.
+- [x] ESLint's `isPathIgnored` returned true for
+  `.worktrees/example/src/App.tsx` and false for `src/App.tsx`.
+- [x] `git diff --check` and `git diff --cached --check` exited 0.
+
 ## Public GitHub repository and automation — 2026-12-21
 
 Created [hammeradam/bigscreen](https://github.com/hammeradam/bigscreen) as a
@@ -2023,3 +2092,22 @@ Signed TV packaging uses the local signing profile.
   both exited 0.
 - Local ZIP integrity and checksum verification passed for both bundles.
 - `git diff --check` and `git diff --cached --check` exited 0.
+
+## Tizen development packages on GitHub Releases
+
+Attached the development TPK built from the clean `v0.1.0` tag and updated the
+release notes and checksums. Future builds provision Samsung workload 9.0.104
+and attach the TPK alongside the browser bundles. The development package
+requires a Samsung signing profile for the target TV.
+
+- `npm ci` and `npm run build:direct` with `DIRECT_DOTNET` set to the
+  workspace .NET 6 SDK exited 0 at the tag. The build passed 1,147 native HTTP
+  checks and 37 policy/bounds checks.
+- `unzip -tq` passed, and the embedded build manifest matched the clean tag.
+  `shasum -a 256 -c SHA256SUMS.txt` verified all three assets before upload.
+- `actionlint .github/workflows/release.yml`, Prettier `--check` on the
+  workflow, `git diff --check`, and `git diff --cached --check` exited 0.
+- The first hosted run failed during workload installation with a manifest
+  access error in the shared SDK. The workflow now installs .NET into the
+  runner's temporary directory and grants the runner write access to the
+  extracted manifest files. Workflow lint and staged whitespace checks passed.

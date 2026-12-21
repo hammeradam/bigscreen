@@ -10,7 +10,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,18 +27,36 @@ jobs:
         with:
           node-version: 26.5.0
           cache: npm
+      - uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet6
+        with:
+          dotnet-version: 6.0.428
+      - name: Install Samsung Tizen workload
+        run: |
+          package=samsung.net.sdk.tizen.manifest-6.0.400
+          version=9.0.104
+          archive="$RUNNER_TEMP/tizen-manifest.zip"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://api.nuget.org/v3-flatcontainer/$package/$version/$package.$version.nupkg" \
+            --output "$archive"
+          manifest="$DOTNET_ROOT/sdk-manifests/6.0.400/samsung.net.sdk.tizen"
+          mkdir -p "$manifest"
+          unzip -jo "$archive" 'data/*' -d "$manifest"
+          chmod u+rw "$manifest"/WorkloadManifest.*
+          "$DOTNET_ROOT/dotnet" workload install tizen --skip-manifest-update
       - run: npm install --global npm@11.17.0
       - run: npm ci
       - run: npm test
-      - run: npm run build
-      - run: npm run build:phone
+      - run: DIRECT_DOTNET="$DOTNET_ROOT/dotnet" npm run build:direct
       - name: Archive release bundles
         run: |
           mkdir release
           zip -qr release/bigscreen-web.zip dist
           zip -qr release/bigscreen-phone.zip dist-phone
+          cp artifacts/CineSphere-Direct-*-dev.tpk release/
           cd release
-          sha256sum bigscreen-web.zip bigscreen-phone.zip > SHA256SUMS.txt
+          sha256sum bigscreen-web.zip bigscreen-phone.zip CineSphere-Direct-*-dev.tpk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: release-bundles
@@ -62,4 +80,6 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            release/bigscreen-web.zip release/bigscreen-phone.zip release/SHA256SUMS.txt
+            --notes "The development TV package requires re-signing with a Samsung certificate profile for your TV." \
+            release/bigscreen-web.zip release/bigscreen-phone.zip \
+            release/CineSphere-Direct-*-dev.tpk release/SHA256SUMS.txt

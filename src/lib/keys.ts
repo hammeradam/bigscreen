@@ -1,5 +1,5 @@
-export const backKeyCodes = [10009, 461, 413] as const;
-export const navigationKeyCodes = [13, 37, 38, 39, 40] as const;
+const backKeyCodes = [10009, 461, 413] as const;
+const navigationKeyCodes = [13, 37, 38, 39, 40] as const;
 type KeyLike = { key?: string; keyCode?: number };
 export function isBackKey(event: KeyLike) {
   return (

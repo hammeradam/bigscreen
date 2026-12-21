@@ -8,7 +8,7 @@ import {
 const positive = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const hash = (token: string) =>
   createHash("sha256").update(token).digest("hex");
-export interface ReminderItem {
+interface ReminderItem {
   seriesTitle?: string;
   seriesId: number;
   episodeId: number;
