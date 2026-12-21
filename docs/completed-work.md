@@ -3,6 +3,23 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Playback browser reliability — 2026-12-21
+
+- [x] Kept a stream-expiry recovery to one provider launch. A late progress
+  save from the unmounting native player changed the resume position, and
+  `DirectCursorPlayer` treated that new `startAt`/URL as a reason to cancel and
+  relaunch the provider. Launches now latch the attempt URL, start position,
+  and `onStart` until a new attempt or playback session begins.
+- [x] Closed the `audio-tracks.spec.ts` retry race under load: the test moved
+  the video toward 4.5s while the retry's resume seek to about 3.4s was still
+  unconfirmed, so the resume confirmation re-applied the earlier target. The
+  test now waits for the resume seek to settle before seeking elsewhere.
+- [x] Added a `delayed` stream-expiry scenario that slows IndexedDB read-write
+  completion. It failed on the old player with three provider launches and
+  passes with the fix. `npx playwright test tests/browser/audio-tracks.spec.ts -g "hls exposes" --repeat-each=60 --workers=6`
+  passed 60/60 with the test fix; before the fix the same run failed in
+  repeat 37 with `startAt=3` instead of `startAt=4`.
+
 ## README and agent guidance integration — 2026-12-21
 
 - [x] Integrated both documentation branches and preserved their verification
