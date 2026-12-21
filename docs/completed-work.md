@@ -25,8 +25,21 @@ are historical evidence; physical acceptance remains in the open backlog.
   `npm run test:native` passed 1,147 HTTP and 37 policy/bounds checks.
   `npm ci`, `CI=true npm run check:cached -- --summarize`, both modes of
   `CI=true npm run check:turbo`, `actionlint .github/workflows/quality.yml`,
-  and `git diff --cached --check` exited 0. Hosted timing and acceptance are
-  tracked in backlog item 54.
+  and `git diff --cached --check` exited 0.
+- [x] [Quality on PR #14](https://github.com/hammeradam/bigscreen/actions/runs/50881636167)
+  passed all eight jobs at `fb2f8b9`, including both bundle shards, both
+  development shards, the production CSP smoke test, and both Direct shards.
+  Workflow wall time fell from 6m 05s to 3m 40s, a 2m 25s reduction (39.7%).
+  Summed job durations went from 18m 08s to 17m 52s. The slower development
+  shard still finished last. Its test step ran for 2m 48s, compared with
+  5m 02s for the slower development shard in the
+  [previous passing run](https://github.com/hammeradam/bigscreen/actions/runs/50877581337).
+- [x] `gh run view 50877581337 --json startedAt,updatedAt,conclusion,jobs,url`
+  and `gh run view 50881636167 --json startedAt,updatedAt,conclusion,jobs,url`
+  exited 0. The comparison uses workflow start-to-completion times and the
+  sum of job start-to-completion times. These runs used the same Linux runner
+  class on different commits. The later commit includes dependency and
+  Actions updates from `main`.
 
 ## Local CI runtime profile — 2026-12-21
 
