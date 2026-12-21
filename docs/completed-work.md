@@ -3,6 +3,44 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Quality workflow test performance — 2026-12-21
+
+- [x] Measured the [previous hosted Quality run](https://github.com/hammeradam/bigscreen/actions/runs/50874584224).
+  Chromium setup took 30 seconds. The development browser suite ran for
+  8.1 minutes with two workers and recorded 365 passes and one stream-expiry
+  failure. Production and Direct browser tests were skipped after that failure.
+  The stream-expiry reproduction is recorded in backlog item 53.
+- [x] Split development and Direct browser tests into two shards each. The
+  desktop job builds and uploads the bundles once and saves Turbo results before
+  the browser results are available. Browser jobs cache Chromium's headless shell.
+  Playwright's clock replaces wall-clock polling delays in the Direct diagnostics
+  test. It took 12.0 seconds in the original local run and 1.7–1.8 seconds across
+  three focused repetitions after the change. The original suite run lost an
+  output file when a concurrent run reused its output directory. Shard
+  verification used separate output paths and ports.
+- [x] `npm ci` exited 0 with existing dependency warnings and eight audit
+  findings. `CI=true npm run check:cached -- --summarize` exited 0 with six
+  successful tasks and 379 unit tests. `CI=true npm run check:turbo` exited 0
+  with 26 checks. `CI=true npm run check:turbo -- --warm` exited 0 with six
+  cache hits.
+- [x] With `CI=true`, ran both values of `n` in
+  `npm run test:browser -- --fully-parallel --workers=2 --shard=n/2 --output=test-results/browser-shard-n`
+  on ports 15173 and 25173. Both exited 0 with 183 passes each in 2.5 and
+  2.6 minutes locally. Ran
+  `npm run test:direct:run -- --fully-parallel --shard=n/2 --output=test-results/direct-shard-n`
+  with the .NET 6 SDK and ports 19376 and 29376. Both exited 0 with 31 passes
+  each in 45.3 and 53.0 seconds. A comparison of both commands' `--list`
+  output against their unsharded lists found complete coverage and no overlap.
+- [x] `CI=true npm run test:production:run` and
+  `CI=true PLAYWRIGHT_PREVIEW_PORT=14173 npm run test:production -- --grep 'production IIFE'`
+  each exited 0 with one pass. Production also passed using a browser cache
+  containing only Chromium's headless shell and FFmpeg.
+  `CI=true npm run test:native` with the local .NET 6 SDK exited 0 with 1,147
+  Direct HTTP checks and 37 policy/bounds checks.
+- [x] `actionlint .github/workflows/quality.yml`, `npm run check:format`, and
+  `git diff --check` exited 0. Hosted timings and cache reuse remain open in
+  [backlog item 32](backlog.md#32-hosted-quality-timing-shard-coverage-and-cache-reuse).
+
 ## README and agent guidance integration — 2026-12-21
 
 - [x] Integrated both documentation branches and preserved their verification

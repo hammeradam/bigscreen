@@ -8,6 +8,7 @@ test("phone diagnoses live playback, filters errors, exports safely and stops re
     viewport: { width: 390, height: 844 },
   });
   const page = await context.newPage();
+  await page.clock.install();
   await page.addInitScript(() =>
     localStorage.setItem("cinesphere-session", "private-token"),
   );
@@ -31,9 +32,10 @@ test("phone diagnoses live playback, filters errors, exports safely and stops re
   let samples = 0;
   let metricsOffset = 0;
   let stage = "VideoDecoded";
-  await page.route("**/api/diagnostics", (route) => {
+  await page.route("**/api/diagnostics", async (route) => {
     samples++;
-    const at = new Date().toISOString();
+    const now = await page.evaluate(() => Date.now());
+    const at = new Date(now).toISOString();
     return route.fulfill({
       json: {
         current: {
@@ -41,7 +43,7 @@ test("phone diagnoses live playback, filters errors, exports safely and stops re
           playback: {
             latest: {
               at,
-              metricsAt: new Date(Date.now() - metricsOffset).toISOString(),
+              metricsAt: new Date(now - metricsOffset).toISOString(),
               stage,
               provider: "vidy",
               transport: "hls-fmp4",
@@ -78,6 +80,7 @@ test("phone diagnoses live playback, filters errors, exports safely and stops re
     page.getByText("CaptureRejected", { exact: true }),
   ).toBeVisible();
   metricsOffset = 30000;
+  await page.clock.runFor(2000);
   await expect(page.getByText(/Stale · 3[0-9]s old/)).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export JSON" }).click();
@@ -95,7 +98,7 @@ test("phone diagnoses live playback, filters errors, exports safely and stops re
     document.dispatchEvent(new Event("visibilitychange"));
   });
   const hiddenSamples = samples;
-  await page.waitForTimeout(2400);
+  await page.clock.runFor(2400);
   expect(samples).toBe(hiddenSamples);
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", {
@@ -106,18 +109,22 @@ test("phone diagnoses live playback, filters errors, exports safely and stops re
   });
   await expect.poll(() => samples).toBeGreaterThan(hiddenSamples);
   stage = "Released";
+  await expect(page.getByText("3840 × 1600", { exact: true })).toBeVisible();
+  await page.clock.runFor(2000);
   await expect(
     page.getByText("No active player", { exact: true }).last(),
   ).toBeVisible();
   await expect(page.getByText("3840 × 1600", { exact: true })).toHaveCount(0);
   tvMode = "provider";
   stage = "CaptureRejected";
+  await page.clock.runFor(2000);
   await expect(
     page.getByText("Provider web player", { exact: false }),
   ).toBeVisible();
   await expect(page.getByText("3840 × 1600", { exact: true })).toHaveCount(0);
   tvMode = "app";
   hasPlayback = false;
+  await page.clock.runFor(2000);
   await expect(
     page.getByText("No active player", { exact: true }).last(),
   ).toBeVisible();
@@ -130,7 +137,7 @@ test("phone diagnoses live playback, filters errors, exports safely and stops re
     .getByRole("button", { name: "Back to remote", exact: true })
     .click();
   const before = samples;
-  await page.waitForTimeout(2400);
+  await page.clock.runFor(2400);
   expect(samples).toBe(before);
   await context.close();
 });

@@ -90,7 +90,8 @@ async function connect(
   await expect(
     tv.getByRole("img", { name: "Scan with your phone to request pairing" }),
   ).toBeVisible();
-  await tv.screenshot({ path: "artifacts/direct-qr-tv.png" });
+  if (!process.env.CI)
+    await tv.screenshot({ path: "artifacts/direct-qr-tv.png" });
   const response = await tv.request.get("/tv/status", { headers });
   const status = await response.json();
   const url = new URL(status.pairing.url);
@@ -111,8 +112,10 @@ async function connect(
     "Confirmation code:",
   );
   await expect(tv.getByText(`${phoneName} wants to connect`)).toBeVisible();
-  await tv.screenshot({ path: "artifacts/direct-pairing-tv.png" });
-  await phone.screenshot({ path: "artifacts/direct-pairing-phone.png" });
+  if (!process.env.CI) {
+    await tv.screenshot({ path: "artifacts/direct-pairing-tv.png" });
+    await phone.screenshot({ path: "artifacts/direct-pairing-phone.png" });
+  }
   const code = await tv.locator(".phone-code").innerText();
   await expect(phone.locator("#confirmation")).toContainText(code);
   await tv.getByRole("button", { name: "Approve phone", exact: true }).click();
@@ -1820,9 +1823,10 @@ for (const scale of [1, 2]) {
       await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
     ).toBe(true);
     await expect(dialog.locator(".phone-qr")).toHaveCount(1);
-    await page.screenshot({
-      path: `artifacts/tv-design-pass2/pairing-long-name-${scale}x.png`,
-    });
+    if (!process.env.CI)
+      await page.screenshot({
+        path: `artifacts/tv-design-pass2/pairing-long-name-${scale}x.png`,
+      });
     await forget.click();
     await expect(phone.getByLabel("Phone name")).toBeVisible();
     await context.close();
