@@ -280,6 +280,24 @@ async function isolated() {
     await check("ignore configuration invalidates formatting", () =>
       probe(cwd, ".gitignore", ["check:format"]),
     );
+    await check(
+      "ignored local directories preserve cached checks",
+      async () => {
+        const paths = [
+          ".worktrees/cache-probe/src/probe.ts",
+          ".worktrees/cache-probe/.editorconfig",
+          "artifacts/cache-probe/probe.ts",
+          "artifacts/cache-probe/.editorconfig",
+          "experiments/cache-probe/node_modules/probe/index.js",
+          "experiments/cache-probe/node_modules/probe/.prettierignore",
+          "experiments/cache-probe/node_modules/probe/prettier.config.js",
+        ];
+        for (const path of paths)
+          await mkdir(dirname(join(cwd, path)), { recursive: true });
+        for (const path of paths)
+          await probe(cwd, path, [], ["lint", "check:format"]);
+      },
+    );
     await check("environment files invalidate bundles", () =>
       probe(cwd, ".env.turbo-probe", ["build:web", "bundle:phone"]),
     );

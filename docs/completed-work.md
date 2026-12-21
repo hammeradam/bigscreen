@@ -2111,3 +2111,25 @@ requires a Samsung signing profile for the target TV.
   access error in the shared SDK. The workflow now installs .NET into the
   runner's temporary directory and grants the runner write access to the
   extracted manifest files. Workflow lint and staged whitespace checks passed.
+
+## Turbo ignored-directory cache inputs — 2026-12-21
+
+Turbo's explicit `lint` and `check:format` inputs matched gitignored local
+directories and nested dependencies, so `.worktrees`, `artifacts` and nested
+`node_modules` changes could invalidate cached checks. Added the missing
+exclusions and a `check:turbo` regression probe for those ignored paths.
+
+Verification:
+- Before: `npx turbo run check:types lint check:format test build:web bundle:phone check:browsers --dry=json`
+  reported 9,217 `lint` inputs (8,726 under `.worktrees`, 39 under `artifacts`
+  and 121 under `experiments/**/node_modules`) and 355 `check:format` inputs
+  (including `.worktrees` and `node_modules` config files).
+- After the same dry run: 331 `lint` inputs (the 329 files ESLint lints plus
+  root `package.json`/`turbo.json`) and 351 `check:format` inputs, with no
+  `.worktrees`, `artifacts` or `node_modules` paths.
+- `npm run check:turbo`: exit 0, 26 checks passed.
+- `npx turbo run check:types lint check:format test build:web bundle:phone --summarize`:
+  exit 0, six successful tasks, 379 unit tests passed.
+- `npm run check:turbo -- --warm`: exit 0, all six cacheable tasks warm.
+- `npx prettier --check turbo.json scripts/check-turbo.mjs` and
+  `git diff --check`: exit 0.

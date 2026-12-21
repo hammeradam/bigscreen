@@ -21,12 +21,15 @@
         "!native/**/obj/**",
         "!native/**/res/app/**",
         "!native/**/res/phone/**",
+        "!**/node_modules/**",
         "!node_modules/**",
         "!dist/**",
         "!dist-phone/**",
         "!.local/**",
         "!.superpowers/**",
-        "!.turbo/**"
+        "!.turbo/**",
+        "!.worktrees/**",
+        "!artifacts/**"
       ]
     },
     "check:format": {
@@ -43,7 +46,20 @@
         "**/.prettierrc*",
         "**/.prettierignore",
         "**/prettier.config.*",
-        ".gitignore"
+        ".gitignore",
+        "!native/**/bin/**",
+        "!native/**/obj/**",
+        "!native/**/res/app/**",
+        "!native/**/res/phone/**",
+        "!**/node_modules/**",
+        "!node_modules/**",
+        "!dist/**",
+        "!dist-phone/**",
+        "!.local/**",
+        "!.superpowers/**",
+        "!.turbo/**",
+        "!.worktrees/**",
+        "!artifacts/**"
       ]
     },
     "test": {
