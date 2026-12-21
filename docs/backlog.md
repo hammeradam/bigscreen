@@ -13,6 +13,8 @@ were signed off on 2026-11-04; see the
 [device validation record](reviews/2026-10-30-device-validation.md#outstanding-physical-checks--signed-off-2026-11-04).
 
 Completed implementation evidence is preserved in [completed work](completed-work.md).
+The [public GitHub repository and automation setup](completed-work.md#public-github-repository-and-automation--2026-12-21)
+resolves the missing-remote blocker for item 32.
 The 2026-12-17 testing pass closed native fixture port collisions and the
 duplicate-Save test race; see [verification evidence](completed-work.md#testing-strategy-runtime-and-reliability--2026-12-17).
 
@@ -55,9 +57,9 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 29 | Validate My List filters and removal recovery on the TV | S | Device acceptance | [Implementation evidence](reviews/2026-11-23-app-reliability.md) |
 | 30 | Require actual seek confirmation before accepting playback progress | S | Playback reliability | [Follow-up investigation](reviews/2026-11-25-continue-watching-follow-up.md) |
 | 31 | Validate Vidy overlapping-download repair on the TV | S | Playback reliability | [Implementation evidence](reviews/2026-11-25-vidy-429.md) |
-| 32  | Verify hosted Turbo cache save/restore across two workflow runs | S | CI acceptance | Remote unavailable; local implementation complete 2026-11-23 |
+| 32  | Verify hosted Turbo cache save/restore across two workflow runs | S | CI acceptance | Public remote available 2026-12-21; hosted acceptance pending |
 | 33 | Explore Story So Far: a story companion bounded by confirmed viewing history | L | Product proposal | [Concept proposal](superpowers/specs/2026-11-23-story-so-far-proposal.md) |
-| 34 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding; the 2026-12-17 install reports eight findings (one moderate, five high, two critical). Identify affected dependency paths and resolve or document each finding. |
+| 34 | Triage dependency audit findings | S | Release maintenance | `npm ci` on 2026-12-05 reported five high and one critical finding; the 2026-12-17 install reports eight findings (one moderate, five high, two critical), confirmed again by `npm audit --json` on 2026-12-21. Identify affected dependency paths and resolve or document each finding. |
 | 35 | Validate playback provider switching, quality, and source recovery on the TV | S | Playback acceptance | [Playback options](completed-work.md#completed-playback-options-popup--2026-12-09) · [Source picker](completed-work.md#completed-playback-source-picker--2026-12-09) |
 | 36 | Implement the CineSphere visual overhaul | L | Design | [Proposed plan](superpowers/plans/2026-12-06-visual-overhaul.md) |
 | 37 | Make cast members selectable and browse their filmographies | M | Catalog discovery | User request 2026-12-16; see details below. |
@@ -952,9 +954,10 @@ TV diagnostics were unavailable, so the original incident's source is unconfirme
 ### 32. Hosted Turbo cache acceptance
 
 Local implementation is complete (see the completed follow-up record below).
-`git remote -v` listed no remotes and `command -v gh` exited 1, so no hosted
-workflow was dispatched and no remote or push was added. Once a GitHub remote
-is available and publishing is authorized, run Quality twice on the same commit.
+The public remote is now
+[hammeradam/bigscreen](https://github.com/hammeradam/bigscreen), created with
+publishing authorization on 2026-12-21. The earlier missing-remote blocker is
+resolved. Run Quality twice on the same commit.
 Record both run URLs, successful first-run cache save, second-run restored key
 and cacheable-task HIT statuses, and passing warm-audit reports in both
 `turbo-cache-evidence` artifacts. Manual workflow dispatch is enabled. Local

@@ -53,6 +53,8 @@
         "server/**",
         "scripts/**",
         "native/**/*.cs",
+        "!native/**/obj/**",
+        "!native/**/bin/**",
         "native/CineSphere.Direct/res/*.js",
         "*.ts",
         "tsconfig*.json"

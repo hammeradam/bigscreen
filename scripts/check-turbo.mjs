@@ -256,6 +256,13 @@ async function isolated() {
         ["build:web", "bundle:phone"],
       ),
     );
+    await check("generated native sources preserve cached tasks", async () => {
+      for (const output of ["obj", "bin"]) {
+        const dir = join("native/direct-tests", output, "cache-probe");
+        await mkdir(join(cwd, dir), { recursive: true });
+        await probe(cwd, join(dir, "Generated.cs"), [], cachedTasks);
+      }
+    });
     await check("embedded provider scripts invalidate unit tests", () =>
       probe(
         cwd,

@@ -22,3 +22,6 @@ deployment/reminders/reminders.env
 
 # Local Turborepo task cache and logs
 .turbo/
+
+# Per-thread Git worktrees
+.worktrees/

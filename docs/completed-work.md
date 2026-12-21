@@ -3,6 +3,43 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Public GitHub repository and automation — 2026-12-21
+
+Created [hammeradam/bigscreen](https://github.com/hammeradam/bigscreen) as a
+public repository with `main` as its default branch and configured `origin`.
+Enabled Dependabot vulnerability alerts and automatic security fixes; repository
+Actions permissions default to read-only without permission to approve PRs.
+Quality runs on main pushes, PRs and manual requests, with a 30-minute timeout,
+per-ref cancellation, pinned project Node/npm versions, and 14-day bundle/cache/
+failure artifacts. Weekly Dependabot updates cover npm and GitHub Actions.
+Ignored per-thread worktrees. No TV deployment or device acceptance was performed.
+
+A clean checkout exposed a pre-existing CI warm-audit failure: native compilation
+adds generated C# sources to the unit-test hash. Excluded native `obj`/`bin`
+outputs and added a regression probe for both directories. The probe failed
+before the fix with `Generated.cs must preserve test`; it passes after the fix.
+Hosted cache save/restore across two runs remains backlog item 32.
+
+Verification:
+
+- [x] `npm ci`: exit 0 with existing peer warnings and audit findings.
+  `npm audit --json` exited 1 with eight findings (one moderate, five high,
+  two critical), tracked in existing backlog item 34.
+- [x] `actionlint .github/workflows/quality.yml`: exit 0.
+- [x] `npx prettier --check .github/workflows/quality.yml .github/dependabot.yml`:
+  exit 0.
+- [x] `PLAYWRIGHT_PORT=5399 PLAYWRIGHT_PREVIEW_PORT=4399 DOTNET_BIN='/Users/hammeradam/Documents/ChatGPT/big screen/.local/dotnet6/dotnet' npm run check -- --summarize`:
+  exit 0, eight successful tasks, 379 unit tests, 1,147 native HTTP checks,
+  37 native policy/bounds checks, 365 browser tests, one production smoke test
+  and 62 Direct tests. The subsequent warm audit initially failed because of
+  generated native sources, prompting the cache-input fix above.
+- [x] After the fix, `npm run check:turbo`: exit 0, 24 checks passed.
+- [x] After the fix, `npx turbo run check:types lint check:format test build:web bundle:phone --summarize`:
+  exit 0, six successful tasks and 379 unit tests passed.
+- [x] `npm run check:turbo -- --warm`: exit 0, all six cacheable tasks hit.
+- [x] `git diff --check` and `git diff --cached --check`: exit 0 after final
+  review before commit.
+
 ## Testing branch main integration — 2026-12-17
 
 A concurrent main update `945ee6d` (noninteractive header logo) arrived after

@@ -2,6 +2,20 @@
 
 A React + TypeScript TV app based on the CineSphere designs in `output/cinesphere`. No application backend. All personal state lives in IndexedDB on the device.
 
+## GitHub automation
+
+The Quality workflow runs on pushes to `main`, pull requests, and manual
+requests. It installs Node 26.5.0, npm 11.17.0, .NET 6 and Chromium, then runs
+`npm run check:turbo`, `npm run check -- --summarize`, and the warm-cache audit.
+This covers types, lint, formatting, unit tests, native host checks, browser
+behavior, production smoke tests and Direct phone/browser integration.
+Successful runs publish the web and phone bundles; cache evidence and failure
+diagnostics are retained for 14 days. Superseded runs on the same ref cancel.
+These workflows do not build signed TV packages or deploy to a TV.
+
+Dependabot opens weekly updates for root npm dependencies and GitHub Actions.
+CI uses read-only repository permissions and requires no application secrets.
+
 ## Run locally
 
 ```sh
