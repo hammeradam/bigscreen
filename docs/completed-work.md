@@ -2069,3 +2069,7 @@ requires a Samsung signing profile for the target TV.
   `shasum -a 256 -c SHA256SUMS.txt` verified all three assets before upload.
 - `actionlint .github/workflows/release.yml`, Prettier `--check` on the
   workflow, `git diff --check`, and `git diff --cached --check` exited 0.
+- The first hosted run failed during workload installation with a manifest
+  access error in the shared SDK. The workflow now installs .NET into the
+  runner's temporary directory and grants the runner write access to the
+  extracted manifest files. Workflow lint and staged whitespace checks passed.

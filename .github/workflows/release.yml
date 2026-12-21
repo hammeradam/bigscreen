@@ -28,6 +28,8 @@ jobs:
           node-version: 26.5.0
           cache: npm
       - uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet6
         with:
           dotnet-version: 6.0.428
       - name: Install Samsung Tizen workload
@@ -41,6 +43,7 @@ jobs:
           manifest="$DOTNET_ROOT/sdk-manifests/6.0.400/samsung.net.sdk.tizen"
           mkdir -p "$manifest"
           unzip -jo "$archive" 'data/*' -d "$manifest"
+          chmod u+rw "$manifest"/WorkloadManifest.*
           "$DOTNET_ROOT/dotnet" workload install tizen --skip-manifest-update
       - run: npm install --global npm@11.17.0
       - run: npm ci
