@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CineSphere.Direct.Remote;
 namespace CineSphere.Direct.Catalog;
+
 internal sealed class CatalogRoutes
 {
     private readonly RemoteSession session;

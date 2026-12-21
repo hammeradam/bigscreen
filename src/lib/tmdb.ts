@@ -49,9 +49,6 @@ const genres: Record<number, string> = {
   10767: "Talk",
   10768: "War & Politics",
 };
-export function normalize(input: unknown, type?: MediaType): Media {
-  return normalizeDecoded(catalogMediaSchema.parse(input), type);
-}
 function normalizeDecoded(raw: CatalogMedia, type?: MediaType): Media {
   return {
     id: raw.id,
@@ -80,7 +77,7 @@ export interface DiscoverOptions {
 }
 
 let nextClient = 0;
-export interface CatalogRequest {
+interface CatalogRequest {
   signal?: AbortSignal;
   silent?: boolean;
 }

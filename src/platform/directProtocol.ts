@@ -8,9 +8,9 @@ export type DeviceControls = {
   volume?: DeviceVolume | null;
   canPowerOff?: boolean;
 } | null;
-export type DirectPairing = { url: string; expiresAt: string | number };
-export type DirectPending = { id: string; name: string; code: string };
-export type DirectPhone = {
+type DirectPairing = { url: string; expiresAt: string | number };
+type DirectPending = { id: string; name: string; code: string };
+type DirectPhone = {
   id: string;
   name: string;
   connected: boolean;
@@ -75,12 +75,6 @@ export type RemoteCommand = {
   titleId?: number;
   season?: number;
   episode?: number;
-};
-export type AcceptedCommand = {
-  id: number;
-  accepted: true;
-  hostRevision: number;
-  acceptedAt: number;
 };
 export type DirectCommands = {
   commands: RemoteCommand[];

@@ -9,7 +9,7 @@ export type Route = (
     }
   | { page: "details"; media: Media; focus?: string; initialSeason?: number }
 ) & { memory?: ViewMemory };
-export type NavigationState = {
+type NavigationState = {
   history: Route[];
   exit: boolean;
   onboardingStarted: boolean;

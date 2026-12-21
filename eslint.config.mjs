@@ -21,6 +21,7 @@ export default [
       ".turbo/**",
       "artifacts/**",
       ".local/**",
+      ".worktrees/**",
       ".superpowers/**",
       "native/**/bin/**",
       "native/**/obj/**",
