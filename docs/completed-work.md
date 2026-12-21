@@ -3,6 +3,18 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Local CI runtime profile — 2026-12-21
+
+- [x] Timed both development shards, both Direct shards, production, native,
+  and cold and warm cache runs. All 366 development cases, 62 Direct cases, one
+  production case, 1,184 native checks, and 379 unit tests passed.
+- [x] Traced four development cases and measured two scratch experiments.
+  The blocked-seek clock prototype passed all three repeats. The matched
+  bundle and dev runs passed 36 cases each in both rounds. Exact commands,
+  measurements and limits are in the [runtime profile](reviews/2026-12-21-ci-test-runtime.md).
+- [x] Reviewed the report and backlog diff. `git diff --cached --check` exited
+  0 for the documentation changes.
+
 ## Quality workflow test performance — 2026-12-21
 
 - [x] Measured the [previous hosted Quality run](https://github.com/hammeradam/bigscreen/actions/runs/50874584224).
