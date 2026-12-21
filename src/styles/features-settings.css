@@ -323,8 +323,7 @@ input::placeholder {
   outline: 2px solid #ffc96a;
   outline-offset: 2px;
 }
-.debug-layout-bounds
-  :is(main, .shelf, .hero, .detail-heading, .settings-panel) {
+.debug-layout-bounds :is(main, .shelf, .hero, .settings-panel) {
   outline: 1px dashed #b49bff;
   outline-offset: -1px;
 }

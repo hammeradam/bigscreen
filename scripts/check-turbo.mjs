@@ -65,6 +65,18 @@ function dry(cwd) {
   );
   return Object.fromEntries(data.tasks.map((task) => [task.task, task]));
 }
+function scriptClosure(scripts, name, seen = new Set()) {
+  if (seen.has(name)) return [];
+  seen.add(name);
+  const source = scripts[name] ?? "";
+  const nested = [...source.matchAll(/npm run ([\w:-]+)/g)].map(
+    ([, ref]) => ref,
+  );
+  return [
+    source,
+    ...nested.flatMap((ref) => scriptClosure(scripts, ref, seen)),
+  ];
+}
 async function check(name, action) {
   await action();
   checks.push(name);
@@ -280,8 +292,31 @@ async function isolated() {
     await check("ignore configuration invalidates formatting", () =>
       probe(cwd, ".gitignore", ["check:format"]),
     );
-    await check("environment files invalidate bundles", () =>
-      probe(cwd, ".env.turbo-probe", ["build:web", "bundle:phone"]),
+    await check(
+      "ignored local directories preserve cached checks",
+      async () => {
+        const paths = [
+          ".worktrees/cache-probe/src/probe.ts",
+          ".worktrees/cache-probe/.editorconfig",
+          "artifacts/cache-probe/probe.ts",
+          "artifacts/cache-probe/.editorconfig",
+          "experiments/cache-probe/node_modules/probe/index.js",
+          "experiments/cache-probe/node_modules/probe/.prettierignore",
+          "experiments/cache-probe/node_modules/probe/prettier.config.js",
+        ];
+        for (const path of paths)
+          await mkdir(dirname(join(cwd, path)), { recursive: true });
+        for (const path of paths)
+          await probe(cwd, path, [], ["lint", "check:format"]);
+      },
+    );
+    await check("TV environment files invalidate only the TV bundle", () =>
+      probe(
+        cwd,
+        ".env.turbo-probe",
+        ["build:web"],
+        ["bundle:phone", "check:types", "lint", "check:format", "test"],
+      ),
     );
     await check("phone environment files invalidate phone only", () =>
       probe(cwd, "src/phone/.env.turbo-probe", ["bundle:phone"], ["build:web"]),
@@ -322,6 +357,19 @@ async function isolated() {
         ),
       );
       assert.match(pkg.scripts.build, /check:types/);
+      const browserCommands = scriptClosure(pkg.scripts, "check:browsers");
+      const browserText = browserCommands.join("\n");
+      assert(
+        browserCommands.every((source) => !/\bturbo\b/.test(source)),
+        "check:browsers must not nest Turbo invocations",
+      );
+      assert.match(browserText, /playwright test\b/);
+      assert.match(browserText, /playwright\.production\.config\.ts/);
+      assert.match(browserText, /playwright\.direct\.config\.ts/);
+      const directText = scriptClosure(pkg.scripts, "test:direct").join("\n");
+      assert.match(directText, /build:web/);
+      assert.match(directText, /bundle:phone/);
+      assert.match(directText, /playwright\.direct\.config\.ts/);
     });
     await check("TV import graph is covered by cache inputs", () =>
       auditImports(cwd, "build:web", "vite.config.ts", "."),

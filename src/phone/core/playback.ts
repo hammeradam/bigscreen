@@ -1,7 +1,7 @@
 export type PendingSeek = { position: number; at: number };
 
-export const pendingSeekHoldMs = 1500;
-export const pendingSeekToleranceSeconds = 2;
+const pendingSeekHoldMs = 1500;
+const pendingSeekToleranceSeconds = 2;
 
 function wholeSeconds(seconds: number) {
   return Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
