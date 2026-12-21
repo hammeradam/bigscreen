@@ -2010,3 +2010,16 @@ was requested.
   `git diff --cached --check`: exit 0 before commit.
 
 No physical TV acceptance or deployment is claimed.
+
+## GitHub Releases automation
+
+Stable version tags matching package.json publish web and phone ZIPs, SHA-256
+checksums, and generated notes. Manual runs build the same artifacts for review.
+Signed TV packaging uses the local signing profile.
+
+- `npm ci`, `actionlint .github/workflows/release.yml`, and
+  `npx prettier --check .github/workflows/release.yml` exited 0.
+- `npm test` passed 379 tests. `npm run build` and `npm run build:phone`
+  both exited 0.
+- Local ZIP integrity and checksum verification passed for both bundles.
+- `git diff --check` and `git diff --cached --check` exited 0.

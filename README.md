@@ -16,6 +16,18 @@ These workflows do not build signed TV packages or deploy to a TV.
 Dependabot opens weekly updates for root npm dependencies and GitHub Actions.
 CI uses read-only repository permissions and requires no application secrets.
 
+## GitHub releases
+
+Update the version in `package.json` and `package-lock.json`, then tag the
+release commit on `main` with the matching stable version (for example
+`git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0`). The Release
+workflow tests and builds the web and phone bundles and publishes both ZIPs,
+their SHA-256 checksums, and generated release notes. Run Release manually in
+Actions to build the same downloadable artifacts without publishing a release.
+
+The ZIPs contain web assets. For a signed Samsung TV package, follow the
+[TV build instructions](#update-cinesphere-direct-on-the-tv).
+
 ## Run locally
 
 ```sh
