@@ -1,9 +1,9 @@
 import { z } from "zod";
-export interface IntroSegment {
+interface IntroSegment {
   start: number;
   end: number;
 }
-export interface IntroTarget {
+interface IntroTarget {
   tmdbId: number;
   season: number;
   episode: number;
@@ -93,7 +93,7 @@ export function introAt(segments: IntroSegment[], time: number) {
 export function introToSkip(segments: IntroSegment[], time: number) {
   return segments.find((segment) => time < segment.end);
 }
-export interface EpisodeSegments {
+interface EpisodeSegments {
   intro: IntroSegment[];
   credits: IntroSegment[];
 }

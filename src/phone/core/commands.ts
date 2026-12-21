@@ -13,7 +13,7 @@ export type RequestFailure = {
   reconnect?: boolean;
   message: string;
 };
-export type CommandQueue = {
+type CommandQueue = {
   enqueue(command: OutgoingCommand): Promise<boolean>;
   pointer(dx: number, dy: number): void;
   clear(): void;

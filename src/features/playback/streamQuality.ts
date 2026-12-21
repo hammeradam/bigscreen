@@ -1,7 +1,7 @@
 import Hls from "hls.js";
 import { MediaPlayer, type MediaPlayerClass } from "dashjs";
 
-export interface QualityOption {
+interface QualityOption {
   id: string;
   height: number;
   bitrate: number;

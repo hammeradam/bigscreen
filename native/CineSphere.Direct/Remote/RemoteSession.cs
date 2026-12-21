@@ -233,7 +233,6 @@ public sealed class RemoteSession : IDisposable
         }
     }
     public void SetAppMode() { lock (gate) { mode = "app"; title = "CineSphere"; nativeCommands.Clear(); launches.Clear(); playback = null; appNowPlaying = null; pendingContext = null; activeContext = null; nextRequested = null; activeLaunchId = ""; Pulse(); } }
-    public bool IsAuthorized(string? authorization) { lock (gate) return active && FindPhone(authorization) != null; }
     public bool IsPaired(string? authorization) { lock (gate) return FindPhone(authorization) != null; }
     public bool Active { get { lock (gate) return active; } }
     public bool ExpireIfStale(string? authorization)
@@ -546,7 +545,6 @@ public sealed class RemoteSession : IDisposable
             return phone.Token;
         }
     }
-    public bool StreamStillValid(string token) { lock (gate) return active && phones.Any(p => p.Token == token); }
     // The snapshot carries the version it was taken at, so a change that
     // lands between the snapshot and the wait cannot be missed.
     public (object? State, long Version, StreamAvailability Availability) StreamSnapshot(string token)
