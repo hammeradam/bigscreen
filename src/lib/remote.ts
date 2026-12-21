@@ -41,7 +41,7 @@ export function nextFocus(
   }
   return winner;
 }
-export function focusScope(): ParentNode {
+function focusScope(): ParentNode {
   return document.querySelector<HTMLElement>("[data-focus-scope]") || document;
 }
 export function focusableElements(scope: ParentNode = focusScope()) {

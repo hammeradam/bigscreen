@@ -8,7 +8,7 @@ export class DirectRequestError extends Error {
     this.reconnect = reconnect;
   }
 }
-export type DirectRequestOptions<T = unknown> = {
+type DirectRequestOptions<T = unknown> = {
   decode?: (value: unknown) => T;
   signal?: AbortSignal;
   timeoutMs?: number;

@@ -1,4 +1,4 @@
-export interface ScheduledEpisode {
+interface ScheduledEpisode {
   id: number;
   season: number;
   number: number;

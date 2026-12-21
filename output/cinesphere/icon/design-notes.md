@@ -6,4 +6,4 @@ Prompt: Create a premium CineSphere television app icon: a bold pearl-white scul
 
 Files:
 - cinesphere-master.png: original high-resolution artwork.
-- ../../../public/icon.png: 117 × 117 launcher icon, also used as the browser favicon.
+- [cinesphere-launcher.png](cinesphere-launcher.png) is the 117 × 117 launcher icon used by the [native Tizen app](../../../native/CineSphere.Direct/shared/res/icon.png).

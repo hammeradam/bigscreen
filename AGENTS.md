@@ -41,6 +41,13 @@
   are confirmed merged into `main`, remove that task's worktree and delete its
   merged local branch, provided no uncommitted or unmerged work remains; never
   force cleanup or remove another thread's worktree.
+- In T3 Code, call `t3_worktree_status` before editing. Reuse the dedicated
+  worktree if it is already attached to this task. If the thread is unattached,
+  call `t3_worktree_handoff` and resume work in the checkout it creates so the
+  thread's Diff panel follows the task branch.
+- Use `git worktree add` only when native worktree setup is unavailable.
+  T3 Code can discover a shell-created worktree, but creating it does not attach
+  it to the active thread.
 - Before editing, inspect `git status` and existing diffs for the files you
   will touch. Treat unrelated changes as work owned by the user or another
   thread and preserve them.
