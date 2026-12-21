@@ -2054,3 +2054,18 @@ Signed TV packaging uses the local signing profile.
   both exited 0.
 - Local ZIP integrity and checksum verification passed for both bundles.
 - `git diff --check` and `git diff --cached --check` exited 0.
+
+## Tizen development packages on GitHub Releases
+
+Attached the development TPK built from the clean `v0.1.0` tag and updated the
+release notes and checksums. Future builds provision Samsung workload 9.0.104
+and attach the TPK alongside the browser bundles. The development package
+requires a Samsung signing profile for the target TV.
+
+- `npm ci` and `npm run build:direct` with `DIRECT_DOTNET` set to the
+  workspace .NET 6 SDK exited 0 at the tag. The build passed 1,147 native HTTP
+  checks and 37 policy/bounds checks.
+- `unzip -tq` passed, and the embedded build manifest matched the clean tag.
+  `shasum -a 256 -c SHA256SUMS.txt` verified all three assets before upload.
+- `actionlint .github/workflows/release.yml`, Prettier `--check` on the
+  workflow, `git diff --check`, and `git diff --cached --check` exited 0.

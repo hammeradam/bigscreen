@@ -21,12 +21,14 @@ CI uses read-only repository permissions and requires no application secrets.
 Update the version in `package.json` and `package-lock.json`, then tag the
 release commit on `main` with the matching stable version (for example
 `git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0`). The Release
-workflow tests and builds the web and phone bundles and publishes both ZIPs,
-their SHA-256 checksums, and generated release notes. Run Release manually in
-Actions to build the same downloadable artifacts without publishing a release.
+workflow tests and builds the web and phone bundles and the Tizen development
+package. It publishes the two ZIPs, the `-dev.tpk`, SHA-256 checksums for all
+three assets, and generated release notes. Run Release manually in Actions to
+build the same downloadable artifacts without publishing a release.
 
-The ZIPs contain web assets. For a signed Samsung TV package, follow the
-[TV build instructions](#update-cinesphere-direct-on-the-tv).
+The `-dev.tpk` uses the SDK's development signature. Re-sign it with a Samsung
+certificate profile for your TV before installing it. See the
+[TV signing instructions](#update-cinesphere-direct-on-the-tv).
 
 ## Run locally
 
