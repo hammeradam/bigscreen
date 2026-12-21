@@ -3,6 +3,28 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## README refresh — 2026-12-21
+
+Rewrote the [README](../README.md) around browser setup, Samsung TV installation,
+phone pairing, and development checks. Captured the running Home view at 1080p
+with sample catalog metadata, TMDB artwork, and seeded Continue Watching entries.
+
+- [x] `npm ci` exited 0 with dependency warnings and eight audit findings
+  tracked in backlog item 34. `npm test` passed all 379 tests in 64 files.
+- [x] `PLAYWRIGHT_PORT=5413 npm run test:browser -- tests/browser/readme-capture.spec.ts`
+  captured the screenshot with a temporary Playwright spec. The first run
+  found a partly cropped card. The second run passed after adjusting the
+  scroll position to show the full shelf.
+- [x] `PLAYWRIGHT_PORT=5413 npm run test:browser -- tests/browser/onboarding.spec.ts`
+  passed all five onboarding checks.
+- [x] `npm run build:tv -- --help` exited 0 and confirmed the documented
+  arguments. No TV was contacted.
+- [x] A local link check verified all 24 README links and anchors that point
+  into the checkout. `sips -g pixelWidth -g pixelHeight docs/screenshots/cinesphere-home.png`
+  reported 1920 × 1080. The screenshot and README diff were reviewed, and
+  `git diff --check -- README.md docs/completed-work.md docs/screenshots/cinesphere-home.png`
+  exited 0.
+
 ## Repository cleanup — 2026-12-21
 
 Removed the unimported external-player stylesheet, unused shell styles and
