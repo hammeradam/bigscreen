@@ -419,3 +419,40 @@ test("initial page focus does not override a quick user selection", async ({
   await page.clock.runFor(100);
   await expect(genre).toBeFocused();
 });
+
+test("initial page focus does not override a saving settings control", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator('[data-focus="hero-details"]')).toBeFocused();
+  await page.clock.install();
+  await page.evaluate(() => {
+    const original = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (
+      ...args: Parameters<typeof original>
+    ) {
+      const tx = original.apply(this, args);
+      if (args[0] === "settings" && args[1] === "readwrite") {
+        Object.defineProperty(tx, "oncomplete", {
+          set(handler) {
+            tx.addEventListener("complete", (event) => {
+              (window as any).finishPreferenceSave = () =>
+                handler.call(tx, event);
+            });
+          },
+        });
+      }
+      return tx;
+    };
+  });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const provider = page.locator('[data-focus="settings-provider-native"]');
+  await expect(provider).toBeVisible();
+  await provider.click();
+  await expect(provider).toBeDisabled();
+  await expect(provider).not.toBeFocused();
+  await page.clock.runFor(100);
+  await expect(page.locator('[data-focus="settings-token"]')).not.toBeFocused();
+  await page.evaluate(() => (window as any).finishPreferenceSave());
+  await expect(provider).toBeFocused();
+});

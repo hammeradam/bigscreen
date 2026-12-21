@@ -75,7 +75,29 @@ export function useRouteFocus({
     const { client: focusClient, viewMemory: focusMemory } = focusState.current;
     if (!ready || playbackDialogOpen || exit) return;
     const focusedAtSchedule = document.activeElement;
+    let userSelected = false;
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (
+        target !== focusedAtSchedule &&
+        target instanceof HTMLElement &&
+        target.dataset.focus
+      )
+        userSelected = true;
+    };
+    const onInteraction = () => {
+      userSelected = true;
+    };
+    document.addEventListener("focusin", onFocusIn, true);
+    document.addEventListener("pointerdown", onInteraction, true);
+    document.addEventListener("keydown", onInteraction, true);
+    const removeListeners = () => {
+      document.removeEventListener("focusin", onFocusIn, true);
+      document.removeEventListener("pointerdown", onInteraction, true);
+      document.removeEventListener("keydown", onInteraction, true);
+    };
     const timer = setTimeout(() => {
+      removeListeners();
       if (
         document.querySelector(
           '[role="dialog"][aria-label="Connect your phone"]',
@@ -103,13 +125,15 @@ export function useRouteFocus({
         const origin = playbackOrigin.current;
         if (!homeLoading) playbackOrigin.current = undefined;
         // A user may already have moved into the newly mounted page while
-        // initial focus was waiting. Keep that deliberate selection.
+        // initial focus was waiting. Keep that deliberate selection even if
+        // the selected control has temporarily lost focus while it was busy.
         const active = document.activeElement;
         if (
-          active !== focusedAtSchedule &&
-          active instanceof HTMLElement &&
-          active.dataset.focus &&
-          active.dataset.focus !== origin?.focus
+          userSelected ||
+          (active !== focusedAtSchedule &&
+            active instanceof HTMLElement &&
+            active.dataset.focus &&
+            active.dataset.focus !== origin?.focus)
         )
           return;
         if (
@@ -139,7 +163,10 @@ export function useRouteFocus({
         }
       }
     }, 50);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      removeListeners();
+    };
   }, [
     route,
     ready,
