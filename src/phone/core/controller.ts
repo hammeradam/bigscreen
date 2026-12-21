@@ -97,7 +97,7 @@ export type ControllerPorts = {
   clearTimer: (id: number | undefined) => void;
   feedback: () => void;
 };
-export const browserControllerPorts: ControllerPorts = {
+const browserControllerPorts: ControllerPorts = {
   request,
   openEventStream,
   loadToken,

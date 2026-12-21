@@ -10,7 +10,7 @@ import type { CatalogClient } from "../../lib/tmdb";
 import { airedNextEpisode, nextSeasonNumber } from "../../lib/nextEpisode";
 import { seasonQuery } from "../catalog/queries";
 import { storage } from "../../lib/storage";
-export type NativePlayback = {
+type NativePlayback = {
   provider: "native";
   media: Media;
   episode?: Episode;

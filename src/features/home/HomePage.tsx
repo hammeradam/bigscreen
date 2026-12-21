@@ -47,7 +47,7 @@ function SpotlightArt({ media }: { media: Media }) {
   );
 }
 
-export type HomeShelf = { movies: Media[]; tv: Media[] };
+type HomeShelf = { movies: Media[]; tv: Media[] };
 export function HomePage({
   client,
   loading,
