@@ -3,6 +3,14 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## T3 Code worktree guidance — 2026-12-21
+
+- [x] Documented native worktree handoff and the shell fallback in
+  [AGENTS.md](../AGENTS.md). `t3_worktree_status` confirmed this thread was
+  attached to `docs/t3-worktree-guidance` after handoff.
+- [x] Reviewed the documentation diff. `git diff --check -- AGENTS.md docs/completed-work.md`
+  and `git diff --cached --check` exited 0.
+
 ## Repository cleanup — 2026-12-21
 
 Removed the unimported external-player stylesheet, unused shell styles and
