@@ -42,6 +42,7 @@ for (const scenario of [
     page,
   }) => {
     await asDirectHost(page);
+    if (scenario === "blocked-seek") await page.clock.install();
     const prefix = `http://127.0.0.1:9376/tv/vidy/${"a".repeat(32)}/`;
     const launches: string[] = [];
     await page.route("**/tv/provider", (r) => {
@@ -272,16 +273,20 @@ for (const scenario of [
         .toEqual({ seconds: expect.closeTo(accepted, 1), watched: false });
       return;
     }
-    if (scenario === "unapplied-seek") {
+    if (scenario === "unapplied-seek" || scenario === "blocked-seek") {
       await expect(page.locator("video")).toHaveAttribute(
         "data-dropped-resume-seek",
         "true",
       );
     }
     if (scenario === "blocked-seek") {
-      await expect(
-        page.getByText("The saved position could not be restored. Try again."),
-      ).toBeVisible({ timeout: 15000 });
+      const resumeError = page.getByText(
+        "The saved position could not be restored. Try again.",
+      );
+      await expect(resumeError).toHaveCount(0);
+      // Advance the ten-second deadline plus one resume check interval.
+      await page.clock.fastForward(10_250);
+      await expect(resumeError).toBeVisible();
       await expect(
         page.getByRole("button", { name: "Try again", exact: true }),
       ).toBeVisible();
@@ -306,9 +311,7 @@ for (const scenario of [
             .evaluate((v: HTMLVideoElement) => v.currentTime),
         )
         .toBeGreaterThanOrEqual(8);
-      await expect(
-        page.getByText("The saved position could not be restored. Try again."),
-      ).toHaveCount(0);
+      await expect(resumeError).toHaveCount(0);
       return;
     }
     if (scenario === "metadata") {
