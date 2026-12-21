@@ -1,7 +1,6 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "cacheDir": ".turbo/cache",
-  "globalDependencies": [".env*"],
   "globalEnv": ["CI", "NODE_ENV", "TZ", "LANG", "LC_ALL"],
   "tasks": {
     "check:types": {
@@ -82,6 +81,7 @@
         "!src/phone/**",
         "public/**",
         "index.html",
+        ".env*",
         "vite.config.ts",
         "tsconfig*.json",
         "scripts/finalize-build.mjs"
