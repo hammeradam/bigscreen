@@ -32,7 +32,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Restore Turbo task cache
         id: turbo-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-node26-${{ hashFiles('package-lock.json', 'turbo.json') }}-${{ github.sha }}
@@ -46,7 +46,7 @@ jobs:
         run: npm run check:turbo -- --warm
       - name: Save Turbo task cache
         if: steps.turbo-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .turbo/cache
           key: ${{ steps.turbo-cache.outputs.cache-primary-key }}
