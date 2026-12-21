@@ -35,6 +35,7 @@ async function openSeries(page: Page, largeText = false) {
     });
   }, largeText);
   await page.reload();
+  await expect(focus(page, "hero-details")).toBeFocused();
   await focus(page, "nav-tv").focus();
   await page.keyboard.press("Enter");
   await focus(page, "browse-tv:100088").waitFor();
