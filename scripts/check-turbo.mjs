@@ -357,6 +357,10 @@ async function isolated() {
         ),
       );
       assert.match(pkg.scripts.build, /check:types/);
+      assert.deepEqual(
+        pkg.scripts["check:cached"].split(" ").slice(2),
+        cachedTasks,
+      );
       const browserCommands = scriptClosure(pkg.scripts, "check:browsers");
       const browserText = browserCommands.join("\n");
       assert(
@@ -366,6 +370,11 @@ async function isolated() {
       assert.match(browserText, /playwright test\b/);
       assert.match(browserText, /playwright\.production\.config\.ts/);
       assert.match(browserText, /playwright\.direct\.config\.ts/);
+      const productionText = scriptClosure(pkg.scripts, "test:production").join(
+        "\n",
+      );
+      assert.match(productionText, /build:web/);
+      assert.match(productionText, /playwright\.production\.config\.ts/);
       const directText = scriptClosure(pkg.scripts, "test:direct").join("\n");
       assert.match(directText, /build:web/);
       assert.match(directText, /bundle:phone/);

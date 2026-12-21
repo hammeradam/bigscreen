@@ -12,24 +12,46 @@ TV or live-provider acceptance.
 | `npm test` | Fast Node unit and integration checks: state transitions, protocol validation, storage, request cancellation, packaging fixtures. |
 | `npm test -- tests/phone-transport.test.ts` | A focused unit file; add `-t 'test name'` for one behavior. |
 | `npm run test:browser -- tests/browser/library-commands.spec.ts` | Development-server browser behavior with isolated browser storage and mocked catalog/artwork. Does not build production assets. |
+| `PLAYWRIGHT_BROWSER_TARGET=bundle npm run test:browser` | Run the bundle-compatible browser specs against an existing web bundle in `dist/`. |
 | `npm run test:production` | Build and test the production IIFE under its restrictive CSP, including navigation and persistence after reload. |
+| `npm run test:production:run` | Test an existing web bundle in `dist/`, used after the CI build. |
 | `npm run test:direct` | Build web/phone bundles and test the real local .NET host and phone UI. Runs serially because tests share host state. |
 | `npm run test:native` | Native HTTP, policy and bounds checks, including occupied-port recovery. Requires .NET 6. |
 | `npm run test:benchmark` | Explicit catalog measurements at 20, 200 and 1,000 cards, at 1080p and 4K. Writes JSON artifacts; not a correctness gate or a physical-TV performance claim. |
 | `npm run check:turbo` | Verify cache invalidation, imported-source coverage, cold/warm execution and output restoration in an isolated snapshot. |
+| `npm run check:cached` | Run the cacheable static checks, unit tests and web/phone builds used by CI. |
 | `npm run check` | Types, lint, formatting, unit tests, native checks and all three correctness browser suites. |
 
 Use `PLAYWRIGHT_PORT=5299` to run development browser tests in another worktree
 without touching an existing server. Production smoke tests use
 `PLAYWRIGHT_PREVIEW_PORT` (default 4173). Servers use strict ports and refuse to
 reuse an unrelated server unless `PLAYWRIGHT_REUSE_SERVER=1` is explicitly set.
-Do not enable reuse in CI. Direct tests retain their separate port and serial
-host lifecycle. Native integration fixtures obtain OS-selected candidate ports
-and retry bind collisions, without stopping any existing listener.
-Run suites sequentially within a worktree. If deliberately
-overlapping development test runs, give each a distinct `PLAYWRIGHT_PORT` and
-`--output=test-results/<run-name>`; Playwright clears its output directory at
-startup, including traces from another run if the directory is shared.
+Direct uses `PLAYWRIGHT_DIRECT_PORT` (default 9376) and one worker per host.
+Native integration fixtures obtain OS-selected candidate ports and retry bind
+collisions, without stopping any existing listener. For overlapping runs
+that start the same Vite command, use separate worktrees. To share a server,
+start it independently of the test runs, set `PLAYWRIGHT_REUSE_SERVER=1`, and
+give each run a distinct `--output` path. Playwright clears its output
+directory at startup.
+
+## GitHub Actions
+
+The Quality workflow starts two development browser shards alongside the
+cacheable desktop checks and bundle build. Two bundle-backed browser shards,
+the production CSP smoke test, and two Direct shards download the shared
+web and phone bundles. Each Direct shard starts its own host and runs one
+worker. The first Direct shard also runs the native checks. Failures upload
+traces per shard.
+
+`playwright.config.ts` lists the specs that run against the web bundle.
+`PLAYWRIGHT_BROWSER_TARGET=dev` runs the other specs. With the variable
+unset, `npm run test:browser` runs the entire suite against Vite dev.
+
+CI reuses npm downloads, Turbo task results, and Chromium's headless shell
+keyed by runner image, architecture and installed Playwright version. Each
+browser job installs the required Linux libraries. The workflow runs the
+isolated Turbo audit and uploads its evidence. A manual Quality run also
+verifies that all six cacheable tasks hit the warm cache.
 
 ## What belongs in a test
 

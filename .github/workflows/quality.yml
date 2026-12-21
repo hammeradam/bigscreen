@@ -9,27 +9,17 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  CI: "true"
 jobs:
   desktop:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      CI: "true"
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26.5.0
-          cache: npm
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 6.0.428
-      - name: Use the project npm version
-        run: npm install --global npm@11.17.0
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/install-quality-deps
       - name: Restore Turbo task cache
         id: turbo-cache
         uses: actions/cache/restore@v6
@@ -38,18 +28,19 @@ jobs:
           key: turbo-${{ runner.os }}-node26-${{ hashFiles('package-lock.json', 'turbo.json') }}-${{ github.sha }}
           restore-keys: |
             turbo-${{ runner.os }}-node26-${{ hashFiles('package-lock.json', 'turbo.json') }}-
-      - name: Verify cache boundaries and output restoration
-        run: npm run check:turbo
-      - name: Run automated checks
-        run: npm run check -- --summarize
-      - name: Verify warm cache execution
-        run: npm run check:turbo -- --warm
+      - name: Check types, lint, formatting and unit tests, and build bundles
+        run: npm run check:cached -- --summarize
       - name: Save Turbo task cache
         if: steps.turbo-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: .turbo/cache
           key: ${{ steps.turbo-cache.outputs.cache-primary-key }}
+      - name: Verify cache boundaries and output restoration
+        run: npm run check:turbo
+      - name: Verify warm cache execution
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run check:turbo -- --warm
       - name: Record cache restore result
         if: always()
         env:
@@ -70,14 +61,6 @@ jobs:
             .turbo/cache-verification*.json
             .turbo/cache-restore.json
             .turbo/runs/*.json
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: browser-failures
-          retention-days: 14
-          path: |
-            test-results/
-            playwright-report/
       - name: Upload web and phone bundles
         uses: actions/upload-artifact@v7
         with:
@@ -87,3 +70,70 @@ jobs:
           path: |
             dist/
             dist-phone/
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-quality-deps
+      - uses: ./.github/actions/install-chromium
+      - name: Run development browser tests
+        env:
+          PLAYWRIGHT_BROWSER_TARGET: dev
+        run: npm run test:browser -- --fully-parallel --workers=2 --shard=${{ matrix.shard }}/2
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-failures-${{ matrix.shard }}
+          retention-days: 14
+          path: test-results/browser/
+
+  integration:
+    needs: desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: production
+            command: npm run test:production:run
+          - suite: bundle-1
+            command: PLAYWRIGHT_BROWSER_TARGET=bundle npm run test:browser -- --fully-parallel --workers=2 --shard=1/2
+          - suite: bundle-2
+            command: PLAYWRIGHT_BROWSER_TARGET=bundle npm run test:browser -- --fully-parallel --workers=2 --shard=2/2
+          - suite: direct-1
+            command: npm run test:direct:run -- --fully-parallel --shard=1/2
+          - suite: direct-2
+            command: npm run test:direct:run -- --fully-parallel --shard=2/2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-quality-deps
+      - uses: actions/setup-dotnet@v6
+        if: startsWith(matrix.suite, 'direct-')
+        with:
+          dotnet-version: 6.0.428
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-and-phone-bundles
+      - uses: ./.github/actions/install-chromium
+      - name: Run native tests
+        if: matrix.suite == 'direct-1'
+        run: npm run test:native
+      - name: Run browser integration tests
+        run: ${{ matrix.command }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-failures-${{ matrix.suite }}
+          retention-days: 14
+          path: test-results/
