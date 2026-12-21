@@ -211,13 +211,18 @@ for (const transport of ["dash", "hls"] as const) {
       exact: true,
     });
     const options = page.getByRole("region", { name: "Playback options" });
+    // Wait for the retry's resume seek to settle before moving elsewhere; an
+    // unconfirmed resume target is re-applied and would overwrite this seek.
     await expect
       .poll(() =>
         page
           .locator("video")
-          .evaluate((video: HTMLVideoElement) => video.currentTime),
+          .evaluate(
+            (video: HTMLVideoElement) =>
+              !video.seeking && video.currentTime > 3.4,
+          ),
       )
-      .toBeGreaterThan(3.4);
+      .toBe(true);
     await page.locator("video").evaluate(async (video: HTMLVideoElement) => {
       video.pause();
       if (video.currentTime === 4.5) return;

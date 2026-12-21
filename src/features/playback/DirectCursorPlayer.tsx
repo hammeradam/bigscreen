@@ -44,8 +44,12 @@ export function DirectCursorPlayer({
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const captureFailure = useLatest(onCaptureFailure);
+  // Progress updates can change the resume position (and URL) while a launch is
+  // in flight. Only a new attempt or playback session may cancel that launch.
+  const launch = useLatest({ url, startAt, onStart });
   useEffect(() => {
     let active = true;
+    const { url, startAt, onStart } = launch.current;
     setError("");
     rememberPlayerDetails(media, episode);
     const request = new AbortController();
@@ -129,18 +133,16 @@ export function DirectCursorPlayer({
       request.abort();
     };
   }, [
-    url,
     media,
     client,
     episode,
     attempt,
     queryClient,
-    onStart,
     provider,
     restart,
     recovery,
-    startAt,
     captureFailure,
+    launch,
   ]);
   useEffect(() => {
     focusById(error ? "cursor-retry" : "cursor-back");

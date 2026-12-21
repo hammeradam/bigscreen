@@ -1,0 +1,21 @@
+name: Install Playwright Chromium
+description: Reuse the Chromium headless shell for the installed Playwright version.
+runs:
+  using: composite
+  steps:
+    - id: playwright
+      shell: bash
+      run: echo "version=$(node -p "require('playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+    - id: chromium-cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-headless-ubuntu-24.04-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+    # GitHub runners still need the OS libraries on a browser cache hit.
+    - shell: bash
+      run: npx playwright install --with-deps --only-shell chromium
+    - if: steps.chromium-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.chromium-cache.outputs.cache-primary-key }}

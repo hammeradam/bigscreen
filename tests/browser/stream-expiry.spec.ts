@@ -17,11 +17,16 @@ for (const scenario of [
   "invalid",
   "capture-failed",
   "dash",
+  "delayed",
 ] as const) {
   test(`Direct stream expiry recovery (${scenario})`, async ({ page }) => {
     await asDirectHost(page);
     const provider = scenario === "dash" ? "vidlink" : "vidy";
     const launches: { url: string; launchId: string }[] = [];
+    let delivered: () => void = () => {};
+    const launchDelivered = new Promise<void>((resolve) => {
+      delivered = resolve;
+    });
     await page.route("**/tv/status", (route) =>
       route.fulfill({ json: { mode: "app", paired: false } }),
     );
@@ -31,11 +36,20 @@ for (const scenario of [
     await page.route("**/tv/provider-progress", (route) =>
       route.fulfill({ json: [] }),
     );
-    await page.route("**/tv/provider", (route) => {
+    await page.route("**/tv/provider", async (route) => {
       launches.push(route.request().postDataJSON());
-      return scenario === "rejected" && launches.length === 1
-        ? route.fulfill({ status: 409, json: { error: "Launch rejected" } })
-        : route.fulfill({ json: { accepted: true } });
+      try {
+        if (scenario === "rejected" && launches.length === 1)
+          return await route.fulfill({
+            status: 409,
+            json: { error: "Launch rejected" },
+          });
+        if (scenario === "delayed")
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        return await route.fulfill({ json: { accepted: true } });
+      } finally {
+        if (scenario === "delayed") delivered();
+      }
     });
     let expire: () => void = () => {};
     const expiry = new Promise<void>((resolve) => {
@@ -66,6 +80,41 @@ for (const scenario of [
     });
     await page.addInitScript(
       ({ relay, expiredToken, renewedToken, provider, scenario }) => {
+        if (scenario === "delayed") {
+          const factory = indexedDB as unknown as {
+            open: (name: string, version?: number) => IDBOpenDBRequest;
+          };
+          const realOpen = factory.open.bind(indexedDB);
+          factory.open = (...args) => {
+            const request = realOpen(...args);
+            request.addEventListener("success", () => {
+              const db = request.result;
+              const transaction = db.transaction.bind(db);
+              db.transaction = ((
+                stores: string | string[],
+                mode?: IDBTransactionMode,
+                options?: IDBTransactionOptions,
+              ) => {
+                const tx = transaction(stores, mode, options);
+                if (mode === "readwrite") {
+                  let handler: ((event: Event) => void) | null = null;
+                  Object.defineProperty(tx, "oncomplete", {
+                    configurable: true,
+                    get: () => handler,
+                    set: (fn: (event: Event) => void) => {
+                      handler = fn;
+                      tx.addEventListener("complete", (event) => {
+                        setTimeout(() => fn.call(tx, event), 300);
+                      });
+                    },
+                  });
+                }
+                return tx;
+              }) as typeof db.transaction;
+            });
+            return request;
+          };
+        }
         const play = HTMLMediaElement.prototype.play;
         HTMLMediaElement.prototype.play = function () {
           this.muted = true;
@@ -153,6 +202,10 @@ for (const scenario of [
       expire();
     }
     await expect.poll(() => launches.length).toBe(1);
+    if (scenario === "delayed") {
+      await launchDelivered;
+      expect(launches).toHaveLength(1);
+    }
     const opening = new URL(launches[0].url);
     expect(opening.pathname).toBe("/movie/693134");
     expect(opening.searchParams.get("nativeStream")).toBe("1");
