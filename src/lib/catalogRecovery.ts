@@ -1,5 +1,4 @@
-export type CatalogFailure =
-  "credentials" | "network" | "service" | "rate-limit";
+type CatalogFailure = "credentials" | "network" | "service" | "rate-limit";
 export class CatalogError extends Error {
   path?: string;
   constructor(

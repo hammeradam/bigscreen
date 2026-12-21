@@ -1,4 +1,4 @@
-export type LogEntry = {
+type LogEntry = {
   at: string;
   source: "Phone" | "TV" | "Previous TV run";
   level: "info" | "error";
@@ -161,7 +161,7 @@ const errorStages = new Set([
   "ProviderError",
   "HandoffExpired",
 ]);
-export type PlayerDiagnostic = {
+type PlayerDiagnostic = {
   at: string | null;
   metricsAt: string | null;
   stage: string;

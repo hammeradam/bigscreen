@@ -3,6 +3,37 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Repository cleanup — 2026-12-21
+
+Removed the unimported external-player stylesheet, unused shell styles and
+native methods, and unused TypeScript declarations. Made 28 file-local
+TypeScript declarations private to their modules. The playback regression now
+checks for an embedded player directly. ESLint skips nested task worktrees.
+
+Removed three duplicate design ZIPs totaling 35.2 MB and the unused web copy of
+the launcher icon. All 28 ZIP file entries match tracked originals byte for
+byte. The native package uses its own launcher icon and web builds use the
+three favicon assets.
+
+Verification:
+
+- [x] `npm ci` exited 0 with the existing peer warnings and eight audit findings
+  tracked in backlog item 34.
+- [x] `PLAYWRIGHT_PORT=5400 PLAYWRIGHT_PREVIEW_PORT=4400 DOTNET_BIN="$PWD/../../.local/dotnet6/dotnet" npm run check -- --summarize`
+  exited 0 with eight successful tasks. Passed 379 unit tests, 1,147 native
+  HTTP checks, 37 native policy/bounds checks, 365 browser tests, one production
+  smoke test, and 62 Direct browser tests.
+- [x] `DIRECT_DOTNET="$PWD/../../.local/dotnet6/dotnet" npm run build:direct`
+  exited 0 and produced the development Tizen package. Both native builds
+  reported zero warnings and errors.
+- [x] `unzip -Z1 artifacts/CineSphere-Direct-0.1.0-dev.tpk` listed the native
+  launcher icon, all three web favicons, and the build manifest.
+- [x] `npm run check:turbo` exited 0 with 25 cache checks passed.
+- [x] `npm run check:turbo -- --warm` exited 0 with all six cacheable tasks warm.
+- [x] ESLint's `isPathIgnored` returned true for
+  `.worktrees/example/src/App.tsx` and false for `src/App.tsx`.
+- [x] `git diff --check` and `git diff --cached --check` exited 0.
+
 ## Public GitHub repository and automation — 2026-12-21
 
 Created [hammeradam/bigscreen](https://github.com/hammeradam/bigscreen) as a
