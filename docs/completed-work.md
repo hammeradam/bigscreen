@@ -40,6 +40,11 @@ are historical evidence; physical acceptance remains in the open backlog.
 - [x] `actionlint .github/workflows/quality.yml`, `npm run check:format`, and
   `git diff --check` exited 0. Hosted timings and cache reuse remain open in
   [backlog item 32](backlog.md#32-hosted-quality-timing-shard-coverage-and-cache-reuse).
+- [x] Resolved the PR's conflict with `main` by carrying `actions/setup-dotnet@v6`
+  into the Direct jobs and merging the updated lockfile. `npm ci`,
+  `CI=true npm run check:cached -- --summarize`, and
+  `actionlint .github/workflows/quality.yml` exited 0. All six tasks and
+  all 379 unit tests passed after the merge.
 
 ## README and agent guidance integration — 2026-12-21
 
