@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 26.5.0
           cache: npm
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 6.0.428
       - name: Use the project npm version
