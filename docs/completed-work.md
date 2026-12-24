@@ -3,6 +3,30 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Dependabot and Chromium artwork transitions — 2026-12-21
+
+- [x] Refreshed the checkout, setup-node, and React Store updates on top of
+  the playback reliability fix. `actionlint .github/workflows/quality.yml`
+  and `git diff --cached origin/main --check` passed on both workflow updates.
+  On the React Store update, `npm ci`, `npm run check:types`, and `npm test`
+  passed with 379 unit tests.
+- [x] Reproduced the six shared artwork failures from
+  [the grouped dependency run](https://github.com/hammeradam/bigscreen/actions/runs/50883715495).
+  After `npm run build`, running
+  `CI=true PLAYWRIGHT_BROWSER_TARGET=bundle npm run test:browser -- tests/browser/shared-page-transition.spec.ts`
+  passed 11 tests on the previous Chromium and failed six on Chromium 161.
+  The new browser requested the destination backdrop again after navigation.
+  The fade now starts immediately and gives the backdrop up to 50 ms to load
+  before deciding whether to animate it. Failed or late images use the fade.
+- [x] `npm run build`, `npm run lint`, `npm run check:format`, and `npm test`
+  passed with the grouped update and the transition fix. The unit suite had
+  379 passes. The command
+  `CI=true PLAYWRIGHT_BROWSER_TARGET=bundle npm run test:browser -- --fully-parallel --workers=4 --repeat-each=4 tests/browser/shared-page-transition.spec.ts`
+  passed all 44 cases, including image failures and geometry at both resolutions.
+  `CI=true PLAYWRIGHT_BROWSER_TARGET=bundle npm run test:browser -- --fully-parallel --workers=2 --shard=2/2`
+  passed all 91 cases from the failing CI shard. `git diff --cached --check`
+  passed.
+
 ## Bundle-backed browser shards — 2026-12-21
 
 - [x] Reused the shared web bundle for 181 browser cases across two shards.

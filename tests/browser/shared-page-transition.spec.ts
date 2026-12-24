@@ -434,6 +434,9 @@ for (const height of [1080, 2160]) {
         .locator('[data-focus="hero-details"]')
         .evaluate((el: HTMLElement) => el.click());
       await holdTransition(page);
+      await expect(
+        page.locator(".page-motion-overlay .page-motion-old"),
+      ).toHaveCount(roles.length);
       const geometry = await page.evaluate((roles) => {
         const overlay = document.querySelector(".page-motion-overlay")!;
         const animations = document

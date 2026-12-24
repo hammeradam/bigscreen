@@ -6,6 +6,7 @@ import type { Route } from "./navigation";
 type SharedRole = "backdrop" | "title";
 
 const sharedRoles = ["backdrop", "title"] as const;
+const backdropLoadWaitMs = 50;
 
 // Only decorative artwork is copied. The route and its controls update immediately;
 // CSS animates ordinary layers without capturing either page as a bitmap.
@@ -34,6 +35,10 @@ export function createPageTransition() {
     element instanceof HTMLImageElement &&
     element.complete &&
     element.naturalWidth > 0;
+  const backdropImage = (element: Element | null, page: Route["page"]) =>
+    element?.querySelector<HTMLImageElement>(
+      page === "home" ? ".hero-backdrop" : ".detail-backdrop",
+    );
   const findShared = (
     root: HTMLElement | null,
     page: Route["page"],
@@ -50,11 +55,7 @@ export function createPageTransition() {
         ? root.querySelector(".hero-visual")
         : root.querySelector(".detail-background");
     if (!element || element.getAttribute("data-media") !== key) return null;
-    const image =
-      page === "home"
-        ? element.querySelector(".hero-backdrop")
-        : element.querySelector(".detail-backdrop");
-    return loadedImage(image) ? element : null;
+    return loadedImage(backdropImage(element, page)) ? element : null;
   };
   const finish = () => {
     cleanup?.();
@@ -109,6 +110,7 @@ export function createPageTransition() {
     if (to.memory?.scroll) restoreScroll(to.memory.scroll);
     const root = pageRoot(to.page);
     if (!root) return;
+    root.setAttribute("data-page-motion", "");
     const bounds = root.getBoundingClientRect();
     const overlay = document.createElement("div");
     overlay.className = "page-motion-overlay";
@@ -148,25 +150,17 @@ export function createPageTransition() {
         `translate(${to.left - bounds.left}px, ${to.top - bounds.top}px) scale(${to.width / rect.width}, ${to.height / rect.height})`,
       );
     };
-    for (const source of sources) {
-      const target = findShared(root, to.page, source.role, sharedKey!);
-      if (!onScreen(target)) continue;
-      const rect = target.getBoundingClientRect();
-      const next = copyArtwork(target);
-      place(source.clone, source.rect, source.rect, rect);
-      place(next, rect, source.rect, rect);
-      source.clone.classList.add("page-motion-art", "page-motion-old");
-      next.classList.add("page-motion-art", "page-motion-new");
-      source.clone.dataset.motionRole = next.dataset.motionRole = source.role;
-      overlay.append(source.clone, next);
-      completionTarget = next;
-      // Opacity preserves layout and remote focus geometry.
-      target.classList.add("page-motion-hidden");
-      hidden.push(target);
-    }
-    let timer: ReturnType<typeof setTimeout>;
-    const done = () => {
+    const pendingBackdrop = sources.some(({ role }) => role === "backdrop")
+      ? backdropImage(root, to.page)
+      : undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stopWaiting = () => {
       clearTimeout(timer);
+      pendingBackdrop?.removeEventListener("load", start);
+      pendingBackdrop?.removeEventListener("error", start);
+    };
+    const done = () => {
+      stopWaiting();
       completionTarget.removeEventListener("animationend", onEnd);
       root.removeAttribute("data-page-motion");
       hidden.forEach((element) =>
@@ -178,11 +172,38 @@ export function createPageTransition() {
     const onEnd = (event: AnimationEvent) => {
       if (event.target === completionTarget) done();
     };
-    completionTarget.addEventListener("animationend", onEnd);
+    const start = () => {
+      stopWaiting();
+      for (const source of sources) {
+        const target = findShared(root, to.page, source.role, sharedKey!);
+        if (!onScreen(target)) continue;
+        const rect = target.getBoundingClientRect();
+        const next = copyArtwork(target);
+        place(source.clone, source.rect, source.rect, rect);
+        place(next, rect, source.rect, rect);
+        source.clone.classList.add("page-motion-art", "page-motion-old");
+        next.classList.add("page-motion-art", "page-motion-new");
+        source.clone.dataset.motionRole = next.dataset.motionRole = source.role;
+        overlay.append(source.clone, next);
+        completionTarget = next;
+        // Opacity preserves layout and remote focus geometry.
+        target.classList.add("page-motion-hidden");
+        hidden.push(target);
+      }
+      completionTarget.addEventListener("animationend", onEnd);
+      if (hidden.length) document.body.append(overlay);
+      timer = setTimeout(done, 1000);
+    };
     cleanup = done;
-    root.setAttribute("data-page-motion", "");
-    if (hidden.length) document.body.append(overlay);
-    timer = setTimeout(done, 1000);
+    // A cached image may still load asynchronously on the destination page.
+    // Give it a short window to join the fade without delaying navigation.
+    if (pendingBackdrop && !pendingBackdrop.complete) {
+      pendingBackdrop.addEventListener("load", start);
+      pendingBackdrop.addEventListener("error", start);
+      timer = setTimeout(start, backdropLoadWaitMs);
+    } else {
+      start();
+    }
   };
   return { run, finish };
 }
