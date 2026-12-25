@@ -79,7 +79,7 @@ that needs a TV session or new hardware, then the large or speculative items.
 | 51 | Reject unsupported reminder database versions before writing | S | Reminders | December 14 review #14. Open a newer SQLite fixture and verify its version and schema are unchanged. Test creation and supported migrations separately. |
 | 52 | Wait for Home focus before dispatching the next phone key after Back | S | Phone | Reproduced on `e0593d2` in `phone-commands.spec.ts:149`. With motion enabled, ArrowDown still reaches Details. Verify that Back then Down focuses the first Home movie with and without the crossfade. |
 | 53 | Investigate intermittent playback browser failures under load | S | Test reliability | The 2026-12-17 baseline had a DASH provider switch at 3s instead of the expected 4s (`audio-tracks.spec.ts`) and a Start Over click timeout (`vidy-resume.spec.ts`). Both passed in two final full runs. [Quality run 50874584224](https://github.com/hammeradam/bigscreen/actions/runs/50874584224) also recorded two provider launches where `stream-expiry.spec.ts` expected one for the playing scenario. Reproduce across repeated loaded runs, distinguish test timing from playback defects, and verify any fix without weakening the resume and single-launch contracts. 2026-12-21: fixed Direct stream-expiry recovery relaunching and cancelling its provider launch when a late progress save changed the resume position (`DirectCursorPlayer`), and the audio-tracks retry race where the test moved the video before the retry resume seek was confirmed; the Start Over timeout remains open. After merging latest main into PR #15, one run also timed out focusing Subtitles in the native audio picker test at line 359, then all 11 playback cases passed on rerun. If it recurs, capture the focused element and navigation state after ArrowDown. See the [testing evidence](completed-work.md#testing-strategy-runtime-and-reliability--2026-12-17) and [2026-12-21 playback reliability evidence](completed-work.md#playback-browser-reliability--2026-12-21). |
-| 54 | Verify reusable Quality release gate and provenance attestation on GitHub | S | CI acceptance | Local implementation and unit checks completed 2026-12-25; see [reusable Quality release gate evidence](completed-work.md#reusable-quality-release-gate--2026-12-25) and [cached dependency and packaging evidence](completed-work.md#cached-quality-dependencies-and-release-packaging--2026-12-25). Done when a Quality run confirms `node_modules` cache hits and parallel post-bundle jobs, and a Release run calls the reusable Quality workflow for the tag SHA, verifies the embedded clean build manifest, publishes checksummed assets, and a downloaded asset passes `gh attestation verify` and `sha256sum -c SHA256SUMS.txt`. |
+| 54 | Verify reusable Quality release gate and provenance attestation on GitHub | S | CI acceptance | Local implementation and unit checks completed 2026-12-25; see [reusable Quality release gate evidence](completed-work.md#reusable-quality-release-gate--2026-12-25) and [cached dependency and packaging evidence](completed-work.md#cached-quality-dependencies-and-release-packaging--2026-12-25). Quality run [51693156787](https://github.com/hammeradam/bigscreen/actions/runs/51693156787) passed with `node_modules` cache restores and parallel post-bundle jobs; Release packaging/attestation remains. Done when a Release run calls the reusable Quality workflow for the tag SHA, verifies the embedded clean build manifest, publishes checksummed assets, and a downloaded asset passes `gh attestation verify` and `sha256sum -c SHA256SUMS.txt`. |
 
 
 
@@ -968,6 +968,12 @@ parallelization lands, also record the elapsed time against Quality run
 that a cold run produces the bundles and saves the `node_modules` cache, and
 the second run restores it while reusing npm downloads, Chromium binaries and
 Turbo results. Use the same commit for both manual runs.
+
+2026-12-25: Quality run
+[51693156787](https://github.com/hammeradam/bigscreen/actions/runs/51693156787)
+passed in 3m21s on `553c6f6`, down from 3m34s. The `bundles` job saved
+`node_modules` and every dependent job restored it in 9-14s instead of 28-43s
+for `npm ci`. A second warm run on the same commit is still to be recorded.
 
 
 

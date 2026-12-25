@@ -25,9 +25,18 @@ are historical evidence; physical acceptance remains in the open backlog.
 - [x] Prettier checks on the changed workflows and composite actions: exit 0.
 - [x] `npm run check:types`, `npm run lint`, `npm run check:format`: exit 0.
 - [x] `npm test`: exit 0, 381 tests in 64 files.
-- Hosted cache hits, parallel job timings and Release packaging/attestation
+- [x] Hosted Quality run
+  [51693156787](https://github.com/hammeradam/bigscreen/actions/runs/51693156787)
+  on `553c6f6` passed all 9 checks in 3m21s, down from 3m34s in
+  [run 51690852742](https://github.com/hammeradam/bigscreen/actions/runs/51690852742).
+  On this first cache-saving run, `bundles` finished in 37s and saved the
+  `node_modules` cache; desktop, browser and integration jobs restored it in
+  9-14s instead of the previous 28-43s `npm ci`. Parallel post-bundle
+  execution also cut integration bundle-1 from 3m11s to 2m47s from run start.
+- Warm same-commit cache verification and Release packaging/attestation
   verification remain pending; tracked in
-  [backlog item 54](backlog.md#54-verify-reusable-quality-release-gate-and-provenance-on-github).
+  [backlog items 32](backlog.md#32-hosted-quality-timing-shard-coverage-and-cache-reuse)
+  and [54](backlog.md).
 
 ## Reusable Quality release gate — 2026-12-25
 
@@ -49,7 +58,7 @@ are historical evidence; physical acceptance remains in the open backlog.
 - [x] `git diff --check` and `git diff --cached --check`: exit 0.
 - Hosted reusable-workflow runs, tag publication and attestation verification
   remain pending; tracked in
-  [backlog item 54](backlog.md#54-verify-reusable-quality-release-gate-and-provenance-on-github).
+  [backlog item 54](backlog.md).
 
 ## Dependabot and Chromium artwork transitions — 2026-12-21
 
