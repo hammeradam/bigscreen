@@ -78,7 +78,7 @@ Stream availability, resume, codecs and tracks vary by provider and device. Dire
 
 The TV interface and phone companion use React and TypeScript. The C# Tizen host handles the TV WebView, device controls and local phone transport. [TV app](src/features) · [Phone app](src/phone) · [Native host](native/CineSphere.Direct)
 
-The Quality workflow runs automated checks and publishes build artifacts. The Release workflow calls the full Quality suite for the tagged commit before it packages a stable tag matching the version in `package.json`, verifies the embedded build manifest and SHA-256 checksums, and publishes build-provenance attestations. [Quality workflow](.github/workflows/quality.yml) · [Release workflow](.github/workflows/release.yml) · [Testing guide](docs/testing.md)
+The Quality workflow runs automated checks and publishes build artifacts, reusing cached `node_modules` across jobs after the bundle job installs it once. The Release workflow calls the full Quality suite for the tagged commit, packages a stable tag matching the version in `package.json` in the bundle job, verifies the embedded build manifest and SHA-256 checksums, and publishes build-provenance attestations. [Quality workflow](.github/workflows/quality.yml) · [Release workflow](.github/workflows/release.yml) · [Testing guide](docs/testing.md)
 
 ## Project status and credits
 

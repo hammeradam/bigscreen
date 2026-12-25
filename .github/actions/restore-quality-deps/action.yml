@@ -1,0 +1,20 @@
+name: Restore quality check dependencies
+description: Set up Node and npm and restore cached node_modules, falling back to npm ci on a cache miss.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 26.5.0
+        cache: npm
+    - shell: bash
+      run: npm install --global npm@11.17.0
+    - id: node-modules-cache
+      uses: actions/cache/restore@v6
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-node-26.5.0-${{ hashFiles('package-lock.json') }}
+    - name: Install dependencies on cache miss
+      if: steps.node-modules-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci

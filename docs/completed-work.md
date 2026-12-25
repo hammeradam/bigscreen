@@ -3,6 +3,32 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Cached Quality dependencies and release packaging — 2026-12-25
+
+- [x] Added cache-aware `install-quality-deps` and `restore-quality-deps`
+  composite actions keyed by runner OS, Node version and `package-lock.json`.
+  The `bundles` job installs dependencies once and saves `node_modules`; the
+  desktop, browser and integration jobs restore it and only run `npm ci` on a
+  cache miss.
+- [x] Split bundle creation into the `bundles` job. It restores the Turbo task
+  cache read-only, builds and uploads the web and phone artifacts, and when
+  called with `package-release: true` installs .NET/Tizen tools, builds the
+  Direct TPK, verifies the embedded manifest, and uploads checksummed
+  `release-bundles`. Desktop, browser and integration jobs run after `bundles`
+  in parallel.
+- [x] Release now calls Quality with `package-release: true`; the separate
+  `build` job was removed. `publish` downloads `release-bundles`, re-verifies
+  the manifest and checksums, attests the assets with
+  `actions/attest-build-provenance@v4`, and creates the GitHub release.
+- [x] `actionlint .github/workflows/quality.yml .github/workflows/release.yml`:
+  exit 0.
+- [x] Prettier checks on the changed workflows and composite actions: exit 0.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`: exit 0.
+- [x] `npm test`: exit 0, 381 tests in 64 files.
+- Hosted cache hits, parallel job timings and Release packaging/attestation
+  verification remain pending; tracked in
+  [backlog item 54](backlog.md#54-verify-reusable-quality-release-gate-and-provenance-on-github).
+
 ## Reusable Quality release gate — 2026-12-25
 
 - [x] Extracted Quality into a reusable workflow with `workflow_call` and made

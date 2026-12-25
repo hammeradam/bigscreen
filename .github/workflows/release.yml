@@ -26,61 +26,17 @@ jobs:
   quality:
     needs: validate
     uses: ./.github/workflows/quality.yml
-  build:
-    needs: quality
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/install-quality-deps
-      - uses: ./.github/actions/install-dotnet-tools
-        with:
-          tizen-workload: "true"
-      - run: npm test
-      - run: npm run build:direct
-      - name: Verify embedded build manifest
-        run: |
-          node scripts/release.mjs verify-release-manifest \
-            --manifest native/CineSphere.Direct/res/app/build-manifest.json \
-            --commit "$GITHUB_SHA"
-      - name: Archive release bundles
-        run: |
-          mkdir release
-          zip -qr release/bigscreen-web.zip dist
-          zip -qr release/bigscreen-phone.zip dist-phone
-          cp artifacts/CineSphere-Direct-*-dev.tpk release/
-          cp native/CineSphere.Direct/res/app/build-manifest.json release/
-          cd release
-          sha256sum bigscreen-web.zip bigscreen-phone.zip CineSphere-Direct-*-dev.tpk build-manifest.json > SHA256SUMS.txt
-          sha256sum --check SHA256SUMS.txt
-      - name: Attest release artifacts
-        if: github.event_name == 'push'
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: |
-            release/bigscreen-web.zip
-            release/bigscreen-phone.zip
-            release/CineSphere-Direct-*-dev.tpk
-            release/build-manifest.json
-            release/SHA256SUMS.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-bundles
-          path: release/
-          if-no-files-found: error
+    with:
+      package-release: true
   publish:
     if: github.event_name == 'push'
-    needs: build
+    needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -96,6 +52,15 @@ jobs:
             --commit "$GITHUB_SHA"
           cd release
           sha256sum --check SHA256SUMS.txt
+      - name: Attest release artifacts
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            release/bigscreen-web.zip
+            release/bigscreen-phone.zip
+            release/CineSphere-Direct-*-dev.tpk
+            release/build-manifest.json
+            release/SHA256SUMS.txt
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
