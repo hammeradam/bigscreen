@@ -38,7 +38,7 @@ TMDB supplies catalog information and artwork. Playback requires a separate medi
 **CineSphere Direct** is a sideloaded Tizen package. It targets Tizen 9+ and has been tested on a Samsung QE65S90F running Tizen 9.0. Use the acceptance checklist when trying another model. [Device validation](docs/reviews/2026-10-30-device-validation.md) · [Acceptance checklist](docs/acceptance.md)
 
 1. Install Tizen Studio with the Samsung tooling for TV signing. Create a Samsung certificate profile that includes your TV. Turn on Developer Mode on the TV, allow your computer, and connect over the local network. Confirm the TV appears in `sdb devices`.
-2. From the checkout above, install the **.NET 6.0.428 SDK** with the **Samsung Tizen workload 9.0.104**. Put `tizen` and `sdb` on your `PATH`, or point `TIZEN_CLI` and `SDB_CLI` at them. Set `DIRECT_DOTNET` if the Tizen-enabled SDK lives outside `.local/dotnet6` and your `PATH`. [Direct build setup](docs/direct-phone.md#build-and-install) · [Workload installation used in CI](.github/workflows/release.yml)
+2. From the checkout above, install the **.NET 6.0.428 SDK** with the **Samsung Tizen workload 9.0.104**. Put `tizen` and `sdb` on your `PATH`, or point `TIZEN_CLI` and `SDB_CLI` at them. Set `DIRECT_DOTNET` if the Tizen-enabled SDK lives outside `.local/dotnet6` and your `PATH`. [Direct build setup](docs/direct-phone.md#build-and-install) · [Workload installation used in CI](.github/actions/install-dotnet-tools/action.yml)
 3. Build, sign, install and launch using your certificate profile.
 
    ```sh
@@ -78,7 +78,7 @@ Stream availability, resume, codecs and tracks vary by provider and device. Dire
 
 The TV interface and phone companion use React and TypeScript. The C# Tizen host handles the TV WebView, device controls and local phone transport. [TV app](src/features) · [Phone app](src/phone) · [Native host](native/CineSphere.Direct)
 
-The Quality workflow runs automated checks and publishes build artifacts. The Release workflow packages a stable tag matching the version in `package.json`. [Quality workflow](.github/workflows/quality.yml) · [Release workflow](.github/workflows/release.yml) · [Testing guide](docs/testing.md)
+The Quality workflow runs automated checks and publishes build artifacts, reusing cached `node_modules` across jobs after the bundle job installs it once. The Release workflow calls the full Quality suite for the tagged commit, packages a stable tag matching the version in `package.json` in the bundle job, verifies the embedded build manifest and SHA-256 checksums, and publishes build-provenance attestations. [Quality workflow](.github/workflows/quality.yml) · [Release workflow](.github/workflows/release.yml) · [Testing guide](docs/testing.md)
 
 ## Project status and credits
 

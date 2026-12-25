@@ -4,6 +4,13 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      package-release:
+        description: Install .NET/Tizen tools and upload packaged release assets.
+        required: false
+        type: boolean
+        default: false
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -12,7 +19,7 @@ permissions:
 env:
   CI: "true"
 jobs:
-  desktop:
+  bundles:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -20,6 +27,66 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-quality-deps
+      - name: Restore Turbo task cache
+        id: turbo-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-node26-${{ hashFiles('package-lock.json', 'turbo.json') }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-node26-${{ hashFiles('package-lock.json', 'turbo.json') }}-
+      - name: Build web and phone bundles
+        run: npm run build && npm run build:phone
+      - name: Upload web and phone bundles
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-and-phone-bundles
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            dist/
+            dist-phone/
+      - uses: ./.github/actions/install-dotnet-tools
+        if: inputs.package-release
+        with:
+          tizen-workload: "true"
+      - name: Build Direct package
+        if: inputs.package-release
+        run: npm run build:direct
+      - name: Verify embedded build manifest
+        if: inputs.package-release
+        run: |
+          node scripts/release.mjs verify-release-manifest \
+            --manifest native/CineSphere.Direct/res/app/build-manifest.json \
+            --commit "$GITHUB_SHA"
+      - name: Archive release bundles
+        if: inputs.package-release
+        run: |
+          mkdir release
+          zip -qr release/bigscreen-web.zip dist
+          zip -qr release/bigscreen-phone.zip dist-phone
+          cp artifacts/CineSphere-Direct-*-dev.tpk release/
+          cp native/CineSphere.Direct/res/app/build-manifest.json release/
+          cd release
+          sha256sum bigscreen-web.zip bigscreen-phone.zip CineSphere-Direct-*-dev.tpk build-manifest.json > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - name: Upload release bundles
+        if: inputs.package-release
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-bundles
+          path: release/
+          if-no-files-found: error
+
+  desktop:
+    needs: bundles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/restore-quality-deps
       - name: Restore Turbo task cache
         id: turbo-cache
         uses: actions/cache/restore@v6
@@ -61,17 +128,9 @@ jobs:
             .turbo/cache-verification*.json
             .turbo/cache-restore.json
             .turbo/runs/*.json
-      - name: Upload web and phone bundles
-        uses: actions/upload-artifact@v7
-        with:
-          name: web-and-phone-bundles
-          retention-days: 14
-          if-no-files-found: error
-          path: |
-            dist/
-            dist-phone/
 
   browser:
+    needs: bundles
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -79,10 +138,10 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/install-quality-deps
+      - uses: ./.github/actions/restore-quality-deps
       - uses: ./.github/actions/install-chromium
       - name: Run development browser tests
         env:
@@ -96,7 +155,7 @@ jobs:
           path: test-results/browser/
 
   integration:
-    needs: desktop
+    needs: bundles
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -114,15 +173,13 @@ jobs:
           - suite: direct-2
             command: npm run test:direct:run -- --fully-parallel --shard=2/2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/install-quality-deps
-      - uses: actions/setup-dotnet@v6
+      - uses: ./.github/actions/restore-quality-deps
+      - uses: ./.github/actions/install-dotnet-tools
         if: startsWith(matrix.suite, 'direct-')
-        with:
-          dotnet-version: 6.0.428
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: web-and-phone-bundles
       - uses: ./.github/actions/install-chromium

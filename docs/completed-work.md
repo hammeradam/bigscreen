@@ -3,6 +3,63 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Cached Quality dependencies and release packaging — 2026-12-25
+
+- [x] Added cache-aware `install-quality-deps` and `restore-quality-deps`
+  composite actions keyed by runner OS, Node version and `package-lock.json`.
+  The `bundles` job installs dependencies once and saves `node_modules`; the
+  desktop, browser and integration jobs restore it and only run `npm ci` on a
+  cache miss.
+- [x] Split bundle creation into the `bundles` job. It restores the Turbo task
+  cache read-only, builds and uploads the web and phone artifacts, and when
+  called with `package-release: true` installs .NET/Tizen tools, builds the
+  Direct TPK, verifies the embedded manifest, and uploads checksummed
+  `release-bundles`. Desktop, browser and integration jobs run after `bundles`
+  in parallel.
+- [x] Release now calls Quality with `package-release: true`; the separate
+  `build` job was removed. `publish` downloads `release-bundles`, re-verifies
+  the manifest and checksums, attests the assets with
+  `actions/attest-build-provenance@v4`, and creates the GitHub release.
+- [x] `actionlint .github/workflows/quality.yml .github/workflows/release.yml`:
+  exit 0.
+- [x] Prettier checks on the changed workflows and composite actions: exit 0.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`: exit 0.
+- [x] `npm test`: exit 0, 381 tests in 64 files.
+- [x] Hosted Quality run
+  [51693156787](https://github.com/hammeradam/bigscreen/actions/runs/51693156787)
+  on `553c6f6` passed all 9 checks in 3m21s, down from 3m34s in
+  [run 51690852742](https://github.com/hammeradam/bigscreen/actions/runs/51690852742).
+  On this first cache-saving run, `bundles` finished in 37s and saved the
+  `node_modules` cache; desktop, browser and integration jobs restored it in
+  9-14s instead of the previous 28-43s `npm ci`. Parallel post-bundle
+  execution also cut integration bundle-1 from 3m11s to 2m47s from run start.
+- Warm same-commit cache verification and Release packaging/attestation
+  verification remain pending; tracked in
+  [backlog items 32](backlog.md#32-hosted-quality-timing-shard-coverage-and-cache-reuse)
+  and [54](backlog.md).
+
+## Reusable Quality release gate — 2026-12-25
+
+- [x] Extracted Quality into a reusable workflow with `workflow_call` and made
+  Release call the full Quality suite for the tagged commit before building.
+  Release validates the version first, reuses shared Node/npm and .NET/Tizen
+  setup actions, verifies the embedded build manifest against the release
+  commit, records and checks SHA-256 sums for the release assets, and attests
+  published files with build provenance. Workflows use consistent Action
+  majors, and Direct jobs reuse the shared .NET/Tizen-tooling action.
+- [x] Added `scripts/release.mjs verify-release-manifest` with unit and CLI
+  coverage for commit, dirty-tree, schema, digest and derived build-ID checks.
+- [x] `actionlint .github/workflows/quality.yml .github/workflows/release.yml`:
+  exit 0.
+- [x] Prettier checks on the changed workflows, actions, scripts and tests:
+  exit 0.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`: exit 0.
+- [x] `npm test`: exit 0, 381 tests in 64 files.
+- [x] `git diff --check` and `git diff --cached --check`: exit 0.
+- Hosted reusable-workflow runs, tag publication and attestation verification
+  remain pending; tracked in
+  [backlog item 54](backlog.md).
+
 ## Dependabot and Chromium artwork transitions — 2026-12-21
 
 - [x] Refreshed the checkout, setup-node, and React Store updates on top of

@@ -44,6 +44,11 @@ export function resolveInstallArtifact(input: {
   exists?: (path: string) => boolean;
 }): string;
 
+export function verifyReleaseManifest(
+  manifest: unknown,
+  expectedCommit: string,
+): string;
+
 export function verifyServedManifest(
   local: BuildManifest,
   served: unknown,

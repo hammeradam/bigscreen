@@ -1,0 +1,33 @@
+name: Install .NET and Tizen tools
+description: Install the project .NET SDK and optionally the Samsung Tizen workload.
+inputs:
+  tizen-workload:
+    description: Install the Samsung .NET Tizen workload 9.0.104.
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      env:
+        DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet6
+      with:
+        dotnet-version: 6.0.428
+    - name: Expose DIRECT_DOTNET
+      shell: bash
+      run: echo "DIRECT_DOTNET=${{ runner.temp }}/dotnet6/dotnet" >> "$GITHUB_ENV"
+    - name: Install Samsung Tizen workload
+      if: inputs.tizen-workload == 'true'
+      shell: bash
+      run: |
+        package=samsung.net.sdk.tizen.manifest-6.0.400
+        version=9.0.104
+        archive="$RUNNER_TEMP/tizen-manifest.zip"
+        curl --fail --silent --show-error --location --retry 3 \
+          "https://api.nuget.org/v3-flatcontainer/$package/$version/$package.$version.nupkg" \
+          --output "$archive"
+        manifest="${{ runner.temp }}/dotnet6/sdk-manifests/6.0.400/samsung.net.sdk.tizen"
+        mkdir -p "$manifest"
+        unzip -jo "$archive" 'data/*' -d "$manifest"
+        chmod u+rw "$manifest"/WorkloadManifest.*
+        "${{ runner.temp }}/dotnet6/dotnet" workload install tizen --skip-manifest-update

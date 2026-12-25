@@ -1,5 +1,5 @@
 name: Install quality check dependencies
-description: Set up the project's Node and npm versions and install dependencies.
+description: Set up Node and npm, restore cached node_modules, and install dependencies on a cache miss.
 runs:
   using: composite
   steps:
@@ -9,5 +9,18 @@ runs:
         cache: npm
     - shell: bash
       run: npm install --global npm@11.17.0
-    - shell: bash
+    - id: node-modules-cache
+      uses: actions/cache/restore@v6
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-node-26.5.0-${{ hashFiles('package-lock.json') }}
+    - name: Install dependencies
+      if: steps.node-modules-cache.outputs.cache-hit != 'true'
+      shell: bash
       run: npm ci
+    - name: Save node_modules cache
+      if: steps.node-modules-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: node_modules
+        key: ${{ steps.node-modules-cache.outputs.cache-primary-key }}
