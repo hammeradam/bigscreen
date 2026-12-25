@@ -4,6 +4,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -79,7 +80,7 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-quality-deps
@@ -114,15 +115,13 @@ jobs:
           - suite: direct-2
             command: npm run test:direct:run -- --fully-parallel --shard=2/2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-quality-deps
-      - uses: actions/setup-dotnet@v6
+      - uses: ./.github/actions/install-dotnet-tools
         if: startsWith(matrix.suite, 'direct-')
-        with:
-          dotnet-version: 6.0.428
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: web-and-phone-bundles
       - uses: ./.github/actions/install-chromium

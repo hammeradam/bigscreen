@@ -19,6 +19,7 @@ import {
   runCommand,
   signCommand,
   unsignedReason,
+  verifyReleaseManifest,
   verifyServedManifest,
 } from "../scripts/release.mjs";
 
@@ -67,6 +68,95 @@ it("builds an identity from content, not just the commit", () => {
   expect(
     createManifest({ ...base, bundle: entries("changed") }).buildId,
   ).not.toBe(first.buildId);
+});
+
+it("verifies that a release manifest matches the tagged clean commit", () => {
+  const commit = "a".repeat(40);
+  const manifest = createManifest({
+    commit,
+    dirty: false,
+    source: entries("source"),
+    bundle: entries("bundle"),
+    phone: entries("phone"),
+    native: entries("native"),
+  });
+  expect(verifyReleaseManifest(manifest, commit)).toBe(manifest.buildId);
+  expect(() => verifyReleaseManifest(manifest, "b".repeat(40))).toThrow(
+    /commit/,
+  );
+  expect(() => verifyReleaseManifest(manifest, "abc123")).toThrow(/full Git/);
+  expect(() =>
+    verifyReleaseManifest(
+      createManifest({
+        commit,
+        dirty: true,
+        source: entries("source"),
+        bundle: entries("bundle"),
+        phone: entries("phone"),
+        native: entries("native"),
+      }),
+      commit,
+    ),
+  ).toThrow(/dirty/);
+  expect(() =>
+    verifyReleaseManifest({ ...manifest, buildId: "0".repeat(16) }, commit),
+  ).toThrow(/build id/);
+  expect(() =>
+    verifyReleaseManifest(
+      { ...manifest, bundleDigest: "0".repeat(64) },
+      commit,
+    ),
+  ).toThrow(/build id/);
+  expect(() =>
+    verifyReleaseManifest({ ...manifest, sourceDigest: "short" }, commit),
+  ).toThrow(/sourceDigest/);
+  expect(() =>
+    verifyReleaseManifest({ ...manifest, schema: 2 }, commit),
+  ).toThrow(/schema/);
+  expect(() => verifyReleaseManifest(null, commit)).toThrow(/missing/);
+});
+
+it("verifies a release manifest through the CLI", () => {
+  const { root } = workspace();
+  const commit = "c".repeat(40);
+  const manifest = createManifest({
+    commit,
+    dirty: false,
+    source: entries("source"),
+    bundle: entries("bundle"),
+    phone: entries("phone"),
+    native: entries("native"),
+  });
+  const manifestPath = join(root, "build-manifest.json");
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  const result = spawnSync(
+    process.execPath,
+    [
+      releaseCli,
+      "verify-release-manifest",
+      "--manifest",
+      manifestPath,
+      "--commit",
+      commit,
+    ],
+    { encoding: "utf8" },
+  );
+  expect(result.status).toBe(0);
+  expect(result.stdout).toContain(manifest.buildId);
+  const mismatch = spawnSync(
+    process.execPath,
+    [
+      releaseCli,
+      "verify-release-manifest",
+      "--manifest",
+      manifestPath,
+      "--commit",
+      "d".repeat(40),
+    ],
+    { encoding: "utf8" },
+  );
+  expect(mismatch.status).toBe(1);
+  expect(mismatch.stderr).toMatch(/does not match release commit/);
 });
 
 it("rejects development or unsigned packages as the install artifact", () => {

@@ -61,13 +61,60 @@ function identityInput(input) {
   };
 }
 
-export function createManifest(input) {
-  const identity = identityInput(input);
-  const buildId = createHash("sha256")
+function identityBuildId(identity) {
+  return createHash("sha256")
     .update(JSON.stringify(identity))
     .digest("hex")
     .slice(0, 16);
-  return { schema: 1, ...identity, buildId };
+}
+
+export function createManifest(input) {
+  const identity = identityInput(input);
+  return { schema: 1, ...identity, buildId: identityBuildId(identity) };
+}
+
+const digestPattern = /^[a-f0-9]{64}$/;
+const commitPattern = /^[a-f0-9]{40}$/;
+
+export function verifyReleaseManifest(manifest, expectedCommit) {
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest))
+    throw new Error("release build manifest is missing");
+  if (manifest.schema !== 1)
+    throw new Error(`unsupported build manifest schema ${manifest.schema}`);
+  if (manifest.edition !== "direct")
+    throw new Error(`unexpected build manifest edition ${manifest.edition}`);
+  if (typeof expectedCommit !== "string" || !commitPattern.test(expectedCommit))
+    throw new Error("expected release commit must be a full Git SHA");
+  if (manifest.commit !== expectedCommit)
+    throw new Error(
+      `build manifest commit ${manifest.commit ?? "(missing)"} does not match release commit ${expectedCommit}`,
+    );
+  if (manifest.dirty !== false)
+    throw new Error("build manifest records a dirty working tree");
+  const identity = {
+    edition: manifest.edition,
+    commit: manifest.commit,
+    dirty: manifest.dirty,
+    sourceDigest: manifest.sourceDigest,
+    bundleDigest: manifest.bundleDigest,
+    phoneDigest: manifest.phoneDigest,
+    nativeDigest: manifest.nativeDigest,
+  };
+  for (const key of [
+    "sourceDigest",
+    "bundleDigest",
+    "phoneDigest",
+    "nativeDigest",
+  ]) {
+    if (!digestPattern.test(identity[key] ?? ""))
+      throw new Error(`build manifest ${key} is invalid`);
+  }
+  const expectedBuildId = identityBuildId(identity);
+  if (manifest.buildId !== expectedBuildId)
+    throw new Error(
+      `build manifest build id ${manifest.buildId ?? "(missing)"} does not match its identity ${expectedBuildId}`,
+    );
+  return manifest.buildId;
 }
 
 export function unsignedReason(
@@ -360,6 +407,15 @@ function commandManifest(args) {
   return 0;
 }
 
+function commandVerifyReleaseManifest(args) {
+  const manifestPath = requireOption(args, "manifest");
+  const commit = requireOption(args, "commit");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const buildId = verifyReleaseManifest(manifest, commit);
+  console.log(`release manifest ok: build ${buildId} at ${commit}`);
+  return 0;
+}
+
 function commandRollback(args) {
   const signed = requireOption(args, "signed");
   const directory = requireOption(args, "dir");
@@ -393,6 +449,7 @@ const commands = {
   run: commandRun,
   forward: commandForward,
   verify: commandVerify,
+  "verify-release-manifest": commandVerifyReleaseManifest,
   manifest: commandManifest,
   rollback: commandRollback,
   "check-signed": commandCheckSigned,
@@ -402,7 +459,7 @@ async function main() {
   const [name, ...args] = process.argv.slice(2);
   if (!commands[name]) {
     console.error(
-      "usage: node scripts/release.mjs <sign|install|run|forward|verify|manifest|rollback|check-signed> [options]",
+      "usage: node scripts/release.mjs <sign|install|run|forward|verify|verify-release-manifest|manifest|rollback|check-signed> [options]",
     );
     process.exit(2);
   }

@@ -3,6 +3,28 @@
 Moved from [the backlog](backlog.md) on 2026-11-25. Dates and verification below
 are historical evidence; physical acceptance remains in the open backlog.
 
+## Reusable Quality release gate — 2026-12-25
+
+- [x] Extracted Quality into a reusable workflow with `workflow_call` and made
+  Release call the full Quality suite for the tagged commit before building.
+  Release validates the version first, reuses shared Node/npm and .NET/Tizen
+  setup actions, verifies the embedded build manifest against the release
+  commit, records and checks SHA-256 sums for the release assets, and attests
+  published files with build provenance. Workflows use consistent Action
+  majors, and Direct jobs reuse the shared .NET/Tizen-tooling action.
+- [x] Added `scripts/release.mjs verify-release-manifest` with unit and CLI
+  coverage for commit, dirty-tree, schema, digest and derived build-ID checks.
+- [x] `actionlint .github/workflows/quality.yml .github/workflows/release.yml`:
+  exit 0.
+- [x] Prettier checks on the changed workflows, actions, scripts and tests:
+  exit 0.
+- [x] `npm run check:types`, `npm run lint`, `npm run check:format`: exit 0.
+- [x] `npm test`: exit 0, 381 tests in 64 files.
+- [x] `git diff --check` and `git diff --cached --check`: exit 0.
+- Hosted reusable-workflow runs, tag publication and attestation verification
+  remain pending; tracked in
+  [backlog item 54](backlog.md#54-verify-reusable-quality-release-gate-and-provenance-on-github).
+
 ## Dependabot and Chromium artwork transitions — 2026-12-21
 
 - [x] Refreshed the checkout, setup-node, and React Store updates on top of
